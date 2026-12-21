@@ -1,0 +1,33 @@
+// JFox file. SPDX-License-Identifier: AGPL-3.0-only
+//
+// The repository's own libraries the backend uses (spec M8 7.4), from their Node bundles
+// in app/shared/ (scripts/build-shared-libs.mjs: @jfox/codes and @jfox/subtitle-core,
+// bundled with esbuild, declarations beside them). The UI imports the same sources, so a
+// code is the same code on both sides.
+//
+// This module does not import 'electron'.
+import { readFileSync } from 'node:fs';
+
+export { normalizeCode, parseCode } from '../../shared/codes/index.js';
+export {
+  createLocalPackage,
+  deriveBand,
+  dialogueShare,
+  foldText,
+  guessLanguage,
+  pairCues,
+  parseSubtitles,
+  searchCues,
+  toCues,
+  type Cue,
+  type Diagnostic,
+  type LanguageCode,
+  type ParsedCue,
+  type SubtitlePackage,
+  type SubtitleTrack,
+} from '../../shared/subtitle-core/index.js';
+
+/** SHA-256 of the @jfox/codes bundle (written beside it): a change re-keys the title index. */
+export function codesHash(): string {
+  return readFileSync(new URL('../../shared/codes/index.js.sha256', import.meta.url), 'utf8').trim();
+}

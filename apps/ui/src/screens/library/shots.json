@@ -1,0 +1,59 @@
+{
+  "library-animation": "?kinds=all&kind=animation#/library",
+  "library-first-run": "?seed=empty&sources=none#/library",
+  "library-loading": "?latency=hold#/library",
+  "library-en": "?lang=en#/library",
+  "library-hover": {
+    "hash": "#/library",
+    "hover": "#library-favourites li a"
+  },
+  "library-follow-hover": {
+    "hash": "#/library",
+    "hover": "#library-follows li a"
+  },
+  "library-incognito": {
+    "hash": "#/library",
+    "scrollTo": "#library-favourites",
+    "click": "header button[aria-pressed]",
+    "clock": "pause"
+  },
+  "library-unfollowed": {
+    "hash": "#/library",
+    "focus": "#library-follows li button",
+    "press": ["Enter"],
+    "clock": "pause"
+  },
+  "library-favourites-empty": {
+    "hash": "#/library",
+    "focus": "#library-favourites li button",
+    "press": ["Enter"],
+    "clock": "pause"
+  },
+  "library-menu": {
+    "hash": "#/library",
+    "scrollTo": "#library-favourites",
+    "focus": "#library-history li button[aria-haspopup]",
+    "press": ["Enter"],
+    "clock": "pause"
+  },
+  "library-removed": {
+    "hash": "#/library",
+    "scrollTo": "#library-favourites",
+    "focus": "#library-history li button[aria-haspopup]",
+    "press": ["Enter", "End", "Enter"],
+    "clock": "pause"
+  },
+  "library-clear": {
+    "hash": "#/library",
+    "scrollTo": "#library-favourites",
+    "click": "#library-history-title + button",
+    "clock": "pause"
+  },
+  "library-cleared": {
+    "hash": "#/library",
+    "scrollTo": "#library-favourites",
+    "focus": "#library-history-title + button",
+    "press": ["Enter", "Tab", "Tab", "Enter"],
+    "clock": "pause"
+  }
+}

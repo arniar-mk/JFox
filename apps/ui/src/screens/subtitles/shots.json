@@ -1,0 +1,14 @@
+{
+  "subtitles-loading": "?latency=hold#/subtitles",
+  "subtitles-never": "?sync=never#/subtitles",
+  "subtitles-syncing": "?sync=syncing#/subtitles",
+  "subtitles-failed": "?sync=failed#/subtitles",
+  "subtitles-synced": { "hash": "#/subtitles", "focus": "#subtitles-status button", "press": ["Enter"] },
+  "subtitles-menu": {
+    "hash": "#/subtitles",
+    "focus": "#subtitles-schedule button[aria-haspopup='menu']",
+    "press": ["Enter"]
+  },
+  "subtitles-animation": "?kinds=all&kind=animation#/subtitles",
+  "subtitles-unavailable": "?backend=m8#/subtitles"
+}

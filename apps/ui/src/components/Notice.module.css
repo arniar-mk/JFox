@@ -1,0 +1,39 @@
+.notice {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 52px;
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
+}
+
+.dot {
+  flex: none;
+}
+.icon {
+  display: flex;
+  flex: none;
+  /* The icon's box is wider than the dot: keep the text where it would be. */
+  margin-left: -5px;
+  color: var(--fg-dim);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s-1) 0;
+}
+
+.title {
+  font-weight: 500;
+}
+
+.detail {
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+.action {
+  flex: none;
+}

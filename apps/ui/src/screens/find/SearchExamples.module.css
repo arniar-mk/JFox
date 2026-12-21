@@ -1,0 +1,18 @@
+.examples {
+  composes: popover from '../../components/Floating.module.css';
+  position: absolute;
+  top: calc(100% + var(--s-2));
+  left: 0;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  max-height: calc(100dvh - var(--topbar-h) - var(--safe-top) - var(--s-4));
+  padding: var(--s-1h);
+  font-size: var(--text-md);
+}
+
+.heading {
+  padding: var(--s-1h) var(--s-2h);
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}

@@ -1,0 +1,7 @@
+.mark {
+  margin: 0 -1px;
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--highlight);
+  color: var(--fg);
+}

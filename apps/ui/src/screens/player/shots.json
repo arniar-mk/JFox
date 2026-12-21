@@ -1,0 +1,42 @@
+{
+  "play-episode": "?kinds=all&kind=animation#/play/ani-yoru-no-eki?t=551.2&ep=ep-03",
+  "play-hover": {
+    "hash": "#/play/JFX-204?t=2568.4",
+    "hover": "[role=slider] > div + div"
+  },
+  "play-subtitles": {
+    "hash": "#/play/JFX-204?t=2570.8&stream=video-b:1080",
+    "focus": "[data-player-subtitles]",
+    "press": ["Enter"]
+  },
+  "play-line": "#/play/JFX-204?line=2566.9&stream=video-b:1080",
+  "play-speed": {
+    "hash": "#/play/JFX-204?t=2568.4",
+    "focus": "button[aria-haspopup=menu][aria-label='播放速度']",
+    "press": ["Enter", "ArrowDown", "ArrowDown", "Enter"]
+  },
+  "play-lines-keys": {
+    "hash": "#/play/JFX-204?t=2568.4",
+    "focus": "aside input",
+    "press": ["Tab", "ArrowDown", "ArrowDown"]
+  },
+  "play-search": "#/play/JFX-204?t=2568.4&q=雨",
+  "play-collapsed": {
+    "hash": "#/play/JFX-204?t=2568.4",
+    "click": "[data-player-panel], aside h2"
+  },
+  "play-no-subtitles": "#/play/JFX-251",
+  "play-sparse": "?kinds=all&kind=animation#/play/ani-hoshikuzu",
+  "play-missing": "#/play/JFX-999",
+  "play-no-streams": "#/play/JFX-143",
+  "play-loading": "?latency=hold#/play/JFX-204",
+  "play-shell": "?shell=darwin#/play/JFX-204?t=2568.4",
+  "play-streams": {
+    "hash": "#/play/JFX-204?t=2568.4&stream=video-b:1080",
+    "focus": "button[aria-haspopup=menu][aria-label='线路']",
+    "press": ["Enter"]
+  },
+  "play-from-start": "#/play/JFX-204?from=start",
+  "play-needs-verification": "?backend=m8&sources=verify#/play/JFX-204",
+  "play-not-found-no-sources": "?sources=none#/play/JFX-204"
+}

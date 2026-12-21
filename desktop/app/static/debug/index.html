@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- JFox file. SPDX-License-Identifier: AGPL-3.0-only
+     The developer debug page of development builds (served at /__jfox/debug/ only when
+     the app is not packaged). Not part of the product interface. Scripts are files of
+     this origin: the page lives under the app's Content-Security-Policy like the UI. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="data:," />
+    <title>JFox debug</title>
+    <link rel="stylesheet" href="debug.css" />
+    <script src="/__jfox/vendor/hls/hls.min.js" defer></script>
+    <script src="debug.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <h1>JFox debug</h1>
+      <span class="muted">development build only</span>
+      <button type="button" data-action="refreshOverview">Refresh</button>
+    </header>
+    <dl id="facts" class="facts"></dl>
+
+    <main>
+      <section id="repository">
+        <h2>1 &middot; Repository</h2>
+        <form data-submit="listRepository" class="row">
+          <input id="repository-url" name="url" type="url" placeholder="https://… /index.json" autocomplete="off" spellcheck="false" required />
+          <button type="submit">List</button>
+        </form>
+        <table id="repository-entries"></table>
+        <div id="preview" hidden></div>
+      </section>
+
+      <section id="sources">
+        <h2>2 &middot; Sources <button type="button" data-action="refreshSources">Reload</button></h2>
+        <table id="source-list"></table>
+      </section>
+
+      <section id="browse">
+        <h2>3 &middot; Feed, search, detail</h2>
+        <form data-submit="feed" class="row">
+          <select id="browse-source" name="source" required></select>
+          <select id="browse-feed" name="feed"></select>
+          <button type="submit">Feed</button>
+          <button type="button" data-action="moreFeed" id="more-feed" disabled>Next page</button>
+        </form>
+        <form data-submit="search" class="row">
+          <input id="search-query" name="query" type="search" placeholder="keyword or code" autocomplete="off" spellcheck="false" required />
+          <label><input id="search-all" type="checkbox" /> every enabled source</label>
+          <button type="submit">Search</button>
+        </form>
+        <ol id="results" class="results"></ol>
+        <div id="detail" hidden></div>
+      </section>
+
+      <section id="streams">
+        <h2>4 &middot; Streams and player</h2>
+        <table id="stream-list"></table>
+        <div class="player">
+          <video id="video" controls playsinline preload="none"></video>
+          <div class="row">
+            <button type="button" data-action="stop">Stop</button>
+            <button type="button" data-action="refreshRuntime">Event loop</button>
+            <button type="button" data-action="resetRuntime">Reset event loop</button>
+          </div>
+          <dl id="player-status" class="facts"></dl>
+          <dl id="runtime" class="facts"></dl>
+        </div>
+      </section>
+
+      <section id="log-section">
+        <h2>Requests</h2>
+        <table id="log" class="log"></table>
+        <pre id="last-error" hidden></pre>
+      </section>
+    </main>
+  </body>
+</html>

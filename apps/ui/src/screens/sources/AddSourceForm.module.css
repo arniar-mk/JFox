@@ -1,0 +1,11 @@
+/* The button stays level with the input when a note appears under the field. */
+.form {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  text-align: left;
+}
+
+.field {
+  flex: 1;
+}

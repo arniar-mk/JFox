@@ -1,0 +1,69 @@
+.backdrop {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 620px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.light {
+  position: absolute;
+  inset: -100px -100px auto -100px;
+  width: calc(100% + 200px);
+  height: 640px;
+  object-fit: cover;
+  /*
+   * Dimmed, whatever the cover: a pale one must not lift the light behind
+   * the head of the page so far that secondary text loses its contrast.
+   */
+  filter: blur(70px) saturate(1.15) brightness(0.6);
+  opacity: 0.85;
+  animation: arrive var(--dur-slow) var(--ease);
+}
+
+.fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.4) 0,
+    rgba(0, 0, 0, 0.34) 144px,
+    rgba(0, 0, 0, 0.66) 396px,
+    #000 576px
+  );
+}
+
+/* A trace of grain keeps the long gradient from banding. */
+.fade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: var(--grain);
+  opacity: 0.1;
+  mix-blend-mode: overlay;
+}
+
+@media (max-width: 859.98px) {
+  .backdrop {
+    height: 520px;
+  }
+  .light {
+    height: 520px;
+    filter: blur(56px) saturate(1.15) brightness(0.6);
+  }
+  .fade {
+    background: linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.4) 0,
+      rgba(0, 0, 0, 0.34) 110px,
+      rgba(0, 0, 0, 0.66) 330px,
+      #000 480px
+    );
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}

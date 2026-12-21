@@ -1,0 +1,65 @@
+{
+  "title-streams": {
+    "hash": "#/title/JFX-204",
+    "scrollTo": "#title-stills",
+    "click": "[role=radiogroup] label:nth-of-type(3)"
+  },
+  "title-band-hover": {
+    "hash": "#/title/JFX-204",
+    "hover": "[aria-label='对白带']"
+  },
+  "title-band-keys": {
+    "hash": "#/title/JFX-204",
+    "focus": "[role=slider][aria-label='对白带']",
+    "press": ["ArrowRight", "ArrowRight", "PageUp"]
+  },
+  "title-similar": {
+    "hash": "#/title/JFX-204",
+    "scrollTo": "#title-similar"
+  },
+  "title-similar-expanded": {
+    "hash": "#/title/JFX-204",
+    "scrollTo": "#title-similar",
+    "click": "#title-similar + button",
+    "scrollAfter": "#title-similar"
+  },
+  "title-two-cast": "#/title/JFX-231",
+  "title-similar-four": {
+    "hash": "#/title/JFX-162",
+    "scrollTo": "#title-similar"
+  },
+  "title-similar-few": {
+    "hash": "?kinds=all&kind=animation#/title/ani-fuyu-no-hikari",
+    "scrollTo": "#title-similar"
+  },
+  "title-no-subtitles": "#/title/JFX-251",
+  "title-no-subtitles-import": {
+    "hash": "#/title/JFX-251",
+    "scrollTo": "#title-stills"
+  },
+  "title-no-streams": {
+    "hash": "#/title/JFX-143",
+    "scrollTo": "#title-stills"
+  },
+  "title-episodic": "?kinds=all&kind=animation#/title/ani-yoru-no-eki",
+  "title-episodic-subtitles": {
+    "hash": "?kinds=all&kind=animation#/title/ani-yoru-no-eki",
+    "scrollTo": "#title-subtitles"
+  },
+  "title-sparse": "?kinds=all&kind=animation#/title/ani-hoshikuzu",
+  "title-loading": "?latency=hold#/title/JFX-204",
+  "title-not-found": "#/title/JFX-000",
+  "title-needs-verification": {
+    "hash": "?backend=m8&sources=verify#/title/JFX-204",
+    "scrollTo": "#title-stills"
+  },
+  "title-sources-off": {
+    "hash": "?sources=off#/title/JFX-204",
+    "scrollTo": "#title-stills"
+  },
+  "title-no-sources": {
+    "hash": "?sources=removed#/title/JFX-204",
+    "scrollTo": "#title-stills"
+  },
+  "title-not-found-no-sources": "?sources=none#/title/JFX-204"
+}

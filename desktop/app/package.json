@@ -1,0 +1,16 @@
+{
+  "name": "jfox-desktop-app",
+  "productName": "JFox",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JFox desktop shell: the Electron main process and preload that host the headless core (gate, route allow-list, CSP, UI window, plugin-runner checks).",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "main": "./dist/main.js",
+  "engines": {
+    "node": ">=24.22.3"
+  },
+  "dependencies": {
+    "hls.js": "1.7.5"
+  }
+}

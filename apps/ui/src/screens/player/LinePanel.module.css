@@ -1,0 +1,79 @@
+/* The panel's own box (floating, translucent, or a plain column on a phone) is drawn by PlayerView. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.head {
+  flex: none;
+  padding: var(--s-4) var(--s-4) var(--s-2);
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--control-sm);
+  /* One left edge for the heading, the search field, the times and the note under the list. */
+  padding: 0;
+  margin-bottom: var(--s-2h);
+}
+.titleText {
+  display: flex;
+  align-items: baseline;
+  flex: 1;
+  min-width: 0;
+  gap: var(--s-2h);
+}
+
+.title {
+  font: 700 var(--text-xl) / var(--leading-snug) var(--font-display);
+  letter-spacing: var(--tracking-heading);
+}
+
+.count {
+  color: var(--fg-faint);
+  font-size: var(--text-sm);
+}
+
+/* Rows reach 4px from the panel's edge; their text stands on the heading's left edge. They come and go softly at both ends. */
+.scroller {
+  --fade: linear-gradient(180deg, transparent 0, #000 var(--s-2), #000 calc(100% - var(--s-6)), transparent 100%);
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: var(--s-2) var(--s-4) var(--s-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-mask-image: var(--fade);
+  mask-image: var(--fade);
+}
+.scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  padding: var(--s-2) 0;
+}
+.loadingRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+
+.note {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  color: var(--fg-faint);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}

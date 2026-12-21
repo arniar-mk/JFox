@@ -1,0 +1,44 @@
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.ok {
+  background: var(--status-ok);
+}
+.attention {
+  background: var(--status-attention);
+}
+.error {
+  background: var(--status-error);
+}
+.idle {
+  background: var(--fg-ghost);
+}
+.busy {
+  background: var(--fg);
+  animation: breathe 1.2s ease-in-out infinite;
+}
+
+.label {
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.3;
+  }
+}

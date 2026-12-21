@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'" />
+    <title>JFox 站点探测</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <form id="address-form" class="row" autocomplete="off">
+        <button type="button" id="back" class="icon" title="后退" aria-label="后退" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+        </button>
+        <button type="button" id="forward" class="icon" title="前进" aria-label="前进" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+        </button>
+        <button type="button" id="reload" class="icon" title="重新载入" aria-label="重新载入" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" /></svg>
+        </button>
+        <input
+          id="address"
+          type="text"
+          spellcheck="false"
+          autocapitalize="off"
+          placeholder="输入完整网址后按回车，例如 https://example.com"
+          aria-label="地址"
+        />
+        <button type="submit" id="go" class="primary">前往</button>
+      </form>
+      <p id="address-error" class="message error" role="alert" hidden></p>
+
+      <div class="row settings">
+        <div class="group" role="radiogroup" aria-labelledby="ua-label">
+          <span class="label" id="ua-label">浏览器标识</span>
+          <div class="segmented">
+            <label><input type="radio" name="ua" value="electron" checked /><span>Electron 默认</span></label>
+            <label><input type="radio" name="ua" value="chrome" /><span>Chrome 格式</span></label>
+          </div>
+        </div>
+
+        <div class="group" role="radiogroup" aria-labelledby="network-label">
+          <span class="label" id="network-label">网络</span>
+          <div class="segmented">
+            <label><input type="radio" name="network" value="system" checked /><span>系统设置</span></label>
+            <label><input type="radio" name="network" value="proxy" /><span>代理</span></label>
+          </div>
+          <input id="proxy" type="text" spellcheck="false" placeholder="127.0.0.1:7890" aria-label="代理地址" disabled />
+          <button type="button" id="proxy-apply" disabled>应用</button>
+        </div>
+
+        <span class="spacer"></span>
+
+        <label class="check"><input type="checkbox" id="record-hosts" /><span>记录主机名</span></label>
+        <button type="button" id="clear-session">清除本次会话</button>
+      </div>
+      <p id="settings-note" class="message"></p>
+
+      <div class="row verdict">
+        <span id="current-summary" class="summary">尚未打开页面</span>
+        <span class="spacer"></span>
+        <span class="label">这一页的结论</span>
+        <button type="button" class="outcome" data-outcome="direct" disabled>直接可用</button>
+        <button type="button" class="outcome" data-outcome="manual" disabled>需要手动验证后可用</button>
+        <button type="button" class="outcome" data-outcome="blocked" disabled>无法通过</button>
+        <input id="current-note" type="text" placeholder="备注，例如：出现验证，约 20 秒通过" aria-label="备注" disabled />
+      </div>
+    </header>
+
+    <main id="site-slot">
+      <div class="empty">
+        <p class="empty-title">在上方输入网址并按回车</p>
+        <p>本工具不会自己打开任何网站，也不会替你点击、填写或等待任何验证。</p>
+        <p>页面出现验证时，请像平时一样亲手完成，然后在上方选择这一页的结论。</p>
+      </div>
+    </main>
+
+    <section id="results" class="results">
+      <div class="row results-head">
+        <h2>记录 <span id="count">0</span> 条</h2>
+        <span id="run-note" class="message"></span>
+        <span class="spacer"></span>
+        <span id="results-message" class="message"></span>
+        <button type="button" id="export">导出…</button>
+        <button type="button" id="clear-records">清空记录</button>
+        <button type="button" id="toggle-results" aria-expanded="true">收起</button>
+      </div>
+      <div class="table-wrap" id="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>序号</th>
+              <th>时间</th>
+              <th>站点</th>
+              <th>页面</th>
+              <th>打开方式</th>
+              <th>状态码</th>
+              <th>加载用时</th>
+              <th title="没有按键或点击，页面就自己离开或重新载入">未操作时自行跳转</th>
+              <th title="在这一页里按过键或点过鼠标">已操作</th>
+              <th title="这一页向已知的验证组件主机发过请求">验证组件</th>
+              <th title="上游的检测器能否凭响应头或标题认出这是验证页">上游检测器</th>
+              <th title="浏览器标识 · 网络">设置</th>
+              <th>结论</th>
+              <th class="wide">备注</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="no-rows" class="message pad">还没有记录。每打开一个页面，这里增加一行；记录只保存在这台电脑上。</p>
+      </div>
+    </section>
+
+    <script src="ui.js"></script>
+  </body>
+</html>

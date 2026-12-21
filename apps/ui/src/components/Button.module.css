@@ -1,0 +1,101 @@
+.button {
+  composes: target from '../design/touch.module.css';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  flex: none;
+  border-radius: var(--r-full);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+
+.label {
+  /* Optical centring for CJK and Latin on one line. */
+  line-height: 1;
+  padding-block: 1px;
+}
+
+.md {
+  height: var(--control-md);
+  padding: 0 var(--s-4);
+  font-size: var(--text-md);
+}
+.md.withIcon {
+  padding-left: var(--s-3h);
+}
+
+.lg {
+  height: var(--control-lg);
+  padding: 0 22px;
+  font-size: var(--text-lg);
+}
+.lg.withIcon {
+  padding-left: 18px;
+}
+
+.trailing {
+  display: flex;
+  margin-left: calc(-1 * var(--s-1));
+  opacity: 0.62;
+}
+.md.withTrailing {
+  padding-right: var(--s-3);
+}
+
+.block {
+  display: flex;
+  width: 100%;
+}
+
+.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.primary:hover {
+  background: var(--accent-hover);
+}
+.primary:active {
+  background: var(--accent-active);
+  transform: scale(0.98);
+}
+
+.quiet {
+  background: var(--fill-2);
+  color: var(--fg);
+  font-weight: 500;
+}
+.quiet:hover {
+  background: var(--fill-3);
+}
+.quiet:active {
+  background: var(--fill-4);
+  transform: scale(0.98);
+}
+/* A pressed toggle is a state, not a second primary action: it stays quiet. */
+.quiet[aria-pressed='true'] {
+  background: var(--fill-4);
+}
+.quiet[aria-pressed='true']:hover {
+  background: var(--fill-5);
+}
+
+.button:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+/* Busy: everything but the spinner keeps its place unseen, so the button keeps its width. */
+.busy > :not(.spinner) {
+  visibility: hidden;
+}
+.spinner {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}

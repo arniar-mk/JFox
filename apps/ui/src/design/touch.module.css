@@ -1,0 +1,25 @@
+/*
+ * A touch target of at least 44 by 44px around a control that is drawn
+ * smaller, without changing how it looks. Only for a coarse pointer (a
+ * finger); a mouse keeps the drawn size.
+ *
+ *   .remove { composes: target from '../design/touch.module.css'; … }
+ *
+ * It uses the control's ::after and makes the control its containing block,
+ * so a control that already uses ::after draws its own (see Tabs).
+ */
+.target {
+  position: relative;
+}
+
+@media (pointer: coarse) {
+  .target::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}

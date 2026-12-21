@@ -1,0 +1,24 @@
+{
+  "name": "@jfox/mock-source",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JFox mock source kit: a local mock site, route P router, control port, mock plugins and synthetic test media. It never contacts a real site.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./client": "./src/client.mjs"
+  },
+  "bin": {
+    "jfox-mock-source": "./bin/mock-source.mjs"
+  },
+  "scripts": {
+    "start": "node bin/mock-source.mjs",
+    "test": "node test/run.mjs",
+    "test:upstream": "node test/run.mjs --upstream",
+    "export-repo": "node bin/export-repo.mjs",
+    "generate-media": "node scripts/generate-media.mjs"
+  }
+}

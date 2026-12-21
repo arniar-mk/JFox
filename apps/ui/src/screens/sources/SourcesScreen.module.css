@@ -1,0 +1,71 @@
+/* The rhythm of Home: sections a step apart, headings from SectionHeader. */
+.section + .section {
+  margin-top: var(--s-9);
+}
+
+/* Rows measure themselves against the list, not the window: a narrow desktop window folds like a phone. */
+.list {
+  container-type: inline-size;
+}
+
+/* A list with nothing in it yet: one quiet line where the rows would be. */
+.none {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: var(--s-2) var(--s-5);
+  color: var(--fg-dim);
+}
+
+/* A paired phone: where the add section would be, one quiet line naming the computer. */
+.elsewhere {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+.elsewhereIcon {
+  flex: none;
+  color: var(--fg-faint);
+}
+
+/*
+ * The invitation of a new installation: the address field itself, under the
+ * empty state's words. The empty state sizes its action by its content, so
+ * the width is given here: the page's width less its padding and the empty
+ * state's own.
+ */
+.invitation {
+  width: min(440px, calc(100vw - var(--page-pad-start) - var(--page-pad-end) - var(--s-8)));
+  /* Room for the line a check may leave under the field, so the invitation does not jump when it appears. */
+  min-height: calc(var(--control-md) + var(--s-7));
+}
+
+.skeletonHeading {
+  display: block;
+  margin: var(--s-1) 0 var(--s-4);
+}
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 56px;
+  /* The switch stands where a row's does: the menu button (28px) and its gap follow it. */
+  padding: var(--s-2) calc(var(--s-5) + 30px) var(--s-2) var(--s-5);
+}
+.skeletonReadOnly {
+  padding-right: var(--s-5);
+}
+.skeletonText {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: var(--s-1h);
+}
+
+@media (max-width: 859.98px) {
+  .section + .section {
+    margin-top: var(--s-8);
+  }
+}

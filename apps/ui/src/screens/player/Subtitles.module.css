@@ -1,0 +1,50 @@
+/* Where the block sits over the picture is the player's business (PlayerView.module.css). */
+.subtitles {
+  --subtitle-scale: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  text-align: center;
+  pointer-events: none;
+}
+
+/* One line of dialogue: the secondary language above the primary one. */
+.cue {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  gap: 2px;
+}
+
+.primary,
+.secondary,
+.unclear {
+  max-width: 100%;
+  text-shadow: var(--subtitle-shadow);
+  /* A file of the user's own keeps its line breaks. */
+  white-space: pre-line;
+  text-wrap: balance;
+}
+
+.primary {
+  font-size: calc(var(--subtitle-primary) * var(--subtitle-scale));
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: 0.01em;
+}
+
+.secondary {
+  font-size: calc(var(--subtitle-secondary) * var(--subtitle-scale));
+  font-weight: 500;
+  line-height: 1.42;
+}
+
+/* Stated, not guessed: quieter than a line of dialogue. */
+.unclear {
+  color: var(--fg-dim);
+  font-size: calc(var(--subtitle-secondary) * var(--subtitle-scale));
+  font-weight: 500;
+  line-height: 1.42;
+}

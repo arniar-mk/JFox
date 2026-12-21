@@ -1,0 +1,245 @@
+/*
+ * Choosing files: the screen the video will play on, and beside it what was
+ * chosen, standing on the screen's bottom edge as the Home lead stands on its
+ * poster. On a phone the screen comes first and the rest under it.
+ */
+.picker {
+  display: grid;
+  /* The side column is as wide as what it holds, up to 380px: the two stand together in the middle. */
+  grid-template-columns: minmax(0, 1fr) fit-content(380px);
+  align-items: end;
+  column-gap: var(--s-10);
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
+}
+
+/*
+ * The screen: before there is a video, the soft light of a picture not there
+ * yet (a drop target); once there is one, a frame of it. Drawn as covers are:
+ * a vignette, a fine light edge and grain.
+ */
+.screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  background-color: var(--surface-2);
+  cursor: pointer;
+  isolation: isolate;
+}
+.screen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: radial-gradient(120% 120% at 50% 42%, transparent 52%, rgba(0, 0, 0, 0.34));
+  box-shadow: inset 0 0 0 1px var(--edge);
+  pointer-events: none;
+}
+.screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-image: var(--grain);
+  opacity: 0.22;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+/* Files over the window: the screen lifts. */
+.over::before {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px var(--fill-3);
+}
+
+/* A frame of the user's video, blurred while covers are. */
+.frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: arrive var(--dur-slow) var(--ease);
+  transition:
+    filter var(--dur-slow) var(--ease),
+    transform var(--dur-slow) var(--ease);
+}
+.blurred {
+  filter: blur(22px) saturate(1.1);
+  transform: scale(1.16);
+}
+
+/* A round glass glyph in the middle: what a press on the screen does. */
+.glyph {
+  composes: thin from '../../design/materials.module.css';
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+/* The play glyph sits a little right of centre, where the eye puts it. */
+.playGlyph {
+  padding-left: 3px;
+}
+@media (hover: hover) {
+  .screen:hover .glyph {
+    background-color: var(--glass-hover);
+  }
+}
+.screen:active .glyph {
+  transform: scale(0.96);
+}
+
+.invite {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-6);
+  text-align: center;
+}
+.inviteText {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+/* A finger drags no files: the glyph and 选择文件 say what to do. */
+@media (hover: none) and (pointer: coarse) {
+  .dropText {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------- beside it */
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kicker {
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.title {
+  margin: var(--s-1) 0 var(--s-2);
+  font: 700 var(--text-display) / var(--leading-tight) var(--font-display);
+  letter-spacing: var(--tracking-display);
+  text-wrap: balance;
+}
+/* A file's name may be long and have no spaces: it breaks anywhere and stops after three lines. */
+.fileTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.meta {
+  margin-bottom: var(--s-1);
+}
+
+/* What can be opened, as two labelled lines. */
+.formats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  color: var(--fg-dim);
+}
+.formats > div {
+  display: flex;
+  gap: var(--s-3);
+}
+.formats dt {
+  flex: none;
+  color: var(--fg-faint);
+}
+.formats dd {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.lines {
+  margin-top: var(--s-5);
+}
+.band {
+  margin-bottom: var(--s-2);
+}
+.count {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+.files {
+  margin: var(--s-4) 0 calc(-1 * var(--s-2));
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2h);
+  margin-top: var(--s-6);
+}
+
+/* ---------------------------------------------------------------- playing */
+
+/* Under the list: two files that do not go together. */
+.warning {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+.dot {
+  flex: none;
+}
+.warning .dot {
+  transform: translateY(-1px);
+}
+
+/* A narrower window: the side column under the screen, still beside nothing. */
+@media (max-width: 1099.98px) {
+  .picker {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 760px;
+    margin: 0 auto;
+    row-gap: var(--s-7);
+  }
+}
+
+@media (max-width: 859.98px) {
+  .picker {
+    row-gap: var(--s-6);
+  }
+  .screen {
+    border-radius: var(--r-lg);
+  }
+  .glyph {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}

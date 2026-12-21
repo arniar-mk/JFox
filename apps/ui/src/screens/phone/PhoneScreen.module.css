@@ -1,0 +1,134 @@
+/*
+ * Spacing uses tokens only (docs/FRONTEND.md, "Spacing"). Raw px is fixed
+ * geometry: the slot of a row's mark and the skeleton row's height.
+ */
+.screen {
+  container-type: inline-size;
+}
+
+/* The switch's name is its label: it fills the line, so a press anywhere on it switches. */
+.label {
+  display: block;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/*
+ * Under the switch, the code a phone scans, as the screen's one picture;
+ * beside it what to do, and the address to type instead on the plate's
+ * bottom edge.
+ */
+.lead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'code steps'
+    'code more';
+  column-gap: var(--s-7);
+  margin-top: var(--s-8);
+}
+
+.code {
+  grid-area: code;
+}
+
+.steps {
+  grid-area: steps;
+}
+
+.more {
+  grid-area: more;
+  align-self: end;
+  min-width: 0;
+  padding-top: var(--s-5);
+}
+
+.caption {
+  margin-bottom: var(--s-1h);
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+.section {
+  margin-top: var(--s-9);
+}
+
+/*
+ * What a device row starts with: its glyph. The slot is as wide as the
+ * drawn part of a glyph, which overhangs it with its clear space, so the
+ * drawing and not its box stands on the column's left edge, under the
+ * section's heading.
+ */
+.mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 10px;
+}
+.mark > * {
+  flex: none;
+}
+
+/* A waiting device's dot, set apart from its two buttons. */
+.waiting {
+  margin-right: var(--s-2);
+}
+
+/* How another device is added, read from a paired one: quieter than the list above it. */
+.addSteps {
+  color: var(--fg-dim);
+  font-size: var(--text-md);
+}
+
+/* The steps' lines, at the pitch of the real ones (a line of text and the list's gap). */
+.skeletonSteps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.skeletonLine {
+  display: flex;
+  align-items: center;
+  height: 1lh;
+}
+/* A section's heading and a device row, as tall as the real ones, so nothing moves when they arrive. */
+.skeletonHeading {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  margin-bottom: var(--s-3h);
+}
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 56px;
+}
+.skeletonText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1h);
+}
+
+/* A narrow window: the code, then the rest, in one column. */
+@container (max-width: 559.98px) {
+  .lead {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      'code'
+      'steps'
+      'more';
+    margin-top: var(--s-6);
+  }
+  .steps {
+    margin-top: var(--s-5);
+  }
+}
+
+@media (max-width: 859.98px) {
+  .section {
+    margin-top: var(--s-8);
+  }
+}

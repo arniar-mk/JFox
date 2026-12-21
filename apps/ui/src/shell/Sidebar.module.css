@@ -1,0 +1,152 @@
+.sidebar {
+  composes: thick from '../design/materials.module.css';
+  position: fixed;
+  top: var(--shell-inset);
+  bottom: var(--shell-inset);
+  left: var(--shell-inset);
+  z-index: var(--z-sidebar);
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-w);
+  /* In the desktop shell on macOS the content starts under the window's own buttons. */
+  padding: max(18px, calc(var(--window-controls-h) - var(--shell-inset))) var(--s-2h) var(--s-3);
+  border-radius: var(--r-xl);
+}
+
+/*
+ * The window's top left corner down to the first line of the sidebar, the
+ * margin around the floating sidebar included. It has no look; in the
+ * desktop shell it is where the window is dragged by. (Absolute, not fixed:
+ * the sidebar's backdrop filter makes it the containing block either way.)
+ */
+.handle {
+  position: absolute;
+  top: calc(-1 * var(--shell-inset));
+  left: calc(-1 * var(--shell-inset));
+  width: calc(var(--shell-inset) * 2 + var(--sidebar-w));
+  height: calc(var(--shell-inset) + max(18px, calc(var(--window-controls-h) - var(--shell-inset))));
+  pointer-events: none;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  margin-bottom: var(--s-3);
+  padding: 0 var(--s-2h);
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 var(--text-lg) / 1 var(--font-display);
+  letter-spacing: var(--tracking-heading);
+  border-radius: var(--r-xs);
+}
+
+.brandMark {
+  flex: none;
+  display: block;
+}
+
+.incognito {
+  color: var(--fg-dim);
+}
+
+/* The demo data is on (development builds): one quiet line under the wordmark. */
+.demo {
+  display: flex;
+  margin: calc(-1 * var(--s-1h)) 0 var(--s-3);
+  padding: 0 var(--s-2h);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 34px;
+  padding: 0 var(--s-2h);
+  border-radius: var(--r-md);
+  color: var(--fg-dim);
+  font-weight: 500;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.item:hover {
+  background: var(--fill-1);
+  color: var(--fg);
+}
+.item:active {
+  background: var(--fill-2);
+}
+.item[aria-current='page'] {
+  background: var(--fill-3);
+  color: var(--fg);
+}
+.item:focus-visible {
+  outline-offset: -2px;
+}
+
+.itemLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.followRole {
+  flex: none;
+  margin-left: auto;
+  color: var(--fg-faint);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+/* Something waits on this destination (a device to allow): the status dot, at the end of the line. */
+.mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--status-attention);
+}
+
+.follows {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding-bottom: var(--s-3);
+}
+
+.groupLabel {
+  padding: var(--s-5) var(--s-2h) var(--s-1h);
+  color: var(--fg-faint);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: var(--leading);
+}
+
+.scroll {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.scroll::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 859.98px) {
+  .sidebar {
+    display: none;
+  }
+}

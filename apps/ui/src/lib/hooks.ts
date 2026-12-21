@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+
+/** Below this width the layout is compact: tab bar instead of sidebar. Mirrors tokens.css. */
+export const COMPACT_QUERY = '(max-width: 859.98px)';
+
+export function useMediaQuery(query: string): boolean {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const list = window.matchMedia(query);
+      list.addEventListener('change', listener);
+      return () => list.removeEventListener('change', listener);
+    },
+    [query],
+  );
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
+}
+
+export function useCompact(): boolean {
+  return useMediaQuery(COMPACT_QUERY);
+}
+
+/**
+ * Width of an element in CSS pixels, kept current with a ResizeObserver; 0
+ * until measured. The first value is a callback ref: attach it with
+ * `ref={ref}`. It follows the element, so one that mounts late (after data
+ * has loaded) or is replaced is still measured.
+ */
+export function useElementWidth<T extends HTMLElement>(): [(element: T | null) => void, number] {
+  const [width, setWidth] = useState(0);
+  const observer = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((element: T | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (!element) return;
+    setWidth(element.getBoundingClientRect().width);
+    observer.current = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    observer.current.observe(element);
+  }, []);
+  return [ref, width];
+}
+
+/**
+ * Calls `onDismiss` on Escape and on a press outside every element in
+ * `inside`, while `active`. For menus, popovers and drawers that are not
+ * native dialogs.
+ */
+export function useDismiss(
+  active: boolean,
+  onDismiss: () => void,
+  inside: ReadonlyArray<RefObject<HTMLElement | null>>,
+): void {
+  const latest = useRef({ onDismiss, inside });
+  latest.current = { onDismiss, inside };
+  useEffect(() => {
+    if (!active) return;
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && latest.current.inside.some((ref) => ref.current?.contains(target))) return;
+      latest.current.onDismiss();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        latest.current.onDismiss();
+      }
+    };
+    document.addEventListener('pointerdown', onPointer, true);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [active]);
+}
+
+export interface AutoHide {
+  /** Whether the controls should show right now. */
+  readonly visible: boolean;
+  /** Call on any activity (pointer move, key press, tap): shows the controls and restarts the countdown. */
+  wake(): void;
+  /** Keeps the controls up while something needs them (a menu is open, the pointer rests on the bar). */
+  hold(on: boolean): void;
+}
+
+/**
+ * The player's "controls fade away while watching": visible whenever `idleHides`
+ * is false (paused), otherwise hidden `delayMs` after the last activity.
+ */
+export function useAutoHide(idleHides: boolean, delayMs = 2800): AutoHide {
+  const [visible, setVisible] = useState(true);
+  const timer = useRef<number | null>(null);
+  const held = useRef(false);
+
+  const arm = useCallback(() => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    if (idleHides && !held.current) timer.current = window.setTimeout(() => setVisible(false), delayMs);
+  }, [idleHides, delayMs]);
+
+  const wake = useCallback(() => {
+    setVisible(true);
+    arm();
+  }, [arm]);
+
+  const hold = useCallback(
+    (on: boolean) => {
+      held.current = on;
+      wake();
+    },
+    [wake],
+  );
+
+  useEffect(() => {
+    wake();
+    return () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    };
+  }, [wake]);
+
+  return { visible: visible || !idleHides, wake, hold };
+}
+
+/**
+ * Returns the same object for as long as the value stays equal by content
+ * (compared as JSON). For a derived object that is rebuilt on every render
+ * but should only count as changed, in a dependency list, when it differs.
+ */
+export function useStable<T>(value: T): T {
+  const ref = useRef(value);
+  const key = JSON.stringify(value);
+  const lastKey = useRef(key);
+  if (lastKey.current !== key) {
+    lastKey.current = key;
+    ref.current = value;
+  }
+  return ref.current;
+}
+
+export type AsyncState<T> =
+  | { status: 'loading'; data: undefined; error: undefined; refreshing: false }
+  | { status: 'ready'; data: T; error: undefined; refreshing: boolean }
+  | { status: 'error'; data: undefined; error: unknown; refreshing: false };
+
+const LOADING = { status: 'loading', data: undefined, error: undefined, refreshing: false } as const;
+
+/**
+ * Runs an async function and tracks its state. Re-runs when `deps` change and
+ * keeps showing the previous result meanwhile (`refreshing` is true), so a
+ * list does not flash empty on every change. A stale result never overwrites
+ * a newer one. `reload` runs it again.
+ */
+export function useAsync<T>(run: () => Promise<T>, deps: readonly unknown[]): AsyncState<T> & { reload: () => void } {
+  const [state, setState] = useState<AsyncState<T>>(LOADING);
+  const [tick, setTick] = useState(0);
+  const latest = useRef(run);
+  latest.current = run;
+  useEffect(() => {
+    let cancelled = false;
+    setState((previous) => (previous.status === 'ready' ? { ...previous, refreshing: true } : LOADING));
+    latest.current().then(
+      (data) => {
+        if (!cancelled) setState({ status: 'ready', data, error: undefined, refreshing: false });
+      },
+      (error: unknown) => {
+        if (!cancelled) setState({ status: 'error', data: undefined, error, refreshing: false });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+    // The caller's deps are this hook's contract; they are checked at the call site (see eslint.config.mjs).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, tick]);
+  const reload = useCallback(() => setTick((n) => n + 1), []);
+  return { ...state, reload };
+}

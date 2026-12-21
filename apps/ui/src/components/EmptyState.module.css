@@ -1,0 +1,75 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: var(--s-8) var(--s-4);
+}
+
+.page {
+  min-height: min(56vh, 480px);
+}
+.inline {
+  min-height: 160px;
+}
+
+.icon {
+  margin-bottom: var(--s-4);
+  color: var(--fg-faint);
+}
+
+.title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.detail {
+  margin-top: var(--s-1);
+  max-width: 28em;
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+.action {
+  margin-top: var(--s-5);
+}
+
+/* One section among several: an icon, the title and the action on one line at the section's edge. */
+.section {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'icon title action';
+  align-items: center;
+  column-gap: var(--s-3);
+  padding: var(--s-2) 0;
+  text-align: left;
+}
+.section:has(> .detail) {
+  grid-template-areas:
+    'icon title action'
+    'icon detail action';
+}
+.section:has(> .detail) .title {
+  align-self: end;
+}
+.section:has(> .detail) .detail {
+  align-self: start;
+}
+.section .icon {
+  grid-area: icon;
+  margin: 0;
+}
+.section .title {
+  grid-area: title;
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+.section .detail {
+  grid-area: detail;
+  margin: 0;
+}
+.section .action {
+  grid-area: action;
+  margin: 0;
+}

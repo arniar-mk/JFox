@@ -1,0 +1,8 @@
+/* A video as the player shows it: its whole frame, whatever its shape, on black. */
+.video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  object-fit: contain;
+}

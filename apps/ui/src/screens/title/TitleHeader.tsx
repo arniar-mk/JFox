@@ -1,0 +1,258 @@
+import type { ReactNode } from 'react';
+import { Button } from '../../components/Button';
+import { Cover, coverRatioFor } from '../../components/Cover';
+import { IconButton } from '../../components/IconButton';
+import { MetaLine } from '../../components/MetaLine';
+import { Skeleton } from '../../components/Skeleton';
+import { useToast } from '../../components/Toast';
+import { encodeTokens } from '../../data/filters';
+import type { FilterToken, FollowKind, TitleDetail } from '../../data/types';
+import { t, tKind } from '../../i18n';
+import { genreLabel, localizeContentText } from '../../i18n/content';
+import { formatDate, formatEpisode, formatRuntime, titleDisplayLang, titleName } from '../../i18n/format';
+import { cx } from '../../lib/cx';
+import { useCompact } from '../../lib/hooks';
+import { Link, goBack } from '../../lib/navigation';
+import { href } from '../../lib/routes';
+import { useUserState, useUserStore } from '../../state/UserStoreContext';
+import { isFavourite, isFollowing } from '../../state/userStore';
+import { hasFacts, inPhrase, type PlayTarget } from './model';
+import styles from './TitleHeader.module.css';
+
+export interface TitleHeaderProps {
+  title: TitleDetail;
+  /** The unit the primary action plays. */
+  target: PlayTarget;
+  /** The stream chosen further down the page; `null` while the streams load or when there is none. */
+  streamId: string | null;
+  /** False once it is known that nothing can play the title. */
+  playable: boolean;
+}
+
+/**
+ * The head of the title page: the poster, one shelf column wide like Home's
+ * lead, and beside it what the work is called, who made it and what to do
+ * with it: play it, keep it. Whatever a title lacks is left out, so a work with
+ * a name and nothing else still stands.
+ */
+export function TitleHeader({ title, target, streamId, playable }: TitleHeaderProps) {
+  const store = useUserStore();
+  const state = useUserState();
+  const toast = useToast();
+  const favourite = isFavourite(state, title.id);
+  const name = titleName(title);
+  const { kind } = title;
+
+  const episode = target.episode ? formatEpisode(target.episode) : null;
+  const resuming = target.resumeMs !== null;
+  const playLabel = episode
+    ? t(resuming ? 'title.resume.episode' : 'title.play.episode', { episode: inPhrase(episode, 'end') })
+    : t(resuming ? 'action.resume' : 'action.play');
+
+  return (
+    <div className={styles.top}>
+      <BackButton />
+
+      <div className={styles.head}>
+        <Cover cover={title.cover} seed={title.id} ratio={coverRatioFor(kind)} className={styles.poster} />
+
+        <div className={styles.names}>
+          <MetaLine
+            size="sm"
+            className={styles.kicker}
+            items={[
+              title.code && { text: <span className="selectable">{title.code}</span>, numeric: true },
+              title.episodeCount !== null && { text: t('unit.episodes', { n: title.episodeCount }), numeric: true },
+            ]}
+          />
+          <h1 className={styles.name} lang={titleDisplayLang(title.name)}>
+            {name}
+          </h1>
+        </div>
+
+        {hasFacts(title) && (
+          <div className={styles.facts}>
+            <dl className={styles.factRow}>
+              {title.cast.length > 0 && (
+                <Fact label={tKind('meta.cast', kind)} wide={title.cast.length > 1}>
+                  {title.cast.map((person) => (
+                    <Followable key={person} kind="person" name={person} label={localizeContentText(person)} title={title} />
+                  ))}
+                </Fact>
+              )}
+              {title.series && (
+                <Fact label={t('meta.series')}>
+                  <Followable kind="series" name={title.series} label={localizeContentText(title.series)} title={title} />
+                </Fact>
+              )}
+              {title.studio && (
+                <Fact label={tKind('meta.studio', kind)}>
+                  <Followable kind="studio" name={title.studio} label={localizeContentText(title.studio)} title={title} />
+                </Fact>
+              )}
+              {title.director && (
+                <Fact label={tKind('meta.director', kind)}>
+                  <Followable kind="director" name={title.director} label={localizeContentText(title.director)} title={title} />
+                </Fact>
+              )}
+            </dl>
+            <dl className={styles.factRow}>
+              {title.releaseDate && (
+                <Fact label={tKind('meta.released', kind)} numeric>
+                  {formatDate(title.releaseDate)}
+                </Fact>
+              )}
+              {title.runtimeMinutes !== null && (
+                <Fact label={t('meta.runtime')} numeric>
+                  {formatRuntime(title.runtimeMinutes)}
+                </Fact>
+              )}
+              {title.genres.length > 0 && (
+                <Fact label={t('title.genres')} wide={title.genres.length > 2}>
+                  <span className={styles.genres}>
+                    {title.genres.map((genre) => (
+                      <Followable
+                        key={genre}
+                        kind="genre"
+                        name={genre}
+                        label={genreLabel(genre)}
+                        title={title}
+                        variant="chip"
+                      />
+                    ))}
+                  </span>
+                </Fact>
+              )}
+            </dl>
+          </div>
+        )}
+
+        <div className={styles.actions}>
+          <Button
+            variant="primary"
+            size="lg"
+            icon="play"
+            disabled={!playable}
+            // No time in the link: the player goes on from the progress it keeps (继续播放), or starts (播放).
+            href={href.play(title.id, { episode: target.ref.episodeId, stream: streamId })}
+          >
+            {playLabel}
+          </Button>
+          <IconButton
+            size="lg"
+            icon={favourite ? 'bookmarkFilled' : 'bookmark'}
+            label={t(favourite ? 'action.unfavourite' : 'action.favourite')}
+            pressed={favourite}
+            pressedLook="glyph"
+            onClick={() => toast(t(store.toggleFavourite(title) ? 'title.favourited' : 'title.unfavourited'))}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Back to where the viewer came from; Home when the app opened on this page. */
+export function BackButton() {
+  return (
+    <div className={styles.back}>
+      <IconButton icon="chevronLeft" label={t('action.back')} tooltip="right" onClick={() => goBack(href.home())} />
+    </div>
+  );
+}
+
+/** The head while the title loads: the same grid, drawn in placeholders. */
+export function TitleHeaderSkeleton() {
+  return (
+    <div className={styles.top}>
+      <div className={styles.back}>
+        <Skeleton width={36} height={36} radius="full" />
+      </div>
+      <div className={styles.head}>
+        <Skeleton ratio={coverRatioFor('live-action')} radius="lg" className={styles.poster} />
+        <div className={styles.names}>
+          <Skeleton width={64} height={13} />
+          <Skeleton width="min(100%, 260px)" height={44} radius="md" className={styles.skeletonName} />
+          <Skeleton width="min(100%, 150px)" height={15} />
+        </div>
+        <div className={styles.facts}>
+          <Skeleton width="min(100%, 440px)" height={14} className={styles.skeletonLine} />
+          <Skeleton width="min(100%, 320px)" height={14} className={styles.skeletonLine} />
+        </div>
+        <div className={styles.actions}>
+          <Skeleton width={136} height={42} radius="full" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Fact({
+  label,
+  numeric,
+  wide,
+  children,
+}: {
+  label: string;
+  numeric?: boolean;
+  /** More than one value: on a phone, where facts stand two to a line, this one takes the line. */
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cx(styles.fact, wide && styles.wide)}>
+      <dt className={styles.factLabel}>{label}</dt>
+      <dd className={cx(styles.factValue, numeric && 'num')}>{children}</dd>
+    </div>
+  );
+}
+
+/** A name that leads to everything else filed under it. */
+function FindLink({ token, children }: { token: FilterToken; children: ReactNode }) {
+  return (
+    <Link to={href.find(undefined, encodeTokens([token]))} className={styles.link}>
+      {children}
+    </Link>
+  );
+}
+
+/** Any followable metadata entry: the name leads to Find, the round button beside it toggles follow. */
+function Followable({
+  kind,
+  name,
+  label,
+  title,
+  variant = 'inline',
+}: {
+  kind: FollowKind;
+  name: string;
+  label?: string;
+  title: TitleDetail;
+  variant?: 'inline' | 'chip';
+}) {
+  const displayName = label ?? name;
+  const store = useUserStore();
+  const state = useUserState();
+  const toast = useToast();
+  // Beside a name on a phone, a small round button is too easy to miss with a finger.
+  const compact = useCompact();
+  const following = isFollowing(state, { kind, name });
+  return (
+    <span className={cx(styles.followable, variant === 'chip' && styles.genreChip, variant === 'chip' && following && styles.genreChipFollowing)}>
+      <FindLink token={{ type: kind, value: name }}>{displayName}</FindLink>
+      <IconButton
+        variant="plain"
+        size={compact ? 'md' : 'sm'}
+        className={cx(styles.followBtn, variant === 'chip' && styles.genreFollowBtn, following && styles.followBtnActive)}
+        icon={following ? 'check' : 'plus'}
+        label={t(following ? 'title.unfollow' : 'title.follow', { name: displayName })}
+        pressed={following}
+        pressedLook="glyph"
+        onClick={() => {
+          store.setFollowing({ kind, name, contentKind: title.kind }, !following);
+          toast(t(following ? 'title.unfollowed' : 'title.followed', { name: displayName }));
+        }}
+      />
+    </span>
+  );
+}

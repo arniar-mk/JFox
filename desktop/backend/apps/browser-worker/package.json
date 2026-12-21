@@ -1,0 +1,26 @@
+{
+  "name": "@hentai-park/browser-worker",
+  "private": true,
+  "version": "0.1.0",
+  "description": "JFox replacement for upstream's browser worker: same package name and export names, built on Electron's Chromium. No Playwright, no page automation.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6"
+  },
+  "dependencies": {
+    "@hentai-park/source-host": "workspace:*",
+    "@hentai-park/source-contract": "workspace:*"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  }
+}

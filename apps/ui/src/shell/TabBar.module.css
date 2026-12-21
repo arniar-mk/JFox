@@ -1,0 +1,67 @@
+.bar {
+  composes: thick from '../design/materials.module.css';
+  /*
+   * Darker than the sidebar's glass: content of any brightness scrolls under
+   * it, and its 11px labels must keep 4.5:1 over all of it.
+   */
+  background-color: rgba(18, 18, 20, 0.8);
+  position: fixed;
+  left: var(--shell-inset);
+  right: var(--shell-inset);
+  bottom: calc(var(--shell-inset) + var(--safe-bottom));
+  z-index: var(--z-sidebar);
+  display: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  /* On a tablet the bar stays a compact pill instead of stretching across the screen. */
+  max-width: 520px;
+  margin-inline: auto;
+  height: var(--tabbar-h);
+  padding: 5px;
+  border-radius: var(--r-full);
+}
+
+@media (max-width: 859.98px) {
+  .bar {
+    display: grid;
+  }
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  border-radius: var(--r-full);
+  color: var(--fg-dim);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.tab:active {
+  background: var(--fill-1);
+}
+.tab[aria-current='page'],
+.tab[data-current] {
+  background: var(--fill-3);
+  color: var(--fg);
+}
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.label {
+  font-size: var(--text-micro);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.more {
+  margin: 0 calc(-1 * var(--s-2));
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}

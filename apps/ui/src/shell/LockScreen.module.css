@@ -1,0 +1,33 @@
+.lock {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-lock);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  padding: var(--s-6);
+  background: var(--bg);
+}
+
+.icon {
+  color: var(--fg-faint);
+}
+
+.title {
+  margin: var(--s-3) 0 var(--s-4);
+  font: 600 var(--text-xl) / var(--leading-snug) var(--font-display);
+  letter-spacing: var(--tracking-heading);
+}
+
+.note {
+  min-height: 1.5em;
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+/* The keys of a phone's passcode screen (a finger only): under the dots and what they say. */
+.keypad {
+  margin-top: var(--s-6);
+}

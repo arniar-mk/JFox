@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, test } from 'node:test';
+import { Store } from '../../dist/jfox/store.js';
+import { inferStudioFromCode, KNOWN_STUDIOS, studioSearchPrefixes } from '../../dist/jfox/studios.js';
+import { TitleStore } from '../../dist/jfox/titles.js';
+
+describe('studio inference from real JAV prefixes', () => {
+  test('maps known real prefixes and leaves test or unknown codes alone', () => {
+    assert.equal(inferStudioFromCode('SNOS-458'), 'S1 NO.1 STYLE');
+    assert.equal(inferStudioFromCode('ipzz-961'), 'IdeaPocket');
+    assert.equal(inferStudioFromCode('200GANA-123'), 'MGS / Shirouto');
+    assert.equal(inferStudioFromCode('MOCK-101'), null);
+    assert.equal(inferStudioFromCode('JFX-204'), null);
+    assert.equal(inferStudioFromCode(null), null);
+    assert.ok(KNOWN_STUDIOS.includes('S1 NO.1 STYLE'));
+    assert.deepEqual(studioSearchPrefixes('S1 NO.1 STYLE'), ['SONE', 'SNOS']);
+    assert.equal(studioSearchPrefixes('Unknown Studio'), null);
+  });
+
+  test('explicit work studio wins over inferred studio and backfillStudios populates missing rows', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jfox-studios-'));
+    const store = new Store(join(dir, 'jfox.sqlite'));
+    const sources = () =>
+      new Map([
+        [
+          'jable',
+          {
+            key: 'jable',
+            name: 'JableTV',
+            version: '0.0.10',
+            enabled: true,
+            order: 0,
+            role: 'video',
+            liveAction: true,
+            category: 'jav',
+            language: 'zh-Hant',
+            browserMode: true,
+            capabilities: new Set(['search', 'feed']),
+            feeds: ['hot'],
+            defaultFeed: 'hot',
+            manifest: {},
+            address: null,
+          },
+        ],
+      ]);
+    const titles = new TitleStore(store, sources);
+    titles.absorb(
+      [
+        { source: 'jable', workId: 'snos-458', mediaKind: 'video', workCode: 'SNOS-458', title: 'S1 sample' },
+        { source: 'jable', workId: 'ipzz-961', mediaKind: 'video', workCode: 'IPZZ-961', title: 'IP sample', studio: 'Explicit Studio' },
+      ],
+      1,
+    );
+    assert.equal(titles.features(titles.resolve('SNOS-458')).studio, 'S1 NO.1 STYLE');
+    assert.equal(titles.features(titles.resolve('IPZZ-961')).studio, 'Explicit Studio');
+
+    store.run("UPDATE titles SET studio = NULL WHERE id = 'SNOS-458'");
+    titles.backfillStudios();
+    assert.equal(titles.features(titles.resolve('SNOS-458')).studio, 'S1 NO.1 STYLE');
+    store.close();
+  });
+});

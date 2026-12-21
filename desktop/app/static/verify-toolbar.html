@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'self'; img-src 'none'; connect-src 'none'" />
+  <title>JFox 验证</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #141416;
+      color: #f3f3f4;
+      font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      user-select: none;
+    }
+    .bar {
+      height: 48px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid #2a2a2f;
+    }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #25252b;
+      color: #d4d4d8;
+      font-size: 12px;
+      font-weight: 500;
+      flex: none;
+    }
+    .origin {
+      color: #a1a1aa;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .message {
+      color: #fbbf24;
+      font-size: 12px;
+      max-width: 360px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 0 1 auto;
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+    }
+    button {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid #3a3a42;
+      background: #232328;
+      color: #f3f3f4;
+      font: inherit;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: #2d2d34; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    button.primary {
+      background: #e11d48;
+      border-color: #e11d48;
+      color: #ffffff;
+    }
+    button.primary:hover:not(:disabled) { background: #be123c; border-color: #be123c; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <span class="badge" id="badge">站点验证</span>
+    <span class="origin" id="origin">正在打开…</span>
+    <span class="message" id="message"></span>
+    <div class="actions">
+      <button type="button" id="cancel">取消</button>
+      <button type="button" class="primary" id="done">完成验证</button>
+    </div>
+  </div>
+  <script src="./verify-toolbar.js"></script>
+</body>
+</html>

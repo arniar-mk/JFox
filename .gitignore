@@ -1,0 +1,25 @@
+# macOS (this volume is exFAT: AppleDouble sidecars appear next to every file)
+._*
+.DS_Store
+.Spotlight-V100
+.Trashes
+.fseventsd
+
+# dependencies and package store
+node_modules/
+.pnpm-store/
+
+# build output and tooling caches
+dist/
+.shots/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# local
+.env
+.env.*
+*.log
+research-2026-12-13/
+prototype/
+docs/morning/

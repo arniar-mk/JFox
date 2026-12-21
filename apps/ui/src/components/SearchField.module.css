@@ -1,0 +1,96 @@
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  border-radius: var(--r-full);
+  color: var(--fg-dim);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.md {
+  height: var(--control-md);
+  padding: 0 var(--s-1h) 0 var(--s-3h);
+}
+.lg {
+  height: var(--control-lg);
+  padding: 0 var(--s-2) 0 var(--s-4);
+  font-size: var(--text-lg);
+}
+
+.glass {
+  composes: regular from '../design/materials.module.css';
+}
+.glass:hover,
+.glass:focus-within {
+  background-color: var(--capsule-hover);
+}
+.solid {
+  background: var(--fill-1);
+}
+.solid:hover,
+.solid:focus-within {
+  background: var(--fill-2);
+}
+
+.field:has(.input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.icon {
+  flex: none;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  caret-color: var(--fg);
+  appearance: none;
+  -webkit-appearance: none;
+  text-overflow: ellipsis;
+}
+/* The ring is drawn on the capsule (above), never on the input inside it. */
+.input:focus,
+.input:focus-visible {
+  outline: none;
+}
+.input::placeholder {
+  color: var(--fg-dim);
+  opacity: 1;
+}
+.input::-webkit-search-cancel-button,
+.input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.hint {
+  margin-right: var(--s-2);
+}
+
+.clear {
+  composes: target from '../design/touch.module.css';
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--fg-dim);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.clear:hover {
+  background: var(--fill-2);
+  color: var(--fg);
+}
+.clear:active {
+  background: var(--fill-3);
+}

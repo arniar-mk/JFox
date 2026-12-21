@@ -1,0 +1,7 @@
+.kbd {
+  flex: none;
+  color: var(--fg-faint);
+  font: 500 var(--text-xs) / 1 var(--font);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}

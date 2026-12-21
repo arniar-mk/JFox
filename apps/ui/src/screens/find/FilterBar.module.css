@@ -1,0 +1,125 @@
+.form {
+  color: var(--fg);
+}
+
+.field + .field {
+  border-top: 1px solid var(--separator);
+}
+
+.field summary {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  gap: var(--s-3);
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+
+.field summary::-webkit-details-marker {
+  display: none;
+}
+
+.value {
+  flex: 1;
+  text-align: right;
+  font-weight: 400;
+  color: var(--fg-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field summary svg {
+  color: var(--fg-dim);
+}
+
+.field[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.options {
+  display: grid;
+  gap: var(--s-3);
+  padding-bottom: var(--s-4);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--fg-faint);
+  font-size: var(--text-xs);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  max-height: 240px;
+  overflow-y: auto;
+  margin: -4px;
+  padding: 4px;
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+.choices button.moreButton {
+  background: transparent;
+  border: 1px dashed var(--separator);
+  color: var(--fg-dim);
+}
+
+.choices button.moreButton:hover {
+  border-color: var(--fg-faint);
+  color: var(--fg);
+}
+
+.choices button {
+  min-height: var(--control-md);
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-full);
+  background: var(--fill-2);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.choices button:hover {
+  background: var(--fill-3);
+}
+
+.choices button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.range {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+
+.searchInput,
+.range input {
+  min-width: 0;
+  width: 100%;
+  height: var(--control-md);
+  padding-inline: var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--fill-1);
+  color: var(--fg);
+  border: 1px solid var(--separator);
+}
+
+@media (pointer: coarse) {
+  .choices button,
+  .searchInput,
+  .range input {
+    min-height: 44px;
+  }
+  .searchInput,
+  .range input {
+    font-size: 16px;
+  }
+}

@@ -1,0 +1,13 @@
+/* A loading row on the measure of components/TitleRow: thumbnail, name over code. */
+.skeleton {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  min-height: 76px;
+  padding: var(--s-2) var(--s-3);
+}
+.skeletonText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}

@@ -1,0 +1,150 @@
+.dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(640px, calc(100dvh - 48px));
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xl);
+  background: var(--surface-2);
+  color: var(--fg);
+  overflow: hidden;
+}
+
+/* Focus starts on the dialog itself: it is where Tab begins, not a control, and wears no ring. */
+.dialog:focus-visible {
+  outline: none;
+}
+
+.dialog::backdrop {
+  background: var(--scrim);
+}
+
+.dialog[open] {
+  animation: enter var(--dur) var(--ease);
+}
+.dialog[open]::backdrop {
+  animation: fade var(--dur) var(--ease);
+}
+
+.sheet {
+  width: min(560px, 100vw);
+  margin-bottom: 0;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  padding-bottom: var(--safe-bottom);
+}
+.sheet[open] {
+  animation: rise var(--dur-slow) var(--ease);
+}
+
+.drawer {
+  width: min(400px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  border-radius: var(--r-xl) 0 0 var(--r-xl);
+}
+.drawer[open] {
+  animation: slide var(--dur-slow) var(--ease);
+}
+.drawer .body {
+  height: 100%;
+  padding: var(--s-5) var(--s-5) var(--s-4);
+}
+.drawer .content {
+  flex: 1;
+  margin-top: calc(var(--s-3) - var(--ring-room));
+  color: inherit;
+}
+
+@media (max-width: 859.98px) {
+  .drawer {
+    width: 100vw;
+    height: auto;
+    max-height: min(78dvh, calc(100dvh - 48px));
+    margin: auto 0 0;
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+    padding-bottom: var(--safe-bottom);
+  }
+  .drawer[open] {
+    animation: rise var(--dur-slow) var(--ease);
+  }
+  .drawer .body {
+    height: auto;
+    max-height: inherit;
+  }
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  padding: var(--s-6);
+}
+.sheet .body {
+  padding: var(--s-5) var(--s-5) var(--s-4);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--control-sm);
+}
+/* The title starts where the content does; the close button sits a little into the corner. */
+.sheet .header {
+  margin-right: calc(-1 * var(--s-1));
+}
+
+.title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+}
+
+/*
+ * The content scrolls, and a scrolling box cuts what is drawn outside it: a
+ * few pixels of room (and as much negative margin, so nothing moves) keep
+ * the focus ring of a control flush with the edge whole.
+ */
+.content {
+  --ring-room: 4px;
+  margin: calc(var(--s-2) - var(--ring-room)) calc(-1 * var(--ring-room)) calc(-1 * var(--ring-room));
+  padding: var(--ring-room);
+  color: var(--fg-dim);
+  overflow-y: auto;
+}
+.sheet .content {
+  margin-top: calc(var(--s-3) - var(--ring-room));
+  color: inherit;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin-top: var(--s-6);
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+@keyframes slide {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}

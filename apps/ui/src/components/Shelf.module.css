@@ -1,0 +1,91 @@
+.wrap,
+.gridWrap {
+  position: relative;
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.shelf,
+.grid {
+  display: grid;
+  gap: var(--catalog-row-gap) var(--catalog-gap);
+}
+
+.shelf {
+  /* Room for focus rings inside the scroll container. */
+  --bleed: 6px;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - var(--catalog-gap) * (var(--catalog-columns) - 1)) / var(--catalog-columns));
+  margin: calc(-1 * var(--bleed));
+  padding: var(--bleed);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--bleed);
+  scrollbar-width: none;
+}
+.shelf::-webkit-scrollbar {
+  display: none;
+}
+
+.item {
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+/* Paging buttons, centred on the covers. They appear with a pointer over the row. */
+.pager {
+  composes: regular from '../design/materials.module.css';
+  --card-width: calc((100cqw - var(--catalog-gap) * (var(--catalog-columns) - 1)) / var(--catalog-columns));
+  position: absolute;
+  top: calc(var(--card-width) / var(--cover-ratio) / 2);
+  z-index: 1;
+  display: none;
+  place-items: center;
+  width: var(--control-md);
+  height: var(--control-md);
+  border-radius: 50%;
+  color: var(--fg);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition:
+    opacity var(--dur) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+.before {
+  left: calc(-1 * var(--s-2h));
+}
+.after {
+  right: calc(-1 * var(--s-2h));
+}
+.pager:hover {
+  background-color: var(--capsule-hover);
+}
+.pager:active {
+  background-color: var(--capsule-active);
+}
+@media (hover: hover) {
+  .pager {
+    display: grid;
+  }
+  /* Forward is always there when the row continues; back appears with the pointer. */
+  .after,
+  .wrap:hover > .pager {
+    opacity: 1;
+  }
+}
+
+.grid {
+  grid-template-columns: repeat(var(--catalog-columns), minmax(0, 1fr));
+}
+/* `minColumn`: as many columns of at least that width as fit. */
+.fill {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--grid-min)), 1fr));
+}
+
+/* A shelf shows four complete cards per page, in two rows on phones. */
+@media (max-width: 680px) {
+  .shelf {
+    grid-template-rows: repeat(2, auto);
+  }
+}

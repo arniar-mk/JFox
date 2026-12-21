@@ -1,0 +1,692 @@
+import { ApiError, type Api, type ApiErrorCode } from '../api';
+import type {
+  ApiTopic,
+  Catalog,
+  ContentKind,
+  FollowTarget,
+  PluginPreview,
+  RecommendationReason,
+  RepositoryPreview,
+  Source,
+  SourcePermission,
+  Stream,
+  TitleDetail,
+  UserSignals,
+} from '../types';
+
+/*
+ * One conformance suite for every implementation of `Api` (spec M8 §8):
+ * `MockApi` under vitest (worlds.ts) and `HttpApi` against the running
+ * desktop backend (desktop/app/test/conformance). Runner-agnostic and free
+ * of Node imports: each runner supplies its own assertions as a `Check`.
+ */
+
+/** Assertions, supplied by the runner: vitest builds it on `expect`, the Node runner on `node:assert/strict`. Each throws an Error on failure. */
+export interface Check {
+  ok(value: unknown, message?: string): asserts value;
+  /** Deep, strict equality. */
+  equal(actual: unknown, expected: unknown, message?: string): void;
+}
+
+/** What answered a stream's play address (HTTP world only). */
+export interface PlaybackProbe {
+  /** Status of the play address itself: 307 when it plays. */
+  readonly status: number;
+  /** `content-type` of what the redirect led to; `''` when it did not redirect. */
+  readonly contentType: string;
+  /** A range request on what it led to answered 206. */
+  readonly ranged: boolean;
+  /** It led to `/api/v1/media/…`, and a playlist names nothing else. */
+  readonly mediaOnly: boolean;
+}
+
+export interface ConformanceWorld {
+  readonly name: string;
+  readonly api: Api;
+  /** A repository with at least one installable video plugin and one installable metadata plugin. */
+  readonly repository: string;
+  /** An https address nothing answers at. */
+  readonly unreachableRepository: string;
+  /** A title the repository's video plugin plays: its canonical code and another spelling of it. */
+  readonly playable: { readonly code: string; readonly typed: string };
+  /** Whether the world has a weekly chart (the demo's); the M8 backend has none. */
+  readonly chart: boolean;
+  /** HTTP world only: follows a stream's play address and checks what answers (status, type, a range). */
+  readonly probePlayback?: (stream: Stream) => Promise<PlaybackProbe>;
+  /** Makes the sites refuse with their check, and lets the user through again. */
+  readonly verification: { require(): Promise<void>; clear(): Promise<void> };
+}
+
+export interface ConformanceCase {
+  readonly id: string;
+  readonly name: string;
+  run(world: ConformanceWorld, check: Check): Promise<void>;
+}
+
+/** Awaits `promise`, which must reject with an `ApiError` of `code`; resolves with that error. */
+export async function rejectsWith(check: Check, promise: Promise<unknown>, code: ApiErrorCode): Promise<ApiError> {
+  let outcome:
+    | { readonly settled: 'resolved'; readonly value: unknown }
+    | { readonly settled: 'rejected'; readonly error: unknown };
+  try {
+    outcome = { settled: 'resolved', value: await promise };
+  } catch (error) {
+    outcome = { settled: 'rejected', error };
+  }
+  check.ok(outcome.settled === 'rejected', `expected a rejection with ${code}, got a value`);
+  const { error } = outcome;
+  check.ok(error instanceof ApiError, `expected an ApiError with ${code}, got ${String(error)}`);
+  check.equal(error.code, code, `the code of ApiError "${error.message}"`);
+  return error;
+}
+
+const EMPTY_SIGNALS: UserSignals = { favourites: [], follows: [], watched: [], inProgress: [] };
+const STATES: ReadonlySet<string> = new Set(['new', 'update', 'installed', 'incompatible', 'rejected']);
+const PERMISSIONS: ReadonlySet<SourcePermission> = new Set(['verification', 'session', 'storage', 'browser']);
+const REASONS: ReadonlySet<RecommendationReason['kind']> = new Set([
+  'followedPerson',
+  'followedSeries',
+  'sameSeriesAsFavourite',
+  'sameSeriesAndDirectorAsWatched',
+  'sharedGenres',
+  'sameSeries',
+  'sameCast',
+  'sameDirector',
+  'sameStudio',
+  'sameGenres',
+  'followedStudio',
+  'followedDirector',
+  'followedGenre',
+  'popular',
+  'related',
+]);
+const MEDIA_TYPES: ReadonlySet<string> = new Set(['video/mp4', 'application/vnd.apple.mpegurl']);
+/** A word no title has, so a search for it can only be answered by asking the sources. */
+const NOTHING = 'zzqx-no-such-word';
+const SRT = '1\n00:00:01,000 --> 00:00:03,000\n好久不见。\n';
+
+/** How long a change may take to be announced (an event stream over HTTP). */
+const ANNOUNCE_MS = 5000;
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Whether a title has what a follow names (a person in its cast or as its
+ * director, its series, its studio). The suite's own, not `data/feed.ts`'s:
+ * the check does not lean on the code it checks.
+ */
+function hasFollow(title: TitleDetail, follow: FollowTarget): boolean {
+  switch (follow.kind) {
+    case 'person':
+      return title.cast.includes(follow.name) || title.director === follow.name;
+    case 'series':
+      return title.series === follow.name;
+    case 'studio':
+      return title.studio === follow.name;
+    case 'director':
+      return title.director === follow.name;
+    case 'genre':
+      return title.genres.includes(follow.name);
+  }
+}
+
+/** What the cases learn and hand on to the next ones: they run in order on one world. */
+interface Shared {
+  catalog?: Catalog;
+  kind?: ContentKind;
+  /** Changes announced through `watch`, per topic, since C01. */
+  readonly announced: Record<ApiTopic, number>;
+  stopWatching: Array<() => void>;
+  preview?: RepositoryPreview;
+  title?: TitleDetail;
+  streams?: readonly Stream[];
+  /** The video source that plays the playable title. */
+  video?: string;
+}
+
+export function conformanceCases(): readonly ConformanceCase[] {
+  const shared: Shared = {
+    announced: { sources: 0, 'app-lock': 0, 'subtitle-library': 0, 'phone-access': 0 },
+    stopWatching: [],
+  };
+  const need = <T>(check: Check, value: T | undefined, what: string): T => {
+    check.ok(value !== undefined, `${what} (from an earlier case) is missing`);
+    return value;
+  };
+  /** Waits until `topic` was announced after `before` changes, as a screen watching it would be told. */
+  const announcedAfter = async (check: Check, topic: ApiTopic, before: number) => {
+    for (let waited = 0; shared.announced[topic] <= before && waited < ANNOUNCE_MS; waited += 25) await sleep(25);
+    check.ok(shared.announced[topic] > before, `watch('${topic}') fired`);
+  };
+  const capabilities = (check: Check) => need(check, shared.catalog, 'the catalogue').capabilities;
+  const kind = (check: Check) => need(check, shared.kind, 'the content kind');
+
+  const cases: ConformanceCase[] = [
+    {
+      id: 'C01',
+      name: 'the catalogue: kinds, the computer as client, four capabilities',
+      async run({ api }, check: Check) {
+        const catalog = await api.getCatalog();
+        check.ok(catalog.kinds.length > 0, 'kinds on offer');
+        check.equal(catalog.client, 'computer');
+        for (const flag of ['browserSources', 'verificationWindow', 'subtitles', 'phoneAccess'] as const) {
+          check.equal(typeof catalog.capabilities[flag], 'boolean', `capabilities.${flag}`);
+        }
+        shared.catalog = catalog;
+        shared.kind = catalog.kinds[0];
+        // Listening from here on, as the shell does, so later cases can see what was announced.
+        for (const topic of ['sources', 'app-lock'] as const) {
+          shared.stopWatching.push(api.watch(topic, () => void shared.announced[topic]++));
+        }
+      },
+    },
+    {
+      id: 'C02',
+      name: 'a fresh start: no sources, nothing to play, nothing latest',
+      async run(world, check: Check) {
+        const { api } = world;
+        check.equal(await api.getSources(), []);
+        try {
+          check.equal(await api.getStreams({ titleId: world.playable.code }), []);
+        } catch (error) {
+          check.ok(error instanceof ApiError && error.code === 'not-found', `streams: ${String(error)}`);
+        }
+        const feed = await api.getHomeFeed({ kind: kind(check), signals: EMPTY_SIGNALS });
+        check.equal(feed.latest, []);
+        check.equal(feed.recommendations, []);
+        check.equal(feed.fromFollows, []);
+        if (!world.chart) check.equal(feed.chart, []);
+        // Nothing has described a title yet: nothing to find, nothing to name.
+        check.equal(await api.searchTitles({ tokens: [], kind: kind(check) }), { titles: [], total: 0 });
+        check.equal(await api.getTitle(world.playable.typed), null, `${world.playable.typed} before any source`);
+      },
+    },
+    {
+      id: 'C03',
+      name: 'a repository address that is not one, and one nothing answers at',
+      async run({ api, repository, unreachableRepository }, check: Check) {
+        await rejectsWith(check, api.inspectRepository('not an address'), 'invalid');
+        // An https address without a port: anything else is refused before it is fetched.
+        await rejectsWith(check, api.inspectRepository(repository.replace(/^https:/, 'http:')), 'invalid');
+        const ported = new URL(repository);
+        ported.port = '8443';
+        await rejectsWith(check, api.inspectRepository(ported.href), 'invalid');
+        const unreachable = await api.inspectRepository(unreachableRepository);
+        check.ok(unreachable.status === 'problem', 'unreachable is a problem');
+        check.equal(unreachable.problem, 'unreachable');
+      },
+    },
+    {
+      id: 'C04',
+      name: 'inspecting a repository: states, permissions, hosts, what an update adds; the same answer again',
+      async run({ api, repository }, check: Check) {
+        const first = await api.inspectRepository(repository);
+        check.ok(first.status === 'ok', `the repository can be installed from (${JSON.stringify(first)})`);
+        const { plugins } = first.repository;
+        for (const plugin of plugins) {
+          const name = `plugin ${plugin.id}`;
+          check.ok(STATES.has(plugin.state), `${name}: state ${plugin.state}`);
+          check.ok(
+            plugin.permissions.every((p) => PERMISSIONS.has(p)),
+            `${name}: permissions ${plugin.permissions.join()}`,
+          );
+          if (plugin.state === 'new') {
+            check.ok(plugin.hosts.length > 0, `${name}: hosts`);
+            check.equal(plugin.current, null, `${name}: current`);
+          }
+          if (plugin.state !== 'update') check.equal(plugin.added, null, `${name}: added`);
+          check.equal(plugin.rejection !== null, plugin.state === 'rejected', `${name}: rejection`);
+        }
+        const fresh = (role: PluginPreview['role']) => plugins.some((p) => p.state === 'new' && p.role === role);
+        check.ok(fresh('video'), 'a new video plugin');
+        check.ok(fresh('metadata'), 'a new metadata plugin');
+        for (let again = 0; again < 2; again++) check.equal(await api.inspectRepository(repository), first);
+        shared.preview = first.repository;
+      },
+    },
+    {
+      id: 'C05',
+      name: 'installing a plugin the inspection did not list installs nothing',
+      async run({ api, repository }, check: Check) {
+        await rejectsWith(check, api.installPlugins(repository, ['no-such-plugin']), 'invalid');
+        check.equal(await api.getSources(), []);
+      },
+    },
+    {
+      id: 'C06',
+      name: 'installing what can be installed: enabled sources with the previewed roles, announced',
+      async run({ api, repository }, check: Check) {
+        const preview = need(check, shared.preview, 'the inspection');
+        const { browserSources } = capabilities(check);
+        const installable = preview.plugins.filter(
+          (p) => (p.state === 'new' || p.state === 'update') && (browserSources || !p.permissions.includes('browser')),
+        );
+        const before = shared.announced.sources;
+        const installed = await api.installPlugins(
+          repository,
+          installable.map((p) => p.id),
+        );
+        check.equal(installed.length, installable.length, 'one source per plugin');
+        for (const source of installed) {
+          const plugin = installable.find((p) => p.name === source.name);
+          check.ok(plugin, `source ${source.id} is one of the plugins`);
+          check.equal([source.enabled, source.role], [true, plugin.role], `source ${source.id}`);
+          /*
+           * Each one is checked once as it goes in, and nothing is reported
+           * that did not happen: a video source's front page was asked (ok,
+           * and when); a metadata source has nothing it knows to ask for yet
+           * (unknown, never checked).
+           */
+          check.equal(
+            [source.health, source.checkedAt !== null],
+            source.role === 'video' ? ['ok', true] : ['unknown', false],
+            `source ${source.id}: what its check after installing found`,
+          );
+        }
+        const listed = new Set((await api.getSources()).map((s) => s.id));
+        check.ok(
+          installed.every((s) => listed.has(s.id)),
+          'getSources lists them',
+        );
+        await announcedAfter(check, 'sources', before);
+        const again = await api.inspectRepository(repository);
+        if (again.status === 'problem') {
+          check.equal(again.problem, 'installed');
+        } else {
+          const states = new Map(again.repository.plugins.map((p) => [p.id, p.state]));
+          for (const plugin of installable) check.equal(states.get(plugin.id), 'installed', `plugin ${plugin.id}`);
+        }
+      },
+    },
+    {
+      id: 'C07',
+      name: 'a title by its code as typed, by its id, among summaries; unknown ids',
+      async run({ api, playable }, check: Check) {
+        const title = await api.getTitle(playable.typed);
+        check.ok(title, `${playable.typed} is found`);
+        check.equal(title.code, playable.code);
+        check.equal((await api.getTitle(title.id))?.id, title.id);
+        check.equal(
+          (await api.getTitles([playable.typed, 'no-such-title'])).map((t) => t.id),
+          [title.id],
+        );
+        check.equal(await api.getTitles([]), []);
+        check.equal(await api.getTitle('no-such-title'), null);
+        shared.title = title;
+      },
+    },
+    {
+      id: 'C08',
+      name: 'search by a code in another spelling, excluded, counted, paged',
+      async run({ api, playable }, check: Check) {
+        const title = need(check, shared.title, 'the playable title');
+        const code = { type: 'code', value: playable.typed } as const;
+        const found = await api.searchTitles({ tokens: [code], kind: kind(check) });
+        check.equal([found.titles.map((t) => t.id), found.total], [[title.id], 1]);
+        const excluded = await api.searchTitles({ tokens: [{ ...code, negated: true }], kind: kind(check) });
+        check.ok(!excluded.titles.some((t) => t.id === title.id), 'an excluded code is absent');
+        const counted = await api.searchTitles({ tokens: [], kind: kind(check), limit: 0 });
+        check.equal(counted.titles, []);
+        check.ok(counted.total >= 1, 'a total without titles');
+        const size = Math.max(1, Math.ceil(counted.total / 3));
+        const paged: string[] = [];
+        for (let offset = 0; offset < counted.total; offset += size) {
+          const page = await api.searchTitles({ tokens: [], kind: kind(check), offset, limit: size });
+          check.equal(page.total, counted.total, `total at offset ${offset}`);
+          paged.push(...page.titles.map((t) => t.id));
+        }
+        check.equal(paged.length, counted.total, 'the pages add up to the total');
+        check.equal(new Set(paged).size, counted.total, 'no title on two pages');
+      },
+    },
+    {
+      id: 'C09',
+      name: 'search newest first; a person from the cast',
+      async run({ api }, check: Check) {
+        const title = need(check, shared.title, 'the playable title');
+        const newest = await api.searchTitles({ tokens: [], kind: kind(check), sort: 'newest' });
+        const dates = newest.titles.map((t) => t.releaseDate);
+        const unknownFrom = dates.indexOf(null);
+        const known = unknownFrom < 0 ? dates : dates.slice(0, unknownFrom);
+        check.ok(
+          dates.slice(known.length).every((date) => date === null),
+          'unknown release dates last',
+        );
+        check.equal(known, [...known].sort().reverse(), 'release dates do not increase');
+        const person = title.cast[0];
+        check.ok(person, 'the playable title names its cast');
+        const cast = await api.searchTitles({ tokens: [{ type: 'person', value: person }], kind: kind(check) });
+        check.ok(
+          cast.titles.some((t) => t.id === title.id),
+          'the title itself has that person',
+        );
+        for (const t of cast.titles) check.ok(t.cast.includes(person) || t.cast.length === 0, `${t.id} has ${person}`);
+      },
+    },
+    {
+      id: 'C10',
+      name: 'reading a request with a code as typed',
+      async run({ api, playable }, check: Check) {
+        const read = await api.interpretRequest(playable.typed);
+        check.equal(read.text, playable.typed);
+        check.ok(
+          read.tokens.some((t) => t.type === 'code' && t.value === playable.code),
+          `a code token ${playable.code} in ${JSON.stringify(read.tokens)}`,
+        );
+        check.equal(read.spans.length, read.tokens.length, 'a span per token');
+      },
+    },
+    {
+      id: 'C24',
+      name: 'inputs at the edges of what the routes take: a long pasted word, a long page, an empty id',
+      async run({ api }, check: Check) {
+        const title = need(check, shared.title, 'the playable title');
+        const pasted = await api.searchTitles({
+          tokens: [{ type: 'keyword', value: 'あ'.repeat(300) }],
+          kind: kind(check),
+        });
+        check.equal(pasted.total, 0, 'a 300-character word matches nothing');
+        const long = await api.searchTitles({ tokens: [], kind: kind(check), limit: 2016 });
+        check.ok(
+          long.total > 0 && long.titles.length === long.total,
+          'a page larger than the catalogue holds all of it',
+        );
+        check.equal(
+          (await api.getTitles([title.id, '', 'x'.repeat(600)])).map((t) => t.id),
+          [title.id],
+          'ids no title can have are unknown',
+        );
+      },
+    },
+    {
+      id: 'C11',
+      name: 'streams: stable ids from enabled video sources, same-origin play addresses',
+      async run({ api }, check: Check) {
+        const title = need(check, shared.title, 'the playable title');
+        const streams = await api.getStreams({ titleId: title.id });
+        check.ok(streams.length > 0, 'the title plays');
+        const ids = streams.map((s) => s.id);
+        check.equal(new Set(ids).size, ids.length, 'ids are unique');
+        check.equal(
+          (await api.getStreams({ titleId: title.id })).map((s) => s.id),
+          ids,
+          'the same ids again',
+        );
+        const video = new Set((await api.getSources()).filter((s) => s.enabled && s.role === 'video').map((s) => s.id));
+        for (const stream of streams) {
+          check.ok(video.has(stream.sourceId), `${stream.id} comes from an enabled video source`);
+          const { playback } = stream;
+          if (playback === null) continue;
+          check.ok(
+            playback.url.startsWith('/api/v1/jfox/play/'),
+            `${stream.id}: a same-origin play address (${playback.url})`,
+          );
+          check.ok(MEDIA_TYPES.has(playback.mimeType), `${stream.id}: ${playback.mimeType}`);
+        }
+        await rejectsWith(check, api.getStreams({ titleId: 'no-such-title' }), 'not-found');
+        shared.streams = streams;
+        shared.video = streams[0]!.sourceId;
+      },
+    },
+    {
+      id: 'C12',
+      name: 'the play address: MP4 with a range, HLS naming only media addresses',
+      async run({ probePlayback }, check: Check) {
+        if (!probePlayback) return;
+        const streams = need(check, shared.streams, 'the streams');
+        const mp4 = streams.find((s) => s.playback?.mimeType === 'video/mp4');
+        const hls = streams.find((s) => s.playback?.mimeType === 'application/vnd.apple.mpegurl');
+        check.ok(mp4 && hls, 'an MP4 and an HLS stream');
+        const file = await probePlayback(mp4);
+        check.equal([file.status, file.ranged, file.mediaOnly], [307, true, true], `MP4 ${mp4.id}`);
+        check.ok(file.contentType.startsWith('video/mp4'), `MP4 type ${file.contentType}`);
+        const list = await probePlayback(hls);
+        check.equal([list.status, list.mediaOnly], [307, true], `HLS ${hls.id}`);
+        check.ok(/mpegurl/i.test(list.contentType), `HLS type ${list.contentType}`);
+      },
+    },
+    {
+      id: 'C13',
+      name: 'turning a video source off and on: its streams go and come back, announced',
+      async run({ api, probePlayback }, check: Check) {
+        const title = need(check, shared.title, 'the playable title');
+        const video = need(check, shared.video, 'the video source');
+        const earlier = need(check, shared.streams, 'the streams').find((s) => s.sourceId === video);
+        check.ok(earlier, 'a stream of the video source');
+        const found = (await api.getSources()).find((s) => s.id === video);
+        check.ok(found, 'the video source is listed');
+        // Switching checks nothing: the source keeps what its last check found, and when.
+        const observed = (source: Source) => [source.health, source.problem, source.checkedAt];
+        const before = shared.announced.sources;
+        const off = await api.setSourceEnabled(video, false);
+        check.equal(off.enabled, false);
+        check.equal(observed(off), observed(found), 'switched off, the same health');
+        await announcedAfter(check, 'sources', before);
+        const without = await api.getStreams({ titleId: title.id });
+        check.ok(!without.some((s) => s.sourceId === video), 'none of its streams');
+        if (probePlayback) {
+          const { status } = await probePlayback(earlier);
+          check.ok(status >= 400, `the earlier play address no longer plays (${status})`);
+        }
+        const on = await api.setSourceEnabled(video, true);
+        check.equal(on.enabled, true);
+        check.equal(observed(on), observed(found), 'switched on again, the same health');
+        const back = await api.getStreams({ titleId: title.id });
+        check.ok(
+          back.some((s) => s.id === earlier.id),
+          'its streams are back',
+        );
+        if (probePlayback) check.equal((await probePlayback(earlier)).status, 307, 'it plays again');
+      },
+    },
+    {
+      id: 'C14',
+      name: 'a source that does not exist',
+      async run({ api }, check: Check) {
+        await rejectsWith(check, api.setSourceEnabled('no-such-source', true), 'not-found');
+        await rejectsWith(check, api.removeSource('no-such-source'), 'not-found');
+      },
+    },
+    {
+      id: 'C15',
+      name: 'home: latest without signals; with signals, nothing the user has, known reasons, true follows',
+      async run({ api }, check: Check) {
+        const title = need(check, shared.title, 'the playable title');
+        const empty = await api.getHomeFeed({ kind: kind(check), signals: EMPTY_SIGNALS });
+        check.ok(Array.isArray(empty.chart) && Array.isArray(empty.fromFollows), 'lists');
+        check.equal(empty.recommendations, []);
+        check.ok(empty.latest.length > 0, 'the sources have something latest');
+        check.ok(
+          empty.latest.every((t) => t.kind === kind(check)),
+          'latest of the kind',
+        );
+        const others = empty.latest.map((t) => t.id).filter((id) => id !== title.id);
+        const person = title.cast[0];
+        check.ok(person, 'the playable title names its cast');
+        const signals: UserSignals = {
+          favourites: [title.id],
+          follows: [{ kind: 'person', name: person, contentKind: kind(check) }],
+          watched: [],
+          inProgress: others.slice(0, 1),
+          hidden: others.slice(1, 2),
+        };
+        const feed = await api.getHomeFeed({ kind: kind(check), signals });
+        const own = new Set([...signals.favourites, ...signals.inProgress, ...(signals.hidden ?? [])]);
+        for (const entry of feed.recommendations) {
+          check.ok(!own.has(entry.title.id), `${entry.title.id} is not the user's own or hidden`);
+          check.ok(REASONS.has(entry.reason.kind), `reason ${entry.reason.kind}`);
+        }
+        check.ok(!feed.latest.some((t) => signals.hidden?.includes(t.id)), 'no hidden title among the latest');
+        for (const release of feed.fromFollows) {
+          const detail = await api.getTitle(release.title.id);
+          check.ok(detail && hasFollow(detail, release.follow), `${release.title.id} has ${release.follow.name}`);
+        }
+      },
+    },
+    {
+      id: 'C16',
+      name: 'similar titles: at most six, never the title itself or a hidden one',
+      async run({ api }, check: Check) {
+        const title = need(check, shared.title, 'the playable title');
+        const plain = await api.getTitle(title.id);
+        check.ok(plain, 'the title');
+        const hidden = plain.similar[0]?.title.id ?? 'no-such-title';
+        const detail = await api.getTitle(title.id, { hidden: [hidden] });
+        check.ok(detail, 'the title again');
+        for (const similar of [plain.similar, detail.similar]) {
+          check.ok(similar.length <= 6, `${similar.length} similar titles`);
+          check.ok(!similar.some((s) => s.title.id === title.id), 'never the title itself');
+        }
+        check.ok(!detail.similar.some((s) => s.title.id === hidden), 'never a hidden title');
+      },
+    },
+    {
+      id: 'C17',
+      name: 'the subtitle library as the capability says',
+      async run({ api }, check: Check) {
+        const target = { titleId: need(check, shared.title, 'the playable title').id };
+        if (!capabilities(check).subtitles) {
+          await rejectsWith(check, api.searchSubtitles({ text: '雨' }), 'unavailable');
+          await rejectsWith(check, api.getSubtitleLibrary(), 'unavailable');
+          await rejectsWith(check, api.syncSubtitleLibrary(), 'unavailable');
+          await rejectsWith(
+            check,
+            api.importSubtitles({ target, filename: 'a.srt', content: SRT, language: 'zh' }),
+            'unavailable',
+          );
+          await rejectsWith(check, api.removeImportedSubtitles(target), 'unavailable');
+          check.equal(await api.getSubtitlePackage(target), null);
+          // Nothing has subtitles, so nothing is found or ordered by them.
+          const { titles } = await api.searchTitles({ tokens: [], kind: kind(check) });
+          const named = await api.getTitles(titles.map((t) => t.id));
+          for (const t of [...titles, ...named]) check.equal(t.subtitles, null, `${t.id} has no subtitles`);
+          for (const stream of need(check, shared.streams, 'the streams')) {
+            check.equal(stream.alignment.state, 'unknown', `${stream.id} is aligned with nothing`);
+          }
+          const subtitled = await api.searchTitles({ tokens: [{ type: 'hasSubtitles' }], kind: kind(check) });
+          check.equal(subtitled.total, 0, 'no title with subtitles');
+          const order = async (sort: 'dialogue' | 'newest') =>
+            (await api.searchTitles({ tokens: [], kind: kind(check), sort })).titles.map((t) => t.id);
+          check.equal(await order('dialogue'), await order('newest'), 'most dialogue is the newest first');
+          return;
+        }
+        check.ok(Array.isArray((await api.searchSubtitles({ text: '雨' })).hits), 'line search');
+        check.ok((await api.getSubtitleLibrary()).state, 'the library');
+        check.ok((await api.syncSubtitleLibrary()).state, 'a sync');
+        const imported = await api.importSubtitles({ target, filename: 'a.srt', content: SRT, language: 'zh' });
+        check.equal(imported.cueCount, 1);
+        await api.removeImportedSubtitles(target);
+        await api.getSubtitlePackage(target);
+      },
+    },
+    {
+      id: 'C18',
+      name: 'phone access as the capability says',
+      async run({ api }, check: Check) {
+        if (capabilities(check).phoneAccess) {
+          check.equal(typeof (await api.getPhoneAccess()).enabled, 'boolean');
+          return;
+        }
+        check.equal(await api.getPhoneAccess(), {
+          canManage: false,
+          enabled: false,
+          address: null,
+          pairingUrl: null,
+          devices: [],
+        });
+        await rejectsWith(check, api.setPhoneAccessEnabled(true), 'unavailable');
+        await rejectsWith(check, api.approveDevice('no-such-device'), 'unavailable');
+        await rejectsWith(check, api.declineDevice('no-such-device'), 'unavailable');
+        await rejectsWith(check, api.removeDevice('no-such-device'), 'unavailable');
+      },
+    },
+    {
+      id: 'C19',
+      name: 'the verification window as the capability says',
+      async run({ api }, check: Check) {
+        const video = need(check, shared.video, 'the video source');
+        if (!capabilities(check).verificationWindow) {
+          await rejectsWith(check, api.verifySource(video), 'unavailable');
+          return;
+        }
+        check.equal((await api.verifySource(video)).id, video);
+      },
+    },
+    {
+      id: 'C20',
+      name: 'a site that asks for its check: needs-verification, then fine again',
+      async run({ api, verification }, check: Check) {
+        const title = need(check, shared.title, 'the playable title');
+        const video = need(check, shared.video, 'the video source');
+        await verification.require();
+        try {
+          const before = shared.announced.sources;
+          check.equal((await api.checkSource(video)).health, 'needs-verification');
+          await announcedAfter(check, 'sources', before);
+          await rejectsWith(check, api.getStreams({ titleId: title.id }), 'needs-verification');
+          await rejectsWith(
+            check,
+            api.searchTitles({ tokens: [{ type: 'keyword', value: NOTHING }], kind: kind(check) }),
+            'needs-verification',
+          );
+        } finally {
+          await verification.clear();
+        }
+        check.equal((await api.checkSource(video)).health, 'ok');
+        check.ok((await api.getStreams({ titleId: title.id })).length > 0, 'it plays again');
+      },
+    },
+    {
+      id: 'C21',
+      name: 'removing every source that plays: gone, nothing to play, the title still named',
+      async run({ api }, check: Check) {
+        const title = need(check, shared.title, 'the playable title');
+        const playing = (await api.getSources()).filter((s) => s.provides.includes('streams'));
+        check.ok(playing.length > 0, 'sources that play');
+        const before = shared.announced.sources;
+        for (const source of playing) await api.removeSource(source.id);
+        const left = new Set((await api.getSources()).map((s) => s.id));
+        check.ok(!playing.some((s) => left.has(s.id)), 'they are gone');
+        check.equal(await api.getStreams({ titleId: title.id }), []);
+        check.equal(
+          (await api.getTitles([title.id])).map((t) => t.id),
+          [title.id],
+        );
+        await announcedAfter(check, 'sources', before);
+      },
+    },
+    {
+      id: 'C22',
+      name: 'the app lock: set, lock, wrong and right passcodes, change refused',
+      async run({ api }, check: Check) {
+        check.equal((await api.getAppLock()).enabled, false);
+        await rejectsWith(check, api.setAppLock('12'), 'invalid');
+        const set = await api.setAppLock('2580');
+        check.equal([set.enabled, set.locked, set.length], [true, false, 4]);
+        const before = shared.announced['app-lock'];
+        check.equal((await api.lockApp()).locked, true);
+        await announcedAfter(check, 'app-lock', before);
+        check.equal((await api.unlockApp('0000')).locked, true);
+        check.equal((await api.unlockApp('2580')).locked, false);
+        check.equal(await api.verifyAppLock('2580'), true);
+        await rejectsWith(check, api.setAppLock('1357', '0000'), 'invalid');
+      },
+    },
+    {
+      id: 'C23',
+      name: 'wrong passcodes: five are answered, the sixth waits',
+      async run({ api }, check: Check) {
+        try {
+          check.equal(await api.verifyAppLock('2580'), true);
+          for (let i = 0; i < 5; i++) check.equal(await api.verifyAppLock('0000'), false, `wrong passcode ${i + 1}`);
+          const throttled = await rejectsWith(check, api.verifyAppLock('0000'), 'throttled');
+          check.ok((throttled.retryAfterMs ?? 0) > 0, `retryAfterMs ${throttled.retryAfterMs}`);
+          check.ok((await api.getAppLock()).retryAfterMs > 0, 'the status says how long');
+        } finally {
+          // The last case: stop listening, which closes an event stream.
+          for (const stop of shared.stopWatching.splice(0)) stop();
+        }
+      },
+    },
+  ];
+  return cases;
+}

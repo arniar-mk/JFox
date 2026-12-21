@@ -1,0 +1,32 @@
+.bar {
+  composes: regular from '../design/materials.module.css';
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-width: 0;
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+
+.capsule {
+  min-height: calc(var(--control-md) + var(--s-2));
+  padding: var(--s-1);
+  border-radius: var(--r-full);
+}
+
+.panel {
+  flex-wrap: wrap;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-xl);
+}
+
+.hidden {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+}
+
+.space {
+  flex: 1;
+}

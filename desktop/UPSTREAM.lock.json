@@ -1,0 +1,832 @@
+{
+  "schema": 1,
+  "generatedBy": "scripts/vendor-upstream.mjs (do not edit by hand; run `pnpm vendor`)",
+  "upstream": {
+    "name": "Hentai-Park",
+    "repository": "https://github.com/twobirdsfly/Hentai-Park",
+    "commit": "5b382d354ecf5914ed7a91d0aef20a9273cc027d",
+    "commitDate": "2026-12-13T21:30:12+08:00",
+    "license": "AGPL-3.0-only"
+  },
+  "pluginCompatibility": {
+    "appVersion": "0.16.1",
+    "apiVersion": 2,
+    "source": "pubspec.yaml (\"version: 0.16.1+90\") and assets/runtime/park_runtime.js (API_VERSION)",
+    "note": "Pass appVersion explicitly as the second argument of new SourceHost(...); its built-in default is older."
+  },
+  "statuses": {
+    "unmodified": "byte-identical to upstream at the pinned commit (sha256 equals upstreamSha256)",
+    "patched": "upstream plus the named patch from scripts/upstream/patches.mjs",
+    "stub": "written by JFox under upstream's path and export names; the upstream file is not carried over (upstreamSha256 is recorded so a pin bump shows when the replaced file changed)"
+  },
+  "totals": {
+    "unmodified": {
+      "files": 64,
+      "upstreamLines": 9991,
+      "upstreamBytes": 583737
+    },
+    "patched": {
+      "files": 9,
+      "upstreamLines": 5697,
+      "upstreamBytes": 342420
+    },
+    "stub": {
+      "files": 17,
+      "upstreamLines": 4460,
+      "upstreamBytes": 275258
+    }
+  },
+  "patches": [
+    {
+      "id": "P1",
+      "title": "source-host: configurable runner binary and environment",
+      "path": "backend/packages/source-host/src/index.ts",
+      "upstream": "clients/web/packages/source-host/src/index.ts",
+      "linesRemoved": 2,
+      "linesAdded": 11,
+      "bytesRemoved": 119,
+      "bytesAdded": 795
+    },
+    {
+      "id": "P2",
+      "title": "browser-tunnel: accept the proxy placeholder when an instance proxy is set",
+      "path": "backend/apps/browser-worker/src/browser-tunnel.ts",
+      "upstream": "clients/web/apps/browser-worker/src/browser-tunnel.ts",
+      "linesRemoved": 2,
+      "linesAdded": 5,
+      "bytesRemoved": 371,
+      "bytesAdded": 668
+    },
+    {
+      "id": "P3",
+      "title": "interception: client-hint headers pass through unchanged",
+      "path": "backend/apps/browser-worker/src/interception.ts",
+      "upstream": "clients/web/apps/browser-worker/src/interception.ts",
+      "linesRemoved": 11,
+      "linesAdded": 4,
+      "bytesRemoved": 611,
+      "bytesAdded": 331
+    },
+    {
+      "id": "P4",
+      "title": "network-executor: page types and read-only page scripts from the JFox shim; no navigate-and-replay of a refused request",
+      "path": "backend/apps/browser-worker/src/network-executor.ts",
+      "upstream": "clients/web/apps/browser-worker/src/network-executor.ts",
+      "linesRemoved": 75,
+      "linesAdded": 13,
+      "bytesRemoved": 3743,
+      "bytesAdded": 1071
+    },
+    {
+      "id": "P5",
+      "title": "source-login: visible window only; no frame relay, no input relay; read-only page scripts from the JFox shim",
+      "path": "backend/apps/api/src/source-login.ts",
+      "upstream": "clients/web/apps/api/src/source-login.ts",
+      "linesRemoved": 107,
+      "linesAdded": 9,
+      "bytesRemoved": 4492,
+      "bytesAdded": 728
+    },
+    {
+      "id": "P6",
+      "title": "source-operations: the automated \"verify\" operation answers UNSUPPORTED",
+      "path": "backend/apps/api/src/source-operations.ts",
+      "upstream": "clients/web/apps/api/src/source-operations.ts",
+      "linesRemoved": 12,
+      "linesAdded": 6,
+      "bytesRemoved": 1102,
+      "bytesAdded": 475
+    },
+    {
+      "id": "P7",
+      "title": "api: two extension points in buildApp",
+      "path": "backend/apps/api/src/index.ts",
+      "upstream": "clients/web/apps/api/src/index.ts",
+      "linesRemoved": 0,
+      "linesAdded": 7,
+      "bytesRemoved": 0,
+      "bytesAdded": 471
+    },
+    {
+      "id": "P8",
+      "title": "domain-model: no address of upstream's official plugin index",
+      "path": "backend/packages/domain-model/src/public-contract.ts",
+      "upstream": "clients/web/packages/domain-model/src/public-contract.ts",
+      "linesRemoved": 1,
+      "linesAdded": 5,
+      "bytesRemoved": 274,
+      "bytesAdded": 440
+    },
+    {
+      "id": "P9",
+      "title": "source-packages: no official-asset address; no repository entry counts as official",
+      "path": "backend/apps/api/src/source-packages.ts",
+      "upstream": "clients/web/apps/api/src/source-packages.ts",
+      "linesRemoved": 1,
+      "linesAdded": 5,
+      "bytesRemoved": 268,
+      "bytesAdded": 391
+    }
+  ],
+  "files": [
+    {
+      "path": "LICENSE",
+      "upstream": "LICENSE",
+      "status": "unmodified",
+      "upstreamSha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+      "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
+    },
+    {
+      "path": "backend/apps/api/package.json",
+      "upstream": "clients/web/apps/api/package.json",
+      "status": "unmodified",
+      "upstreamSha256": "4a5c7ad4ab1e3d67119b69885b2905c9ed15d81e3e922e7f6b7285039a187661",
+      "sha256": "4a5c7ad4ab1e3d67119b69885b2905c9ed15d81e3e922e7f6b7285039a187661"
+    },
+    {
+      "path": "backend/apps/api/src/album-resource.ts",
+      "upstream": "clients/web/apps/api/src/album-resource.ts",
+      "status": "unmodified",
+      "upstreamSha256": "a2444d86f6b7e08fb68b2d3aecdb975c8ce9b505bc89a096802ebfafc94204e4",
+      "sha256": "a2444d86f6b7e08fb68b2d3aecdb975c8ce9b505bc89a096802ebfafc94204e4"
+    },
+    {
+      "path": "backend/apps/api/src/album.ts",
+      "upstream": "clients/web/apps/api/src/album.ts",
+      "status": "unmodified",
+      "upstreamSha256": "5275f34071de05ad18af3f4a5d8a2349db1c1268259a439352243d007b976931",
+      "sha256": "5275f34071de05ad18af3f4a5d8a2349db1c1268259a439352243d007b976931"
+    },
+    {
+      "path": "backend/apps/api/src/article.ts",
+      "upstream": "clients/web/apps/api/src/article.ts",
+      "status": "unmodified",
+      "upstreamSha256": "8f9cf85da8942c267e1bdf5bc88c1516391958287129525a754fc1c8d09ea2cd",
+      "sha256": "8f9cf85da8942c267e1bdf5bc88c1516391958287129525a754fc1c8d09ea2cd"
+    },
+    {
+      "path": "backend/apps/api/src/author-playlists.ts",
+      "upstream": "clients/web/apps/api/src/author-playlists.ts",
+      "status": "stub",
+      "upstreamSha256": "62ebca43084ba55d58b02a5f1950fa57cc46dbb7a7bb25a2e58223eed2908217",
+      "sha256": "c0616f800ad84fd73f29ed79bff31fe63dfbb6dd58b3be41c5df26fc524d9c47"
+    },
+    {
+      "path": "backend/apps/api/src/backup-encryption.ts",
+      "upstream": "clients/web/apps/api/src/backup-encryption.ts",
+      "status": "stub",
+      "upstreamSha256": "1c6bab9a7e7764ec6cdf40f197f0941d1f0999fd67bd3e75193e2d75d083228a",
+      "sha256": "bef6195d3f9f1ee6bb56243ea26ac8ab64dc323d4e32b75c9626d1c00812294e"
+    },
+    {
+      "path": "backend/apps/api/src/backup.ts",
+      "upstream": "clients/web/apps/api/src/backup.ts",
+      "status": "stub",
+      "upstreamSha256": "fd3b8f520e25349f2bc2b52ee0decfa88a9230a71ec9886d1c2285fda95d29a1",
+      "sha256": "f6e323847fad72b161496c2fbefdaf9f2f71349be70abba9822dc77ad41e6772"
+    },
+    {
+      "path": "backend/apps/api/src/catalog-filters.ts",
+      "upstream": "clients/web/apps/api/src/catalog-filters.ts",
+      "status": "unmodified",
+      "upstreamSha256": "0ff18cd277c969990afdafeb31817a0dbe9cbb6677fa95325329375494c23481",
+      "sha256": "0ff18cd277c969990afdafeb31817a0dbe9cbb6677fa95325329375494c23481"
+    },
+    {
+      "path": "backend/apps/api/src/catalog.ts",
+      "upstream": "clients/web/apps/api/src/catalog.ts",
+      "status": "unmodified",
+      "upstreamSha256": "78094408fd21f69521aed013f215873c44e798e8947afe0f99e33af60b716a1b",
+      "sha256": "78094408fd21f69521aed013f215873c44e798e8947afe0f99e33af60b716a1b"
+    },
+    {
+      "path": "backend/apps/api/src/content-model.ts",
+      "upstream": "clients/web/apps/api/src/content-model.ts",
+      "status": "unmodified",
+      "upstreamSha256": "281a8edd4704a9f56f37fd82e00c41f86f5edf02736a13f164910aa9f5f16712",
+      "sha256": "281a8edd4704a9f56f37fd82e00c41f86f5edf02736a13f164910aa9f5f16712"
+    },
+    {
+      "path": "backend/apps/api/src/content-routes.ts",
+      "upstream": "clients/web/apps/api/src/content-routes.ts",
+      "status": "unmodified",
+      "upstreamSha256": "fbacf4da6178776cd75835ef6a89eafccef1d81c801c852b9247c5d5f8e7e4cf",
+      "sha256": "fbacf4da6178776cd75835ef6a89eafccef1d81c801c852b9247c5d5f8e7e4cf"
+    },
+    {
+      "path": "backend/apps/api/src/daemon.ts",
+      "upstream": "clients/web/apps/api/src/daemon.ts",
+      "status": "stub",
+      "upstreamSha256": "a68c9614e0b7a6e9499cd059385525879772404fd4ba42942dd01222aa54679e",
+      "sha256": "54cf7afa5f2dfb327a4d8549101817864e9032ea9ac3f03b563878dbb487a605"
+    },
+    {
+      "path": "backend/apps/api/src/data-key.ts",
+      "upstream": "clients/web/apps/api/src/data-key.ts",
+      "status": "unmodified",
+      "upstreamSha256": "dbbcac0b222b6ed9afc61508272f048931a9b78b50f580e26b0e1bbbaf37d49e",
+      "sha256": "dbbcac0b222b6ed9afc61508272f048931a9b78b50f580e26b0e1bbbaf37d49e"
+    },
+    {
+      "path": "backend/apps/api/src/data-service.ts",
+      "upstream": "clients/web/apps/api/src/data-service.ts",
+      "status": "stub",
+      "upstreamSha256": "110af5e81b9403334a8a6b90ff1aa4a19c09dd0b88acae0e7fe8ee33585e8c14",
+      "sha256": "0790a6b930af0148e50d6e65fd8ec2e1fecd9787953846ca78f09bc7b5e0645f"
+    },
+    {
+      "path": "backend/apps/api/src/database.ts",
+      "upstream": "clients/web/apps/api/src/database.ts",
+      "status": "unmodified",
+      "upstreamSha256": "934e474e2672c082f6d1fbe4c133db2b335395f1d569ed3f2f70cccf5e842b38",
+      "sha256": "934e474e2672c082f6d1fbe4c133db2b335395f1d569ed3f2f70cccf5e842b38"
+    },
+    {
+      "path": "backend/apps/api/src/diagnostics-log.ts",
+      "upstream": "clients/web/apps/api/src/diagnostics-log.ts",
+      "status": "unmodified",
+      "upstreamSha256": "c68b6e7198f986498eff97acd66a30a8cb098075b360363b6c7688d48907ef0e",
+      "sha256": "c68b6e7198f986498eff97acd66a30a8cb098075b360363b6c7688d48907ef0e"
+    },
+    {
+      "path": "backend/apps/api/src/event-stream.ts",
+      "upstream": "clients/web/apps/api/src/event-stream.ts",
+      "status": "unmodified",
+      "upstreamSha256": "0a2ec2fe3d3f842bee2dc6a08dc349f4e916095b8f8312561f49de53db90a012",
+      "sha256": "0a2ec2fe3d3f842bee2dc6a08dc349f4e916095b8f8312561f49de53db90a012"
+    },
+    {
+      "path": "backend/apps/api/src/hls-resource.ts",
+      "upstream": "clients/web/apps/api/src/hls-resource.ts",
+      "status": "unmodified",
+      "upstreamSha256": "0bc4562a6fba2256de99131078e448183777518083917c0f2ebeabdaf479956d",
+      "sha256": "0bc4562a6fba2256de99131078e448183777518083917c0f2ebeabdaf479956d"
+    },
+    {
+      "path": "backend/apps/api/src/index.ts",
+      "upstream": "clients/web/apps/api/src/index.ts",
+      "status": "patched",
+      "patch": "P7",
+      "upstreamSha256": "cded026913c5c2e8654f3d11d8f3aeacd9b7be18ba0557c2f11a6a27b7d57e3e",
+      "sha256": "d00bbe60ea07119dc410488f4045777ad65b50efb545f7b1fc4b8fe3ac8839f3"
+    },
+    {
+      "path": "backend/apps/api/src/live-chat.ts",
+      "upstream": "clients/web/apps/api/src/live-chat.ts",
+      "status": "stub",
+      "upstreamSha256": "7e593d499809cfc6df89d8898e0960917ca62d5ecd23424bcced08dd8ff1b67f",
+      "sha256": "3a9bf98a4638196a7f23c6a8940fe825cec9d3520dd560647476791d15ec5055"
+    },
+    {
+      "path": "backend/apps/api/src/maintenance.ts",
+      "upstream": "clients/web/apps/api/src/maintenance.ts",
+      "status": "stub",
+      "upstreamSha256": "4a568ba2b5534c826495e0d73c6748598fdfd4a1398f3173ecf8ffbb8fc4cb7c",
+      "sha256": "67e641ba34fb5ad7e1c7810cf37decac27f662249eabdcdea4d59cbc3f1d796d"
+    },
+    {
+      "path": "backend/apps/api/src/media-options.ts",
+      "upstream": "clients/web/apps/api/src/media-options.ts",
+      "status": "unmodified",
+      "upstreamSha256": "fcd808dca3641dd21eec80884ccec0766de234d618d9cc53df62f28109e5cd80",
+      "sha256": "fcd808dca3641dd21eec80884ccec0766de234d618d9cc53df62f28109e5cd80"
+    },
+    {
+      "path": "backend/apps/api/src/media.ts",
+      "upstream": "clients/web/apps/api/src/media.ts",
+      "status": "unmodified",
+      "upstreamSha256": "d78d4443739301a380d265e4c345981575d7b050a7abb35045e9d541e877f8e9",
+      "sha256": "d78d4443739301a380d265e4c345981575d7b050a7abb35045e9d541e877f8e9"
+    },
+    {
+      "path": "backend/apps/api/src/reverse-history.ts",
+      "upstream": "clients/web/apps/api/src/reverse-history.ts",
+      "status": "stub",
+      "upstreamSha256": "8c9f62fe5256ab871669ad63923438e32420e9ad619d013d4154553c105dfe42",
+      "sha256": "47b43d9e75f3da83137a847dd29ec42c3f965632a2657a1c79fc1bcdf8db03da"
+    },
+    {
+      "path": "backend/apps/api/src/session.ts",
+      "upstream": "clients/web/apps/api/src/session.ts",
+      "status": "unmodified",
+      "upstreamSha256": "b581a4a09e8afec289ba4419fd3c928b2234c393c18122d50ba99ad8eb002640",
+      "sha256": "b581a4a09e8afec289ba4419fd3c928b2234c393c18122d50ba99ad8eb002640"
+    },
+    {
+      "path": "backend/apps/api/src/shared-requests.ts",
+      "upstream": "clients/web/apps/api/src/shared-requests.ts",
+      "status": "unmodified",
+      "upstreamSha256": "3d1b435b231f7e601f64a002c2fcbba103652f7d7ce03607984af3f6e4123ef0",
+      "sha256": "3d1b435b231f7e601f64a002c2fcbba103652f7d7ce03607984af3f6e4123ef0"
+    },
+    {
+      "path": "backend/apps/api/src/source-login.ts",
+      "upstream": "clients/web/apps/api/src/source-login.ts",
+      "status": "patched",
+      "patch": "P5",
+      "upstreamSha256": "e1938d11a3796dbfecc6feab0d351cbfa7c02c2a1e1390ad885156a4579f60d0",
+      "sha256": "f08bfa58a232525c572932eb8aa1e6a82e84b11312647a3c48b7ff8bae543385"
+    },
+    {
+      "path": "backend/apps/api/src/source-management.ts",
+      "upstream": "clients/web/apps/api/src/source-management.ts",
+      "status": "unmodified",
+      "upstreamSha256": "73a98d215a2e20c96f0816ae4d06cd086f19551ad8b5b08841a5f49d21098cdc",
+      "sha256": "73a98d215a2e20c96f0816ae4d06cd086f19551ad8b5b08841a5f49d21098cdc"
+    },
+    {
+      "path": "backend/apps/api/src/source-operations.ts",
+      "upstream": "clients/web/apps/api/src/source-operations.ts",
+      "status": "patched",
+      "patch": "P6",
+      "upstreamSha256": "32d7caceb2a259b489a4335d49bdbd46aa77a99d1a29b7cb0e17d708e7f66437",
+      "sha256": "9fd6f53c8645ab9fdd3594d4eea9186454bacb661febf132fda528cef3231c94"
+    },
+    {
+      "path": "backend/apps/api/src/source-packages.ts",
+      "upstream": "clients/web/apps/api/src/source-packages.ts",
+      "status": "patched",
+      "patch": "P9",
+      "upstreamSha256": "5e0fb2f77a5ef6a93c0084d523074e320aac71850b6ce260b5840d4c4cb9a071",
+      "sha256": "4e8b077703d0b67cdcd7a5fad9607f3c86e05579c58227645233554939ee91f8"
+    },
+    {
+      "path": "backend/apps/api/src/special-content.ts",
+      "upstream": "clients/web/apps/api/src/special-content.ts",
+      "status": "stub",
+      "upstreamSha256": "e335875170e6fbeab40c3aa631f314826f58fc5e889c535625f6b5310e209a44",
+      "sha256": "8dfb8b2129d077ea8e3f6caec659806083816803bb91559c4a16b1e2f2b60dee"
+    },
+    {
+      "path": "backend/apps/api/src/translation-routes.ts",
+      "upstream": "clients/web/apps/api/src/translation-routes.ts",
+      "status": "stub",
+      "upstreamSha256": "fad49ab88718776fcc5056d71d2be0011c006944bef9f175984020684fc9fbcd",
+      "sha256": "57d8511b0d876417ce2f24c59fa2ede073c330daf37781ee1767697f07ee2835"
+    },
+    {
+      "path": "backend/apps/api/src/web-player.ts",
+      "upstream": "clients/web/apps/api/src/web-player.ts",
+      "status": "unmodified",
+      "upstreamSha256": "576cc4ca034f24481888690f5ae433c832783f0ffe2828d2c241eb889c1d765e",
+      "sha256": "576cc4ca034f24481888690f5ae433c832783f0ffe2828d2c241eb889c1d765e"
+    },
+    {
+      "path": "backend/apps/api/tsconfig.json",
+      "upstream": "clients/web/apps/api/tsconfig.json",
+      "status": "unmodified",
+      "upstreamSha256": "5b4b55bfb81fb6c8f607e25828289d11f790a112b724e25c13a2bc5d60050aec",
+      "sha256": "5b4b55bfb81fb6c8f607e25828289d11f790a112b724e25c13a2bc5d60050aec"
+    },
+    {
+      "path": "backend/apps/browser-worker/package.json",
+      "upstream": "clients/web/apps/browser-worker/package.json",
+      "status": "stub",
+      "upstreamSha256": "fad26377ebd52397dff11b76d92d5f09229304e7c3be2ab099956b80e2499f71",
+      "sha256": "d7d6158c37db3be98961874ca8d1a19c9f3b65ac8ed1e566153607b161a8e91a"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/browser-tunnel.ts",
+      "upstream": "clients/web/apps/browser-worker/src/browser-tunnel.ts",
+      "status": "patched",
+      "patch": "P2",
+      "upstreamSha256": "c26c3723c694261df29a06e0cf65326d03bb1d85285537d93184a2607ba3f32a",
+      "sha256": "3e864cfe85a87bf2f95f2959b127708dcf8ae65f1ef9863afc201ec50a8f915a"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/challenge.ts",
+      "upstream": "clients/web/apps/browser-worker/src/challenge.ts",
+      "status": "stub",
+      "upstreamSha256": "c2cea29b15368f4c8566271ee97a1a54c461921a66a251e748575a747ada9474",
+      "sha256": "94bed3d57fdf7bf1c86ab0d2321f2efbe1751fd1862b113b3e6a191c6ed3da01"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/confirmation.ts",
+      "upstream": "clients/web/apps/browser-worker/src/confirmation.ts",
+      "status": "stub",
+      "upstreamSha256": "6f2f54dc663489c5e204f5fc8e8ba92e1445ca0369fcd6b91793b729d6d41fca",
+      "sha256": "3709bc1bc8919179813e7d7c3319f1b7a4ee409ee1ce78cdb83d44ff6fe00441"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/guarded-context.ts",
+      "upstream": "clients/web/apps/browser-worker/src/guarded-context.ts",
+      "status": "stub",
+      "upstreamSha256": "5df756af0cc0a645b719d9356d63b48ddc66afb1f883c906cb2c07f510ea9a39",
+      "sha256": "7f98457911fbbb5871806c019bbdf393c56004afb1013f889db1d6d4eca2cde0"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/index.ts",
+      "upstream": "clients/web/apps/browser-worker/src/index.ts",
+      "status": "stub",
+      "upstreamSha256": "c5943df586fca4bfaf32197b7d3fc5d4e9b629c63f2026d6a41dd200800e9cf2",
+      "sha256": "68e359ebfce4a283c61083fdd9238cd08f2e9994686205cfa2be86ebfd1cb02f"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/interception.ts",
+      "upstream": "clients/web/apps/browser-worker/src/interception.ts",
+      "status": "patched",
+      "patch": "P3",
+      "upstreamSha256": "49757e4ddb1375d7a05eb9b8d3ab4a9149a189a41d8fee27fbadd0668f42c89e",
+      "sha256": "5b3b2df639c14edbea1dbd7119964e02b910dcbfccc4818b65a7c369cb78b37c"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/network-executor.ts",
+      "upstream": "clients/web/apps/browser-worker/src/network-executor.ts",
+      "status": "patched",
+      "patch": "P4",
+      "upstreamSha256": "f9c9a6381b961894c4219e6451c98efc76cc5a4655d0cb2935ae1d8c8c987b62",
+      "sha256": "9d7d8a75714effbcac14ebaa50ccf809a354d623d59c666cec4089f2f1b46209"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/user-agent.ts",
+      "upstream": "clients/web/apps/browser-worker/src/user-agent.ts",
+      "status": "stub",
+      "upstreamSha256": "aaf02201766729e5e0bdaec157b6a4f75ef20363c287f25c4aac9cba5f47ad0a",
+      "sha256": "6d514491e9e10c3969c2dbe24edc712a3dc9ccd124dda95a4a6524cb1d3b61d3"
+    },
+    {
+      "path": "backend/apps/browser-worker/tsconfig.json",
+      "upstream": "clients/web/apps/browser-worker/tsconfig.json",
+      "status": "unmodified",
+      "upstreamSha256": "5b4b55bfb81fb6c8f607e25828289d11f790a112b724e25c13a2bc5d60050aec",
+      "sha256": "5b4b55bfb81fb6c8f607e25828289d11f790a112b724e25c13a2bc5d60050aec"
+    },
+    {
+      "path": "backend/apps/source-runner/package.json",
+      "upstream": "clients/web/apps/source-runner/package.json",
+      "status": "unmodified",
+      "upstreamSha256": "44424eea66926db3792095c4d9b82e977f2452aad5301bd3775fad7ea53b0ca1",
+      "sha256": "44424eea66926db3792095c4d9b82e977f2452aad5301bd3775fad7ea53b0ca1"
+    },
+    {
+      "path": "backend/apps/source-runner/src/crypto.ts",
+      "upstream": "clients/web/apps/source-runner/src/crypto.ts",
+      "status": "unmodified",
+      "upstreamSha256": "d0d44b736f0b20d172757553785d8ad61c68283d204e2d7ac28ed3ceaf5b0f49",
+      "sha256": "d0d44b736f0b20d172757553785d8ad61c68283d204e2d7ac28ed3ceaf5b0f49"
+    },
+    {
+      "path": "backend/apps/source-runner/src/index.ts",
+      "upstream": "clients/web/apps/source-runner/src/index.ts",
+      "status": "unmodified",
+      "upstreamSha256": "9f364f8d3b5803e97850cef5caa3956f469b864969f89b5f51820ccfa3797966",
+      "sha256": "9f364f8d3b5803e97850cef5caa3956f469b864969f89b5f51820ccfa3797966"
+    },
+    {
+      "path": "backend/apps/source-runner/tsconfig.json",
+      "upstream": "clients/web/apps/source-runner/tsconfig.json",
+      "status": "unmodified",
+      "upstreamSha256": "5b4b55bfb81fb6c8f607e25828289d11f790a112b724e25c13a2bc5d60050aec",
+      "sha256": "5b4b55bfb81fb6c8f607e25828289d11f790a112b724e25c13a2bc5d60050aec"
+    },
+    {
+      "path": "backend/assets/runtime/park_runtime.js",
+      "upstream": "assets/runtime/park_runtime.js",
+      "status": "unmodified",
+      "upstreamSha256": "3618d29d26634928325a6c4b534203e465d0c66b5b391d4b0a8f1a5f33516da4",
+      "sha256": "3618d29d26634928325a6c4b534203e465d0c66b5b391d4b0a8f1a5f33516da4"
+    },
+    {
+      "path": "backend/packages/domain-model/package.json",
+      "upstream": "clients/web/packages/domain-model/package.json",
+      "status": "unmodified",
+      "upstreamSha256": "bf101e2916eb34464e1cadb1632ac9703b72c00b49eb8839f09d19222795624f",
+      "sha256": "bf101e2916eb34464e1cadb1632ac9703b72c00b49eb8839f09d19222795624f"
+    },
+    {
+      "path": "backend/packages/domain-model/src/block-presets.ts",
+      "upstream": "clients/web/packages/domain-model/src/block-presets.ts",
+      "status": "unmodified",
+      "upstreamSha256": "9236d4a30024f577d8242f25dbc09e68df6c2939719f0c5b8b888b6b05a35a2d",
+      "sha256": "9236d4a30024f577d8242f25dbc09e68df6c2939719f0c5b8b888b6b05a35a2d"
+    },
+    {
+      "path": "backend/packages/domain-model/src/block-rules.ts",
+      "upstream": "clients/web/packages/domain-model/src/block-rules.ts",
+      "status": "unmodified",
+      "upstreamSha256": "a3675a9d6043489a618688f80dd160cf8cf63595040601babe5a91f3b6d3f569",
+      "sha256": "a3675a9d6043489a618688f80dd160cf8cf63595040601babe5a91f3b6d3f569"
+    },
+    {
+      "path": "backend/packages/domain-model/src/block-vocabulary.json",
+      "upstream": "clients/web/packages/domain-model/src/block-vocabulary.json",
+      "status": "unmodified",
+      "upstreamSha256": "3ced4b6c13d2c04c2365d1a99f6382c44e38510619b728c529381e618b94a1b3",
+      "sha256": "3ced4b6c13d2c04c2365d1a99f6382c44e38510619b728c529381e618b94a1b3"
+    },
+    {
+      "path": "backend/packages/domain-model/src/entities.ts",
+      "upstream": "clients/web/packages/domain-model/src/entities.ts",
+      "status": "unmodified",
+      "upstreamSha256": "ec6d5b3cfc3a543d266c97f1773bea705401a4d9c1c80decd2bab1811b1a577f",
+      "sha256": "ec6d5b3cfc3a543d266c97f1773bea705401a4d9c1c80decd2bab1811b1a577f"
+    },
+    {
+      "path": "backend/packages/domain-model/src/errors.ts",
+      "upstream": "clients/web/packages/domain-model/src/errors.ts",
+      "status": "unmodified",
+      "upstreamSha256": "e4409a73b10e6c5bea91f99e1acb3a973f5a907111851db9fa912b5a645c2d13",
+      "sha256": "e4409a73b10e6c5bea91f99e1acb3a973f5a907111851db9fa912b5a645c2d13"
+    },
+    {
+      "path": "backend/packages/domain-model/src/events.ts",
+      "upstream": "clients/web/packages/domain-model/src/events.ts",
+      "status": "unmodified",
+      "upstreamSha256": "4cf2dece5a634ee08fb28584bef586a1a5e02028c0b3d29ca4f9c3bf73630c68",
+      "sha256": "4cf2dece5a634ee08fb28584bef586a1a5e02028c0b3d29ca4f9c3bf73630c68"
+    },
+    {
+      "path": "backend/packages/domain-model/src/identity.ts",
+      "upstream": "clients/web/packages/domain-model/src/identity.ts",
+      "status": "unmodified",
+      "upstreamSha256": "951d85d1c116b9da86c4c1d3e9d43c00d67b98b112d17e19fe4d9b7d302fe076",
+      "sha256": "951d85d1c116b9da86c4c1d3e9d43c00d67b98b112d17e19fe4d9b7d302fe076"
+    },
+    {
+      "path": "backend/packages/domain-model/src/index.ts",
+      "upstream": "clients/web/packages/domain-model/src/index.ts",
+      "status": "unmodified",
+      "upstreamSha256": "f50176e7100da55935cf16663d4af8d4485007f6170486e8a3e0935e642bc889",
+      "sha256": "f50176e7100da55935cf16663d4af8d4485007f6170486e8a3e0935e642bc889"
+    },
+    {
+      "path": "backend/packages/domain-model/src/preferences.ts",
+      "upstream": "clients/web/packages/domain-model/src/preferences.ts",
+      "status": "unmodified",
+      "upstreamSha256": "4e4e88ffc6f92bea366653ceb0c4085eb90083d5140f79e789d199e796937d8d",
+      "sha256": "4e4e88ffc6f92bea366653ceb0c4085eb90083d5140f79e789d199e796937d8d"
+    },
+    {
+      "path": "backend/packages/domain-model/src/public-contract.ts",
+      "upstream": "clients/web/packages/domain-model/src/public-contract.ts",
+      "status": "patched",
+      "patch": "P8",
+      "upstreamSha256": "4aa0e6cf432b4c92d94fde6b0d0ab5e33ce6550563c96b9a24e5f6f5f1453d7d",
+      "sha256": "b5778be6ce99b70b944746bce0f87a23b998dfbc1fc5b52dada456b1e27b721b"
+    },
+    {
+      "path": "backend/packages/domain-model/src/state-machine.ts",
+      "upstream": "clients/web/packages/domain-model/src/state-machine.ts",
+      "status": "unmodified",
+      "upstreamSha256": "98cc073bc6487c55abddb6d1b443db902aeab29da1b3f5fe7d5426cbae1e01fd",
+      "sha256": "98cc073bc6487c55abddb6d1b443db902aeab29da1b3f5fe7d5426cbae1e01fd"
+    },
+    {
+      "path": "backend/packages/domain-model/tsconfig.json",
+      "upstream": "clients/web/packages/domain-model/tsconfig.json",
+      "status": "unmodified",
+      "upstreamSha256": "1be7e83342dc677b6d74d61ea11dcc97caaf5830237644205ea9735a6089524d",
+      "sha256": "1be7e83342dc677b6d74d61ea11dcc97caaf5830237644205ea9735a6089524d"
+    },
+    {
+      "path": "backend/packages/source-contract/package.json",
+      "upstream": "clients/web/packages/source-contract/package.json",
+      "status": "unmodified",
+      "upstreamSha256": "00160c4e7d2b3d212ba23c4d6929bc77f98ffc8e5b4c4e31958a60ef9cf6da79",
+      "sha256": "00160c4e7d2b3d212ba23c4d6929bc77f98ffc8e5b4c4e31958a60ef9cf6da79"
+    },
+    {
+      "path": "backend/packages/source-contract/schema/manifest.schema.json",
+      "upstream": "clients/web/packages/source-contract/schema/manifest.schema.json",
+      "status": "unmodified",
+      "upstreamSha256": "90176d09a4b42fa1b6efd32ee24c6083603b24fd819b1c7d8d92fa14e3d45b89",
+      "sha256": "90176d09a4b42fa1b6efd32ee24c6083603b24fd819b1c7d8d92fa14e3d45b89"
+    },
+    {
+      "path": "backend/packages/source-contract/src/diagnostics.ts",
+      "upstream": "clients/web/packages/source-contract/src/diagnostics.ts",
+      "status": "unmodified",
+      "upstreamSha256": "ed5835420109e6cc5649e081101cd11149d01c71b0c9f4170772ed759edc12c9",
+      "sha256": "ed5835420109e6cc5649e081101cd11149d01c71b0c9f4170772ed759edc12c9"
+    },
+    {
+      "path": "backend/packages/source-contract/src/index.ts",
+      "upstream": "clients/web/packages/source-contract/src/index.ts",
+      "status": "unmodified",
+      "upstreamSha256": "f3de1f66d22213792baf65915425d81467a0dc3c5e576d998c268db80192cbc3",
+      "sha256": "f3de1f66d22213792baf65915425d81467a0dc3c5e576d998c268db80192cbc3"
+    },
+    {
+      "path": "backend/packages/source-contract/src/public-contract.ts",
+      "upstream": "clients/web/packages/source-contract/src/public-contract.ts",
+      "status": "unmodified",
+      "upstreamSha256": "23146f87e6be8b3047e27fdbd72dc62e432681620ce7addb5b82db76069e010f",
+      "sha256": "23146f87e6be8b3047e27fdbd72dc62e432681620ce7addb5b82db76069e010f"
+    },
+    {
+      "path": "backend/packages/source-contract/src/types.ts",
+      "upstream": "clients/web/packages/source-contract/src/types.ts",
+      "status": "unmodified",
+      "upstreamSha256": "60466a39efdfc243b0ec7cc5bdea2ec230a5691dbc7f4313e1b596343bf48b7e",
+      "sha256": "60466a39efdfc243b0ec7cc5bdea2ec230a5691dbc7f4313e1b596343bf48b7e"
+    },
+    {
+      "path": "backend/packages/source-contract/src/validation.ts",
+      "upstream": "clients/web/packages/source-contract/src/validation.ts",
+      "status": "unmodified",
+      "upstreamSha256": "2cc62a07a99a828b5d8428a3ba314c40ead5e6d7f8c9c382fa99a17978952312",
+      "sha256": "2cc62a07a99a828b5d8428a3ba314c40ead5e6d7f8c9c382fa99a17978952312"
+    },
+    {
+      "path": "backend/packages/source-contract/tsconfig.json",
+      "upstream": "clients/web/packages/source-contract/tsconfig.json",
+      "status": "unmodified",
+      "upstreamSha256": "5b4b55bfb81fb6c8f607e25828289d11f790a112b724e25c13a2bc5d60050aec",
+      "sha256": "5b4b55bfb81fb6c8f607e25828289d11f790a112b724e25c13a2bc5d60050aec"
+    },
+    {
+      "path": "backend/packages/source-host/package.json",
+      "upstream": "clients/web/packages/source-host/package.json",
+      "status": "unmodified",
+      "upstreamSha256": "77026baa93925d43458efa607f1ee1f44e64d87b6a350a0ad9f5ae59590d2519",
+      "sha256": "77026baa93925d43458efa607f1ee1f44e64d87b6a350a0ad9f5ae59590d2519"
+    },
+    {
+      "path": "backend/packages/source-host/src/challenge.ts",
+      "upstream": "clients/web/packages/source-host/src/challenge.ts",
+      "status": "unmodified",
+      "upstreamSha256": "9d0f8ec033ac3456319a0f7f1f13f1d3887f8a94ed78cc770a13f9f86ec5d168",
+      "sha256": "9d0f8ec033ac3456319a0f7f1f13f1d3887f8a94ed78cc770a13f9f86ec5d168"
+    },
+    {
+      "path": "backend/packages/source-host/src/chat-network.ts",
+      "upstream": "clients/web/packages/source-host/src/chat-network.ts",
+      "status": "unmodified",
+      "upstreamSha256": "5b61267439fbaebf97e3ef8d1828126d6d2c1f3c40c58b691f2d20fc56889ed7",
+      "sha256": "5b61267439fbaebf97e3ef8d1828126d6d2c1f3c40c58b691f2d20fc56889ed7"
+    },
+    {
+      "path": "backend/packages/source-host/src/hls-envelope.ts",
+      "upstream": "clients/web/packages/source-host/src/hls-envelope.ts",
+      "status": "unmodified",
+      "upstreamSha256": "e1566daf5efd1fc4478a914084e766be80deda88c5c6afbf4bd7f929496f9e8d",
+      "sha256": "e1566daf5efd1fc4478a914084e766be80deda88c5c6afbf4bd7f929496f9e8d"
+    },
+    {
+      "path": "backend/packages/source-host/src/image.ts",
+      "upstream": "clients/web/packages/source-host/src/image.ts",
+      "status": "unmodified",
+      "upstreamSha256": "57fc68a90a0d2cbd103d6be06eaf2271ae93c1b1d5b2526582b1853dd9347fca",
+      "sha256": "57fc68a90a0d2cbd103d6be06eaf2271ae93c1b1d5b2526582b1853dd9347fca"
+    },
+    {
+      "path": "backend/packages/source-host/src/index.ts",
+      "upstream": "clients/web/packages/source-host/src/index.ts",
+      "status": "patched",
+      "patch": "P1",
+      "upstreamSha256": "a6fd24d2bf3db499fcf23e28f0dc3ffb441edbf6e52ccf5054f25dfbd4b5182a",
+      "sha256": "481561082d02251d66c0fd13efe7514aba99a721b93f306208851e41d180246d"
+    },
+    {
+      "path": "backend/packages/source-host/src/native-cookie-backup.ts",
+      "upstream": "clients/web/packages/source-host/src/native-cookie-backup.ts",
+      "status": "unmodified",
+      "upstreamSha256": "5b013a9f79ce638391f8d4e84af96094de9511913c16f7d11a49c2fff91382d4",
+      "sha256": "5b013a9f79ce638391f8d4e84af96094de9511913c16f7d11a49c2fff91382d4"
+    },
+    {
+      "path": "backend/packages/source-host/src/private-state.ts",
+      "upstream": "clients/web/packages/source-host/src/private-state.ts",
+      "status": "unmodified",
+      "upstreamSha256": "0794bdcd31b1a5d4e6b0a6ce2309554dcf1fdc16e9bacf95c81050b1b1ecad5d",
+      "sha256": "0794bdcd31b1a5d4e6b0a6ce2309554dcf1fdc16e9bacf95c81050b1b1ecad5d"
+    },
+    {
+      "path": "backend/packages/source-host/src/proxy.ts",
+      "upstream": "clients/web/packages/source-host/src/proxy.ts",
+      "status": "unmodified",
+      "upstreamSha256": "6a11fdd10950322830d1109dd7cd613cd086754f674c9e61bc24703c54d0ceae",
+      "sha256": "6a11fdd10950322830d1109dd7cd613cd086754f674c9e61bc24703c54d0ceae"
+    },
+    {
+      "path": "backend/packages/source-host/src/stream.ts",
+      "upstream": "clients/web/packages/source-host/src/stream.ts",
+      "status": "unmodified",
+      "upstreamSha256": "125e1309f820dbab6c240e1db28111f1362a0dd3e47d3a8b6ea251cd9f5214c8",
+      "sha256": "125e1309f820dbab6c240e1db28111f1362a0dd3e47d3a8b6ea251cd9f5214c8"
+    },
+    {
+      "path": "backend/packages/source-host/src/transport-policy.ts",
+      "upstream": "clients/web/packages/source-host/src/transport-policy.ts",
+      "status": "unmodified",
+      "upstreamSha256": "a01655f41a8b1c110bfaeac6693529c4139b2ff45a2aebecef24c942f4bac970",
+      "sha256": "a01655f41a8b1c110bfaeac6693529c4139b2ff45a2aebecef24c942f4bac970"
+    },
+    {
+      "path": "backend/packages/source-host/src/user-agent.ts",
+      "upstream": "clients/web/packages/source-host/src/user-agent.ts",
+      "status": "unmodified",
+      "upstreamSha256": "80629c53940a1ed22f35b1a4ba8ea1a665b22d87b990ec4bb7346e211c441842",
+      "sha256": "80629c53940a1ed22f35b1a4ba8ea1a665b22d87b990ec4bb7346e211c441842"
+    },
+    {
+      "path": "backend/packages/source-host/tsconfig.json",
+      "upstream": "clients/web/packages/source-host/tsconfig.json",
+      "status": "unmodified",
+      "upstreamSha256": "5b4b55bfb81fb6c8f607e25828289d11f790a112b724e25c13a2bc5d60050aec",
+      "sha256": "5b4b55bfb81fb6c8f607e25828289d11f790a112b724e25c13a2bc5d60050aec"
+    },
+    {
+      "path": "backend/packages/source-runtime/package.json",
+      "upstream": "clients/web/packages/source-runtime/package.json",
+      "status": "unmodified",
+      "upstreamSha256": "6b28cab55f6a60eb2bbafceefeccd4b6d8a6eec55e351cf585f366f0f7401a2d",
+      "sha256": "6b28cab55f6a60eb2bbafceefeccd4b6d8a6eec55e351cf585f366f0f7401a2d"
+    },
+    {
+      "path": "backend/packages/source-runtime/src/index.ts",
+      "upstream": "clients/web/packages/source-runtime/src/index.ts",
+      "status": "unmodified",
+      "upstreamSha256": "a980a741f4f0075e2d8e7725b655381b9a18aabfbb5824a1c62da7d03def481e",
+      "sha256": "a980a741f4f0075e2d8e7725b655381b9a18aabfbb5824a1c62da7d03def481e"
+    },
+    {
+      "path": "backend/packages/source-runtime/tsconfig.json",
+      "upstream": "clients/web/packages/source-runtime/tsconfig.json",
+      "status": "unmodified",
+      "upstreamSha256": "5b4b55bfb81fb6c8f607e25828289d11f790a112b724e25c13a2bc5d60050aec",
+      "sha256": "5b4b55bfb81fb6c8f607e25828289d11f790a112b724e25c13a2bc5d60050aec"
+    },
+    {
+      "path": "backend/scripts/build-polyfills.mjs",
+      "upstream": "clients/web/scripts/build-polyfills.mjs",
+      "status": "unmodified",
+      "upstreamSha256": "bf8682e3c66ec1ffbb08e913a2ac631519f4cfd95a0bcf12e6b9ee97995f23bb",
+      "sha256": "bf8682e3c66ec1ffbb08e913a2ac631519f4cfd95a0bcf12e6b9ee97995f23bb"
+    },
+    {
+      "path": "backend/tsconfig.base.json",
+      "upstream": "clients/web/tsconfig.base.json",
+      "status": "unmodified",
+      "upstreamSha256": "a6fc49b31663d96a77813cfd0d6f835880e9bc6250c306dbb246877dc2130956",
+      "sha256": "a6fc49b31663d96a77813cfd0d6f835880e9bc6250c306dbb246877dc2130956"
+    },
+    {
+      "path": "backend/tsconfig.json",
+      "upstream": "clients/web/tsconfig.json",
+      "status": "stub",
+      "upstreamSha256": "b7027d8cb40787847450cd1d849d849c3a03b2c7e4d70abe356d0b39ce8fc538",
+      "sha256": "38ded79459d88a2c79d82cedc42144ad7a21c7f4b5fc1de9ea12aa6b02ddc0c7"
+    }
+  ],
+  "jfoxFiles": [
+    {
+      "path": "backend/apps/browser-worker/src/electron-bridge.ts",
+      "sha256": "dd6676e06e3960163ae038f84f258edd02c05736b1c21475680051ab0a40a5da"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/page-impl.ts",
+      "sha256": "56273fcf09507cdf1bc297668edfa5000ab2748a9f6346cbdaeedd3c4fe70adb"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/page-shim.ts",
+      "sha256": "f4728e8abec82ca3b15c8b1682faa60040a17375d72abd466f4f117c7a14b6fc"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/partition-pool.ts",
+      "sha256": "56ec9038dd930cb1fef328792c5bb1f6eded6b0842b82864a9580f086344d987"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/policy-executor.ts",
+      "sha256": "18e63c9000d9663d847fc8c389ec4722d026029af481805278d7c6e2c2f9064d"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/probes.ts",
+      "sha256": "37e53454c9fa10f7ce1820a89b951bc7ddee69b6a20810cc7b71aa4adfe10f6c"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/protocol-session.ts",
+      "sha256": "de59b75d0eb373adab3e9bbd962839c2db9667c20ac809388859e61943b9d44b"
+    },
+    {
+      "path": "backend/apps/browser-worker/src/visible-window.ts",
+      "sha256": "88d6642bdb57b0242d5842128eefec159ab48d98ca7ce63533bf5f4fe857dc65"
+    }
+  ],
+  "notCarriedOver": [
+    {
+      "upstream": "clients/web/apps/browser-worker/src/challenge-input.ts",
+      "reason": "automates verification: synthetic mouse input on the challenge frame"
+    },
+    {
+      "upstream": "clients/web/apps/browser-worker/src/resource-fetch.ts",
+      "reason": "used only by translation; depends on the Playwright context"
+    },
+    {
+      "upstream": "clients/web/apps/task-worker/src/index.ts",
+      "reason": "downloads and subscriptions are out of scope"
+    },
+    {
+      "upstream": "clients/web/apps/api/src/web-volume.ts",
+      "reason": "imports backup.js and tavern-connections.js; its order of key load, database open and private-state migration is adapted in packages/core/src/prepare-volume.ts"
+    },
+    {
+      "upstream": "clients/web/scripts/runtime.mjs",
+      "reason": "Playwright bootstrap, bundled plugins and task worker; the parts JFox needs are adapted in packages/core/src/index.ts"
+    },
+    {
+      "upstream": "clients/web/scripts/source-index.mjs",
+      "reason": "official plugin index; a fresh JFox install lists zero sources"
+    }
+  ]
+}

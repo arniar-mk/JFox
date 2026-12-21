@@ -1,0 +1,353 @@
+{
+  "description": "Synthetic JFox mock media: ffmpeg testsrc2 colour bars with burnt-in timecode and frame number, 1 kHz beeps.",
+  "generator": "scripts/generate-media.mjs",
+  "ffmpeg": "ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+  "durationMs": 60000,
+  "frameRate": 25,
+  "beeps": {
+    "frequencyHz": 1000,
+    "durationMs": 500,
+    "startsMs": [
+      10000,
+      20000,
+      30000,
+      40000,
+      50000
+    ]
+  },
+  "variants": [
+    {
+      "name": "360p",
+      "width": 640,
+      "height": 360,
+      "codecs": "avc1.4d401e,mp4a.40.2",
+      "frameRate": 25,
+      "mp4": {
+        "file": "mp4/360p.mp4",
+        "bytes": 1420063,
+        "sha256": "b0539294f535aae2958f73f5c4c79c8db8a7abf98d2660cb839718561681f3a5",
+        "durationMs": 60000,
+        "video": {
+          "codec": "h264",
+          "profile": "Main",
+          "width": 640,
+          "height": 360,
+          "frameRate": "25/1",
+          "frames": 1500
+        },
+        "audio": {
+          "codec": "aac",
+          "sampleRate": 48000,
+          "channels": 2
+        }
+      },
+      "hls": {
+        "playlist": "hls/360p/index.m3u8",
+        "keyFile": "hls/360p/key.bin",
+        "keySha256": "37a3c9bc17fac79fa6ef585286b0e0818bc44a21e9ff91bb682cd99016157dfc",
+        "keyUriPlaceholder": "mock-key-uri",
+        "iv": "0x1facd565b25e1c9a937dba8480a9efac",
+        "ivMode": "explicit",
+        "segmentSeconds": 4,
+        "decodedFramesCheckedWithFfprobe": 1500,
+        "segments": [
+          {
+            "file": "seg_000.ts",
+            "durationS": 4,
+            "bytes": 108112,
+            "sha256": "acf50cc45457ae9759da5da93c345c9a97d6a8155a20f84a8908ffebdbc9caa3"
+          },
+          {
+            "file": "seg_001.ts",
+            "durationS": 4,
+            "bytes": 115824,
+            "sha256": "1b928257e179d5774c997a8df2948c56cb8292cca6c21302e32bd79a707bd8a6"
+          },
+          {
+            "file": "seg_002.ts",
+            "durationS": 4,
+            "bytes": 108112,
+            "sha256": "7c074c57741922376bf58680f092b832438c1e236cd9436d90e0bb9820b6ad0d"
+          },
+          {
+            "file": "seg_003.ts",
+            "durationS": 4,
+            "bytes": 106416,
+            "sha256": "a352cacf806ade2c623ef1429723dd672ac44f1a45710b1af1ba35ec504cae74"
+          },
+          {
+            "file": "seg_004.ts",
+            "durationS": 4,
+            "bytes": 114496,
+            "sha256": "017ab9c1f0be598221ffaf5387cc7551c313a5aee817fa0ad3a764b082917d15"
+          },
+          {
+            "file": "seg_005.ts",
+            "durationS": 4,
+            "bytes": 107168,
+            "sha256": "153093989c612c7bd1f61a3fab25d1353e7d9c8ba4c8b9148e7c41215b9f89c7"
+          },
+          {
+            "file": "seg_006.ts",
+            "durationS": 4,
+            "bytes": 107728,
+            "sha256": "8c7e3a4a66fba075acd9431c872694b8b3174089722e423ac2a704d0cb354617"
+          },
+          {
+            "file": "seg_007.ts",
+            "durationS": 4,
+            "bytes": 116192,
+            "sha256": "56f21bb30876514741fbabfca618b8f3a54cd185343d34fe0647256d3f42c609"
+          },
+          {
+            "file": "seg_008.ts",
+            "durationS": 4,
+            "bytes": 105296,
+            "sha256": "e76a5b943331b6f7ef7646edab1d47a5dfe466a17d9fb521644e632af16c14e6"
+          },
+          {
+            "file": "seg_009.ts",
+            "durationS": 4,
+            "bytes": 106976,
+            "sha256": "b6b0c0ef927f6ddff5119ea57ab832b27e849a5ad7fac7120170841df75d72fc"
+          },
+          {
+            "file": "seg_010.ts",
+            "durationS": 4,
+            "bytes": 117328,
+            "sha256": "f272e358a613ff2d5c260e2cbd07b06a1cd3d46a34589fb6b1ae81cda3fd1e78"
+          },
+          {
+            "file": "seg_011.ts",
+            "durationS": 4,
+            "bytes": 104720,
+            "sha256": "d640b2a048dfc524fe4a5c809c3255b5f2279ca47caa871f51a9aef38e68c63e"
+          },
+          {
+            "file": "seg_012.ts",
+            "durationS": 4,
+            "bytes": 108304,
+            "sha256": "7340c91345976381218820c857d8463b748fe122c121a07667f355371ebee986"
+          },
+          {
+            "file": "seg_013.ts",
+            "durationS": 4,
+            "bytes": 114320,
+            "sha256": "4b90fcd4f53fe85140f608129aaec087db16dc756571f8c12f9b5268c771920c"
+          },
+          {
+            "file": "seg_014.ts",
+            "durationS": 4,
+            "bytes": 107168,
+            "sha256": "8c2c0bc3a5ea2ba4cefc9e75c0ec8a5df9dc66fb24302e6f4ee73ac97f770fd4"
+          }
+        ],
+        "bytes": 1648160,
+        "averageBandwidth": 219755,
+        "bandwidth": 234656
+      }
+    },
+    {
+      "name": "720p",
+      "width": 1280,
+      "height": 720,
+      "codecs": "avc1.4d401f,mp4a.40.2",
+      "frameRate": 25,
+      "mp4": {
+        "file": "mp4/720p.mp4",
+        "bytes": 2092579,
+        "sha256": "e98670414f1d9a7d0b6250bf58d604f334580eaaaec10b1ea9bde6abeec98d0a",
+        "durationMs": 60000,
+        "video": {
+          "codec": "h264",
+          "profile": "Main",
+          "width": 1280,
+          "height": 720,
+          "frameRate": "25/1",
+          "frames": 1500
+        },
+        "audio": {
+          "codec": "aac",
+          "sampleRate": 48000,
+          "channels": 2
+        }
+      },
+      "hls": {
+        "playlist": "hls/720p/index.m3u8",
+        "keyFile": "hls/720p/key.bin",
+        "keySha256": "4ea55fe11616de324b5f2a5ea4f7955e6fccb9a78f94325df96c84a7be253506",
+        "keyUriPlaceholder": "mock-key-uri",
+        "iv": null,
+        "ivMode": "media-sequence",
+        "segmentSeconds": 4,
+        "decodedFramesCheckedWithFfprobe": 1500,
+        "segments": [
+          {
+            "file": "seg_000.ts",
+            "durationS": 4,
+            "bytes": 156432,
+            "sha256": "5af4a77a234784400c790719350ba937cc9a7ddcccda8c17210c65ffb379812d"
+          },
+          {
+            "file": "seg_001.ts",
+            "durationS": 4,
+            "bytes": 156992,
+            "sha256": "8c533af25119c46be2d38d2cf5d55405cccbf4a1eda56ad4af7146e6891ea40b"
+          },
+          {
+            "file": "seg_002.ts",
+            "durationS": 4,
+            "bytes": 155680,
+            "sha256": "af734fbc86de5c597e7cfbafbd96c1169c80a04b024b2aa02a4422d159469fbc"
+          },
+          {
+            "file": "seg_003.ts",
+            "durationS": 4,
+            "bytes": 154544,
+            "sha256": "be5efa4e6fb00de894ea1ca14a14720b322b1799007c6a3fed0aae0bdc10c616"
+          },
+          {
+            "file": "seg_004.ts",
+            "durationS": 4,
+            "bytes": 157184,
+            "sha256": "526857e74a44eecf932ec0c52c89f78695dc8413c78c197f4e4ef25f323cdbc0"
+          },
+          {
+            "file": "seg_005.ts",
+            "durationS": 4,
+            "bytes": 153232,
+            "sha256": "d207c293831bc97404c55f126e4b266b85ccc75786a321a72452f30831b2a799"
+          },
+          {
+            "file": "seg_006.ts",
+            "durationS": 4,
+            "bytes": 156240,
+            "sha256": "96be2d41497c9368905db5ef483ba9e656278ba40fd51f5bf0916519442ca9a2"
+          },
+          {
+            "file": "seg_007.ts",
+            "durationS": 4,
+            "bytes": 160560,
+            "sha256": "371a48a0e3c6ef09eee19b30c3cfcd17b21218177de9acb0c8836d79673f0728"
+          },
+          {
+            "file": "seg_008.ts",
+            "durationS": 4,
+            "bytes": 153232,
+            "sha256": "baaf420178ee83b2c780f768a0f8590736b0f9da7994db29b7e5aef2c7d90cb1"
+          },
+          {
+            "file": "seg_009.ts",
+            "durationS": 4,
+            "bytes": 154352,
+            "sha256": "6e57f84bcd0d162d6472e86c21e8d4bfabf114577d0de8e5c07f59e2facb3e36"
+          },
+          {
+            "file": "seg_010.ts",
+            "durationS": 4,
+            "bytes": 159248,
+            "sha256": "7716c494008b62d3c28c236bc5cefe9254e277a3283f683a77c3bc51b926fbf6"
+          },
+          {
+            "file": "seg_011.ts",
+            "durationS": 4,
+            "bytes": 152096,
+            "sha256": "1f25e4b37fde1233ef3c5ea6816cf960519f74399e5e8b314f06b00395800a4a"
+          },
+          {
+            "file": "seg_012.ts",
+            "durationS": 4,
+            "bytes": 158496,
+            "sha256": "3f8f3905c9ec4cdd3f6de7adf9653dde57c76f5204ff90388763dfa5c6883f8e"
+          },
+          {
+            "file": "seg_013.ts",
+            "durationS": 4,
+            "bytes": 156048,
+            "sha256": "eead1e8919243d86eac3da1d57e864b418d7a1734b9903e4697af567ddb81507"
+          },
+          {
+            "file": "seg_014.ts",
+            "durationS": 4,
+            "bytes": 152096,
+            "sha256": "72915754ee49d782c871f70d07ff8116d897f06ec0088b1743322e8166046f1b"
+          }
+        ],
+        "bytes": 2336432,
+        "averageBandwidth": 311525,
+        "bandwidth": 321120
+      }
+    }
+  ],
+  "subtitles": {
+    "cues": [
+      {
+        "start": 10000,
+        "end": 12000,
+        "text": {
+          "ja": "ビープ音 1 回目です。10 秒。",
+          "zh": "第 1 声提示音。10 秒。"
+        }
+      },
+      {
+        "start": 20000,
+        "end": 22000,
+        "text": {
+          "ja": "ビープ音 2 回目です。20 秒。",
+          "zh": "第 2 声提示音。20 秒。"
+        }
+      },
+      {
+        "start": 30000,
+        "end": 32000,
+        "text": {
+          "ja": "ビープ音 3 回目です。30 秒。",
+          "zh": "第 3 声提示音。30 秒。"
+        }
+      },
+      {
+        "start": 40000,
+        "end": 42000,
+        "text": {
+          "ja": "ビープ音 4 回目です。40 秒。",
+          "zh": "第 4 声提示音。40 秒。"
+        }
+      },
+      {
+        "start": 50000,
+        "end": 52000,
+        "text": {
+          "ja": "ビープ音 5 回目です。50 秒。",
+          "zh": "第 5 声提示音。50 秒。"
+        }
+      }
+    ],
+    "files": [
+      {
+        "file": "subs/beeps.bilingual.json",
+        "bytes": 1086,
+        "sha256": "524c259983383aae274feec0926ccc0413700f70d858cff01934b21a445eca6f"
+      },
+      {
+        "file": "subs/beeps.ja.srt",
+        "bytes": 364,
+        "sha256": "5ed474d302ba29cdc8c1fd943cf26d1f1aeb5aa719977dd9e85ab243bb923f48"
+      },
+      {
+        "file": "subs/beeps.ja.vtt",
+        "bytes": 372,
+        "sha256": "d32b6631d1ebf58594718cf354d4482f10fa6de6e1d3cf7055b75e27255cf90c"
+      },
+      {
+        "file": "subs/beeps.zh.srt",
+        "bytes": 319,
+        "sha256": "8e9363772837695bf605a9ffb7785e497396ddc42ed38ced984b904574d0c747"
+      },
+      {
+        "file": "subs/beeps.zh.vtt",
+        "bytes": 327,
+        "sha256": "d451c02276f6b553f409a04a3b404f0954b77bdc7b6ed0a2a507a9261fa92e5a"
+      }
+    ]
+  }
+}

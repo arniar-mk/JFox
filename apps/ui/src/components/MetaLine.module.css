@@ -1,0 +1,23 @@
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+  color: var(--fg-dim);
+}
+.md {
+  font-size: var(--text-md);
+}
+.sm {
+  font-size: var(--text-sm);
+}
+
+.space {
+  gap: 0 var(--s-3h);
+}
+.dot {
+  gap: 0 var(--s-1h);
+}
+.dotMark {
+  color: var(--fg-ghost);
+}

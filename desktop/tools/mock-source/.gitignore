@@ -1,0 +1,6 @@
+# throw-away files of a run (CA certificate, exports, generator scratch)
+.work/
+node_modules/
+# AppleDouble sidecars of exFAT volumes
+._*
+.DS_Store

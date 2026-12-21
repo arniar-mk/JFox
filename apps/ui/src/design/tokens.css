@@ -1,0 +1,211 @@
+/*
+ * Design tokens. The single source for colour, type, space, radii, motion and
+ * layout. Components use these custom properties and nothing else.
+ *
+ * White is the only accent. Translucency is a material for the app's chrome
+ * (see materials.module.css), never for content.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Colour: text */
+  --fg: #fff;
+  --fg-dim: rgba(255, 255, 255, 0.62);
+  --fg-faint: rgba(255, 255, 255, 0.5);
+  --fg-ghost: rgba(255, 255, 255, 0.24);
+
+  /* Colour: surfaces (opaque; content sits on these) */
+  --bg: #000;
+  --surface-1: #101012;
+  --surface-2: #19191c;
+  --surface-3: #242428;
+
+  /* Colour: state fills over any surface */
+  --fill-1: rgba(255, 255, 255, 0.06);
+  --fill-2: rgba(255, 255, 255, 0.1);
+  --fill-3: rgba(255, 255, 255, 0.16);
+  --fill-4: rgba(255, 255, 255, 0.24);
+  --fill-5: rgba(255, 255, 255, 0.3);
+
+  /* Colour: states of the translucent material (see materials.module.css) */
+  --glass-hover: rgba(255, 255, 255, 0.22);
+  --glass-active: rgba(255, 255, 255, 0.3);
+  --capsule-hover: rgba(72, 72, 74, 0.5);
+  --capsule-active: rgba(84, 84, 86, 0.6);
+
+  /* Colour: accent, lines, signature */
+  --accent: #fff;
+  --on-accent: #000;
+  --accent-hover: rgba(255, 255, 255, 0.88);
+  --accent-active: rgba(255, 255, 255, 0.76);
+  --separator: rgba(255, 255, 255, 0.07);
+  --edge: rgba(255, 255, 255, 0.07);
+  --focus: rgba(255, 255, 255, 0.95);
+  --band: #fff;
+  --band-track: rgba(255, 255, 255, 0.18);
+  --band-played: rgba(255, 255, 255, 0.34);
+  --highlight: rgba(255, 255, 255, 0.24);
+  --scrim: rgba(0, 0, 0, 0.6);
+  /* Lifts a floating surface (menu, popover, tooltip) off the content. The only elevation there is. */
+  --shadow-float: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 16px 40px rgba(0, 0, 0, 0.5);
+
+  /* Colour: status. Small dots only, never fills or text. */
+  --status-ok: #6fcf97;
+  --status-attention: #e9b15a;
+  --status-error: #ee6f5e;
+
+  /* Type: the platform's faces only */
+  /*
+   * The system face first, by the name each engine knows: system-ui (Chromium,
+   * so Electron; there -apple-system does not resolve and Latin and digits
+   * would fall to PingFang, which has no tabular figures), -apple-system
+   * (WebKit). CJK falls through to PingFang SC; Microsoft YaHei UI is the
+   * Windows counterpart.
+   */
+  --font:
+    system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei UI', sans-serif;
+  --font-display:
+    system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei UI', sans-serif;
+  --font-ja: 'Hiragino Sans', system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Yu Gothic UI', sans-serif;
+
+  --text-micro: 11px; /* tab bar labels, key hints */
+  --text-xs: 12px; /* group labels, captions */
+  --text-sm: 12.5px; /* secondary lines, metadata, times, codes */
+  --text-md: 14px; /* body, controls */
+  --text-lg: 15px; /* primary action, brand */
+  --text-xl: 20px; /* section headings */
+  --text-2xl: 28px; /* screen titles */
+  --text-display: 44px; /* lead title */
+
+  --leading-tight: 1.14;
+  --leading-snug: 1.3;
+  --leading: 1.5;
+  --tracking-display: -0.02em;
+  --tracking-heading: -0.01em;
+
+  /* Type: subtitles over video. The shadow is for legibility, the only one in the system. */
+  --subtitle-primary: clamp(20px, 2.5vw, 34px);
+  --subtitle-secondary: clamp(14px, 1.6vw, 21px);
+  --subtitle-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 14px rgba(0, 0, 0, 0.55);
+
+  /*
+   * Space: 4px unit. The half steps (6, 10, 14) exist because the approved
+   * layout uses them inside components; between components use whole steps.
+   */
+  --s-1: 4px;
+  --s-1h: 6px;
+  --s-2: 8px;
+  --s-2h: 10px;
+  --s-3: 12px;
+  --s-3h: 14px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 28px;
+  --s-8: 32px;
+  --s-9: 36px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+
+  /* Radii: concentric. A child radius is its parent's minus the padding. */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+  --r-full: 999px;
+
+  /* Control heights */
+  --control-sm: 28px;
+  --control-md: 36px;
+  --control-lg: 42px;
+
+  /* Motion */
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-slow: 360ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Layout */
+  --shell-inset: 10px;
+  --sidebar-w: 226px;
+  --topbar-h: 64px;
+  --tabbar-h: 58px;
+  --page-pad-start: 30px;
+  --page-pad-end: 36px;
+  --page-max: 1560px;
+  --gutter: 18px;
+  --catalog-columns: 4;
+  --catalog-gap: 22px;
+  --catalog-row-gap: var(--s-8);
+  --catalog-section-gap: 42px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /*
+   * The corner of the window that its own buttons occupy, measured from the
+   * top left. Zero in a browser; set below for the desktop shell on macOS.
+   */
+  --window-controls-w: 0px;
+  --window-controls-h: 0px;
+
+  /* Layers */
+  --z-topbar: 20;
+  --z-sidebar: 30;
+  --z-overlay: 100;
+  --z-popover: 150;
+  --z-toast: 200;
+  --z-lock: 300;
+}
+
+/*
+ * Desktop shell (Electron) on macOS: the title bar is hidden and the three
+ * window buttons float over the page's top left corner (hidden-inset style).
+ * main.tsx sets the attributes from `window.jfoxDesktop`. In full screen the
+ * buttons are gone and so is the room for them.
+ */
+html[data-shell='desktop'][data-platform='darwin']:not([data-window='fullscreen']) {
+  --window-controls-w: 96px;
+  --window-controls-h: 60px;
+}
+
+@media (max-width: 999.98px) {
+  :root {
+    --catalog-gap: 18px;
+    --catalog-section-gap: 36px;
+  }
+}
+
+/* Compact layout: below 860px the sidebar becomes a bottom tab bar. */
+@media (max-width: 859.98px) {
+  :root {
+    --text-display: 32px;
+    --text-2xl: 24px;
+    --topbar-h: 56px;
+    --page-pad-start: 16px;
+    --page-pad-end: 16px;
+    --gutter: 14px;
+  }
+}
+
+@media (max-width: 680px) {
+  :root {
+    --catalog-columns: 2;
+    --catalog-gap: 16px;
+    --catalog-row-gap: 22px;
+    --catalog-section-gap: 30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-slow: 0ms;
+  }
+}
+
+/* Fine film grain, shared by covers and the backdrop. */
+:root {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}

@@ -1,0 +1,9 @@
+node_modules
+.pnpm-store
+dist
+.shots
+prototype
+research-*
+pnpm-lock.yaml
+._*
+desktop

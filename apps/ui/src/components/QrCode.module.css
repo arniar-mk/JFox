@@ -1,0 +1,7 @@
+.plate {
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: #fff;
+  color: #000;
+}

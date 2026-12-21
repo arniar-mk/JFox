@@ -1,0 +1,31 @@
+{
+  "name": "jfox",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@10.30.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @jfox/ui dev",
+    "dev:live": "node desktop/app/scripts/dev-web.mjs",
+    "typecheck": "tsc -p tsconfig.json && pnpm -r --no-bail --workspace-concurrency=1 typecheck",
+    "test": "vitest run",
+    "lint": "eslint apps packages scripts vitest.config.ts eslint.config.mjs",
+    "build": "node scripts/build.mjs",
+    "shots": "node scripts/shots.mjs",
+    "shots:webkit": "swift scripts/webkit-shots.swift",
+    "format": "node scripts/format.mjs",
+    "format:all": "prettier --write \"apps/ui/src/**/*.{ts,tsx,css,json}\" \"packages/*/{src,test}/**/*.ts\" \"scripts/*.mjs\" \"*.{mjs,ts}\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^4.0.15"
+  }
+}

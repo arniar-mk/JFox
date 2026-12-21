@@ -1,0 +1,80 @@
+.list {
+  display: flex;
+  gap: var(--s-6);
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-1h);
+  height: var(--control-md);
+  padding: 0;
+  color: var(--fg-dim);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--control-md);
+  white-space: nowrap;
+  border-radius: var(--r-xs);
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.tab::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleX(0.6);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur) var(--ease);
+}
+
+.tab:hover {
+  color: var(--fg);
+}
+.tab:active {
+  color: var(--fg-dim);
+}
+.tab[aria-selected='true'] {
+  color: var(--fg);
+}
+.tab[aria-selected='true']::after {
+  opacity: 1;
+  transform: none;
+}
+.tab:disabled {
+  color: var(--fg-ghost);
+  pointer-events: none;
+}
+
+.count {
+  color: var(--fg-faint);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+/*
+ * A finger: 44px tall, and at least 44px wide to the touch (a two-character
+ * tab is narrower). ::after is the indicator, so the target is ::before.
+ */
+@media (pointer: coarse) {
+  .tab {
+    height: 44px;
+    line-height: 44px;
+  }
+  .tab::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: max(100%, 44px);
+    height: 100%;
+    transform: translateX(-50%);
+  }
+}

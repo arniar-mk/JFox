@@ -1,0 +1,214 @@
+.band {
+  --h: 3px;
+  --head-over: 4px;
+  --radius: calc(var(--h) / 2);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: var(--h);
+}
+
+.sm {
+  --h: 3px;
+  --head-over: 3px;
+}
+.md {
+  --h: 4px;
+  --head-over: 4px;
+}
+.lg {
+  --h: 8px;
+  --head-over: 4px;
+}
+/* The title page's map: tall enough to read the rhythm of a film at a glance. */
+.xl {
+  --h: 36px;
+  --head-over: 5px;
+  --radius: var(--r-sm);
+}
+.seek {
+  --h: 6px;
+  --head-over: 5px;
+}
+
+.track {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--band-track);
+}
+.xl .track {
+  background: var(--fill-1);
+}
+
+.marks {
+  position: absolute;
+  inset: 0;
+}
+
+.played {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--band-played);
+}
+
+/* No subtitles: a dotted track, clearly "no data" rather than "silence". */
+.empty .track {
+  background: repeating-linear-gradient(90deg, var(--band-track) 0 2px, transparent 2px 6px);
+  border-radius: 0;
+}
+/* The tall map would be a field of hairlines: a plain, quiet track instead, with 暂无字幕 inside it. */
+.xl.empty .track {
+  background: var(--fill-1);
+  border-radius: var(--radius);
+}
+
+/* An episodic work: the track itself is drawn in segments, one per episode. */
+.episodes .track {
+  background-color: transparent;
+  border-radius: 1px;
+}
+
+.head {
+  position: absolute;
+  top: calc(-1 * var(--head-over));
+  bottom: calc(-1 * var(--head-over));
+  left: calc(var(--at) * 100%);
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--fg);
+}
+
+/*
+ * On the title page's tall map the head is a pin: wider, set off from the
+ * white marks by a hairline of the page's black, with a dot on top.
+ */
+.xl .head {
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 1.5px;
+  box-shadow: 0 0 0 1.5px var(--bg);
+}
+.xl .head::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--fg);
+  box-shadow: 0 0 0 1.5px var(--bg);
+  transform: translateX(-50%);
+}
+
+/* The time under the pointer: a hairline through the strip and a reading above it. */
+.hover {
+  position: absolute;
+  top: calc(-1 * var(--head-over));
+  bottom: calc(-1 * var(--head-over));
+  left: calc(var(--at) * 100%);
+  width: 1px;
+  background: var(--fg-dim);
+  pointer-events: none;
+}
+.hoverTime {
+  position: absolute;
+  bottom: calc(100% + var(--s-1));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px var(--s-1h);
+  border-radius: var(--r-xs);
+  background: var(--surface-3);
+  color: var(--fg);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* The seek bar: a taller hit area than the strip itself. */
+.interactive {
+  cursor: pointer;
+  touch-action: none;
+  border-radius: var(--radius);
+}
+.interactive::before {
+  content: '';
+  position: absolute;
+  inset: -12px 0;
+}
+/* A finger: at least 44px tall to the touch. */
+@media (pointer: coarse) {
+  .interactive::before {
+    inset: min(-12px, calc((var(--h) - 44px) / 2)) 0;
+  }
+}
+.interactive .track {
+  transition: inset var(--dur-fast) var(--ease);
+}
+@media (hover: hover) {
+  .interactive:not(.xl):hover .track {
+    inset: -1px 0;
+  }
+}
+.interactive:focus-visible {
+  outline-offset: 8px;
+}
+.interactive.xl:focus-visible {
+  outline-offset: 3px;
+}
+
+.labelled {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-width: 0;
+}
+.labelled > .band {
+  flex: 1 1 0;
+  width: auto;
+}
+
+/* The tall map says 暂无字幕 in its middle. */
+.labelledInside {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.labelledInside > .none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.none {
+  flex: none;
+  color: var(--fg-faint);
+  font-size: var(--text-sm);
+  line-height: 1;
+}
+
+.withTicks {
+  width: 100%;
+  min-width: 0;
+}
+.ticks {
+  position: relative;
+  height: 1.4em;
+  margin-top: var(--s-2);
+  color: var(--fg-faint);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+.tick {
+  position: absolute;
+  left: calc(var(--at) * 100%);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}

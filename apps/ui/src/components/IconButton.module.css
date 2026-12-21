@@ -1,0 +1,74 @@
+.button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  color: var(--fg);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.sm {
+  width: var(--control-sm);
+  height: var(--control-sm);
+}
+.md {
+  width: var(--control-md);
+  height: var(--control-md);
+}
+.lg {
+  width: var(--control-lg);
+  height: var(--control-lg);
+}
+
+.glass {
+  composes: thin from '../design/materials.module.css';
+}
+.glass:hover {
+  background-color: var(--glass-hover);
+}
+.glass:active {
+  background-color: var(--glass-active);
+  transform: scale(0.96);
+}
+.glass[data-solid][aria-pressed='true'] {
+  background-color: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+.glass[data-solid][aria-pressed='true']:hover {
+  background-color: var(--accent-hover);
+}
+
+.plain {
+  color: var(--fg-dim);
+}
+.plain:hover {
+  background-color: var(--fill-2);
+  color: var(--fg);
+}
+.plain:active {
+  background-color: var(--fill-3);
+  transform: scale(0.96);
+}
+.plain[data-solid][aria-pressed='true'] {
+  background-color: var(--fill-3);
+  color: var(--fg);
+}
+
+.button:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+/* Touch: the target is at least 44px whatever the drawn size. */
+@media (pointer: coarse) {
+  .button::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((100% - 44px) / 2));
+  }
+}

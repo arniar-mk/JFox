@@ -1,0 +1,44 @@
+{
+  "find-empty": "#/find",
+  "find-suggestions": { "hash": "#/find", "focus": "header input[type=search]" },
+  "find-filters": { "hash": "#/find", "click": "main [aria-haspopup=dialog]" },
+  "find-save": { "hash": "#/find", "click": "main [aria-label='收藏《雪国旅舍》']" },
+  "find-card-hint": {
+    "hash": "#/find",
+    "only": "desktop",
+    "hover": "#find-panel-titles li:first-child a",
+    "wait": 650
+  },
+  "find-none": "#/find?q=演员戊、有中文字幕",
+  "find-lines": "#/find?q=好久不见",
+  "find-lines-scoped": "#/find?q=演员甲、好久不见&tab=lines",
+  "find-lines-idle": "#/find?q=2024 年以后、剧情向、有中文字幕&tab=lines",
+  "find-loading": "?latency=hold#/find?q=2024 年以后、剧情向、有中文字幕",
+  "find-removed": {
+    "hash": "#/find?q=2024 年以后、剧情向、有中文字幕",
+    "focus": "main ul[aria-labelledby=find-request] li:first-child button",
+    "press": ["Enter"]
+  },
+  "find-removed-all": {
+    "hash": "#/find?q=2024 年以后的剧情片",
+    "focus": "main ul[aria-labelledby=find-request] li:first-child button",
+    "press": ["Enter", "Enter"]
+  },
+  "find-subtitled": {
+    "hash": "#/find?q=演员甲",
+    "focus": "main [data-find-subtitles]",
+    "press": ["Enter"]
+  },
+  "find-dialogue": "#/find?q=对白多一点、两小时以内",
+  "find-sort": {
+    "hash": "#/find?q=2024 年以后、剧情向、有中文字幕",
+    "click": "main [aria-haspopup=menu]"
+  },
+  "find-follow": "#/find?f=person:演员甲;hasSubtitles",
+  "find-animation": "?kinds=all&kind=animation#/find?q=声优甲",
+  "find-animation-all": "?kinds=all&kind=animation#/find",
+  "find-animation-lines": "?kinds=all&kind=animation#/find?q=好久不见",
+  "find-needs-verification": "?backend=m8&sources=verify#/find?q=星期八",
+  "find-no-sources": "?backend=m8&sources=none&seed=empty#/find?q=星期八",
+  "find-start": "?backend=m8#/find"
+}

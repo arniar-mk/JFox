@@ -1,0 +1,6 @@
+# dependencies (installed by scripts/start.mjs or npm install, never committed)
+node_modules/
+
+# macOS sidecar files on the exFAT volume
+._*
+.DS_Store

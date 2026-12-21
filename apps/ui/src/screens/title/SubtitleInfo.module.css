@@ -1,0 +1,36 @@
+/* Plain text on the page: no panel, so nothing is boxed beside the list of streams. */
+.info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+/* The one fact that matters most: the languages, or that there are none. It reads like a stream's name beside it, not a second heading. */
+.lead {
+  font: 500 var(--text-lg) / var(--leading-snug) var(--font);
+  letter-spacing: 0;
+}
+
+.meta {
+  margin-top: var(--s-1);
+}
+
+.coverage {
+  align-self: stretch;
+  margin-top: var(--s-4);
+}
+.coverageText {
+  margin-top: var(--s-2);
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+.fit {
+  max-width: 100%;
+  margin-top: var(--s-4);
+}
+
+.actions {
+  margin-top: var(--s-4);
+}

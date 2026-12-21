@@ -1,0 +1,32 @@
+.drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 64px;
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--fill-1);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.over {
+  background: var(--fill-3);
+}
+
+.disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+.icon {
+  color: var(--fg-dim);
+}
+
+.text {
+  /* The hint wraps rather than being cut; on a narrow screen the button moves to a line of its own. */
+  flex: 1 1 10em;
+  min-width: 0;
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}

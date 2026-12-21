@@ -1,0 +1,13 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: var(--control-sm);
+  margin-bottom: var(--s-3h);
+}
+
+.title {
+  font: 700 var(--text-xl) / var(--leading-snug) var(--font-display);
+  letter-spacing: var(--tracking-heading);
+}

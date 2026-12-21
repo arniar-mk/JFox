@@ -1,0 +1,48 @@
+{
+  "settings-subtitles": { "hash": "#/settings", "scrollTo": "#settings-subtitles" },
+  "settings-playback": { "hash": "#/settings", "scrollTo": "#settings-playback" },
+  "settings-about": { "hash": "#/settings", "scrollTo": "#settings-about" },
+  "settings-lock-set": {
+    "hash": "#/settings",
+    "focus": "#settings-privacy [role=switch]",
+    "press": ["Enter"]
+  },
+  "settings-lock-repeat": {
+    "hash": "#/settings",
+    "click": "#settings-privacy [role=switch]",
+    "focus": "dialog[open] input",
+    "type": "2580"
+  },
+  "settings-lock-open": "?lock=open#/settings",
+  "settings-lock-wrong": {
+    "hash": "?lock=open#/settings",
+    "click": "#settings-privacy section:first-of-type button:not([role])",
+    "focus": "dialog[open] input",
+    "type": "0000"
+  },
+  "settings-lock-change": {
+    "hash": "?lock=open#/settings",
+    "click": "#settings-privacy section:first-of-type button:not([role])",
+    "focus": "dialog[open] input",
+    "type": "2580"
+  },
+  "settings-lock-remove": {
+    "hash": "?lock=open#/settings",
+    "click": "#settings-privacy [role=switch]"
+  },
+  "settings-clear": {
+    "hash": "#/settings",
+    "focus": "#settings-privacy section:nth-of-type(2) button:not([role])",
+    "press": ["Enter"]
+  },
+  "settings-mode-menu": {
+    "hash": "#/settings",
+    "scrollTo": "#settings-subtitles",
+    "focus": "#settings-subtitles [aria-haspopup=menu]",
+    "press": ["Enter"]
+  },
+  "settings-notices": { "hash": "#/settings", "click": "#settings-about section > div:last-child button" },
+  "settings-en": "?lang=en#/settings",
+  "settings-kinds": "?kinds=all&kind=animation#/settings",
+  "settings-demo": { "hash": "?shell=darwin#/settings", "scrollTo": "#settings-about" }
+}

@@ -1,0 +1,68 @@
+.token {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  height: var(--control-sm);
+  padding: 0 var(--s-2h);
+  border-radius: var(--r-sm);
+  background: var(--fill-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* The hint's wrapper keeps the token's limits: a long keyword is still cut short inside the row. */
+.sourced {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.removable {
+  padding-right: var(--s-1);
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toggle {
+  cursor: pointer;
+  border-radius: var(--r-xs);
+  color: inherit;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.toggle:hover {
+  opacity: 0.8;
+}
+.negated {
+  background: rgba(238, 111, 94, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(238, 111, 94, 0.32);
+}
+
+.remove {
+  composes: target from '../design/touch.module.css';
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  /* Clear of the label, so its focus ring does not cover the last character. */
+  margin-inline-start: var(--s-1);
+  border-radius: var(--r-xs);
+  color: var(--fg-dim);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.remove:hover {
+  background: var(--fill-3);
+  color: var(--fg);
+}
+.remove:active {
+  background: var(--fill-4);
+}
+
+.remove:focus-visible {
+  outline-offset: 1px;
+}

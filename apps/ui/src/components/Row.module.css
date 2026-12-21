@@ -1,0 +1,124 @@
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.pad {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-5);
+}
+
+/* The link or button of an interactive row: everything but the actions. */
+.hit {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  text-align: left;
+}
+.hit:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--r-md);
+}
+
+/* A faint inset line between stacked rows. */
+.row + .row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: var(--s-5);
+  right: var(--s-5);
+  height: 1px;
+  background: var(--separator);
+}
+
+@media (hover: hover) {
+  .interactive:hover {
+    background: var(--fill-1);
+  }
+}
+.interactive:has(.hit:active) {
+  background: var(--fill-2);
+}
+.selected {
+  background: var(--fill-2);
+}
+
+.disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+.leading {
+  display: flex;
+  align-items: center;
+  flex: none;
+  color: var(--fg-dim);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+}
+
+.title {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  /* Up to two lines, then cut: a longer translation or a narrow screen still reads. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+  overflow: hidden;
+}
+
+.trailing {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex: none;
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  flex: none;
+  padding-right: var(--s-3);
+}
+.interactive > .actions {
+  margin-left: calc(-1 * var(--s-2));
+}
+
+/* Outside a panel: the text starts at the column's edge and the lines run across it. */
+.flush .pad,
+.flush.pad {
+  padding-inline: 0;
+}
+.flush + .flush::before {
+  left: 0;
+  right: 0;
+}
+.flush > .actions {
+  padding-right: 0;
+}
+.flush .hit:focus-visible {
+  outline-offset: 2px;
+}

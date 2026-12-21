@@ -1,0 +1,134 @@
+/*
+ * Lines of dialogue under the title they are from. The header is a title
+ * row with the metrics of components/TitleRow (40x60 cover, 76px, the same
+ * hover fill), so a list of these reads like the lists on Home; its band is
+ * the map of where the lines fall.
+ */
+.panel {
+  container-type: inline-size;
+}
+
+.groups {
+  --row-pad: var(--s-3);
+  --cover-w: 88px;
+  /* Where a title's name starts: its lines hang from the same edge. */
+  --indent: calc(var(--cover-w) + var(--s-4));
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+
+.group {
+  min-width: 0;
+}
+
+.head {
+  display: grid;
+  grid-template-columns: var(--cover-w) minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: var(--s-4);
+  min-height: 76px;
+  margin: 0 calc(-1 * var(--row-pad));
+  padding: var(--s-2) var(--row-pad);
+  border-radius: var(--r-lg);
+  transition: background-color var(--dur-fast) var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  a.head:hover {
+    background: var(--fill-1);
+  }
+}
+a.head:active {
+  background: var(--fill-2);
+}
+.head:focus-visible {
+  outline-offset: -2px;
+}
+
+.cover {
+  width: var(--cover-w);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code {
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+.count {
+  color: var(--fg-dim);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.lines {
+  padding-left: var(--indent);
+}
+
+.fold {
+  margin-top: var(--s-2);
+}
+
+.cutOff {
+  padding-left: var(--indent);
+  color: var(--fg-faint);
+  font-size: var(--text-sm);
+}
+
+.skeletonCode {
+  margin-top: var(--s-2);
+}
+/* A loading line: the columns of a LineRow. */
+.skeletonLine {
+  display: grid;
+  grid-template-columns: var(--line-time, 58px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-4);
+  height: var(--control-md);
+}
+
+/* Narrow (a phone): the band moves under the name, as in a TitleRow, and the lines take the full width. */
+@container (max-width: 520px) {
+  .groups {
+    --cover-w: 44px;
+    --indent: 0px;
+    gap: var(--s-5);
+  }
+  .head {
+    grid-template-columns: var(--cover-w) minmax(0, 1fr) auto;
+    grid-template-areas: 'cover main count';
+    column-gap: var(--s-3);
+    row-gap: 9px;
+    min-height: 0;
+    padding-block: var(--s-2h);
+  }
+  .cover {
+    grid-area: cover;
+  }
+  .main {
+    grid-area: main;
+    align-self: center;
+  }
+  .count {
+    grid-area: count;
+    align-self: center;
+    padding-top: 1px;
+    font-size: var(--text-sm);
+  }
+  .lines {
+    margin-top: var(--s-1);
+  }
+}

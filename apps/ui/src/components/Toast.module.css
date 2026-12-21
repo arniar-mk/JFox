@@ -1,0 +1,69 @@
+.region {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--s-6) + var(--safe-bottom));
+  z-index: var(--z-toast);
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--s-4);
+  pointer-events: none;
+}
+
+/* Beside the sidebar the toast centres on the content, not on the window. */
+@media (min-width: 860px) {
+  :global(html:not([data-immersive])) .region {
+    left: calc(var(--shell-inset) * 2 + var(--sidebar-w));
+  }
+}
+@media (max-width: 859.98px) {
+  .region {
+    bottom: calc(var(--tabbar-h) + var(--s-6) + var(--safe-bottom));
+  }
+  :global(html[data-immersive]) .region {
+    bottom: calc(var(--s-6) + var(--safe-bottom));
+  }
+}
+
+.toast {
+  composes: regular from '../design/materials.module.css';
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  max-width: 100%;
+  min-height: var(--control-md);
+  padding: 0 var(--s-1h) 0 var(--s-4);
+  border-radius: var(--r-full);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  pointer-events: auto;
+  animation: appear var(--dur) var(--ease);
+}
+
+.message {
+  padding: var(--s-2) var(--s-2h) var(--s-2) 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action {
+  composes: target from '../design/touch.module.css';
+  flex: none;
+  height: 24px;
+  padding: 0 var(--s-2h);
+  border-radius: var(--r-full);
+  background: var(--fill-3);
+  font-weight: 600;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.action:hover {
+  background: var(--fill-4);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

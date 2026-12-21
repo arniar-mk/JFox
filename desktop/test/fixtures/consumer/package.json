@@ -1,0 +1,6 @@
+{
+  "name": "jfox-consumer-fixture",
+  "private": true,
+  "description": "Type-level fixture: how JFox code imports the vendored packages. Compiled by test/types.test.mjs, never run.",
+  "type": "module"
+}

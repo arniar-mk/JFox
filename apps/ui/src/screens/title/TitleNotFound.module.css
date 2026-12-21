@@ -1,0 +1,7 @@
+/* The way on, and beside it, quiet, the way to Find. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-2h);
+}

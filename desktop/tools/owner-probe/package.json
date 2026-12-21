@@ -1,0 +1,23 @@
+{
+  "name": "jfox-owner-probe",
+  "productName": "JFox Probe",
+  "version": "0.1.0",
+  "private": true,
+  "description": "M0-O owner probe: a plain Electron window with an address bar, for opening sites by hand. No automation, no injection, nothing leaves the machine.",
+  "license": "AGPL-3.0-only",
+  "main": "src/main.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "test": "node scripts/test.mjs",
+    "test:unit": "node --test test/unit/*.test.mjs",
+    "test:rules": "node scripts/check-rules.mjs",
+    "test:e2e": "node test/e2e/run.mjs",
+    "test:launch": "node test/e2e/launch-smoke.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0"
+  }
+}

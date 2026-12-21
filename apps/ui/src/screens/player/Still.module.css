@@ -1,0 +1,48 @@
+.still {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: var(--surface-1);
+  isolation: isolate;
+  animation: arrive var(--dur-slow) var(--ease);
+}
+
+.image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(48px) saturate(1.1);
+  transform: scale(1.25);
+}
+
+/* The corners fall off, as through a lens. */
+.still::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(120% 120% at 50% 42%, transparent 50%, rgba(0, 0, 0, 0.36)),
+    /* A frame of a film is darker than the cover it was printed on. */ rgba(0, 0, 0, 0.14);
+  pointer-events: none;
+}
+
+/* Film grain, as on the covers. */
+.still::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background-image: var(--grain);
+  opacity: 0.22;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}

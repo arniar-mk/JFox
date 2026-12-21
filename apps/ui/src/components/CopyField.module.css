@@ -1,0 +1,18 @@
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  max-width: 100%;
+  min-height: var(--control-md);
+  padding: 0 var(--s-1) 0 var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--fill-1);
+}
+
+.value {
+  min-width: 0;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

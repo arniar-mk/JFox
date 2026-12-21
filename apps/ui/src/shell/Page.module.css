@@ -1,0 +1,13 @@
+.page {
+  min-width: 0;
+}
+
+.narrow {
+  max-width: 760px;
+}
+
+.title {
+  margin: var(--s-5) 0 var(--s-6);
+  font: 700 var(--text-2xl) / var(--leading-snug) var(--font-display);
+  letter-spacing: var(--tracking-display);
+}

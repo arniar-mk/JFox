@@ -1,0 +1,20 @@
+{
+  "kit-band": { "hash": "#/_kit", "scrollTo": "#kit-band" },
+  "kit-covers": { "hash": "#/_kit", "scrollTo": "#kit-covers" },
+  "kit-cards": { "hash": "#/_kit", "scrollTo": "#kit-cards" },
+  "kit-animation": { "hash": "#/_kit", "scrollTo": "#kit-controls" },
+  "kit-menu": { "hash": "#/_kit", "scrollTo": "#kit-menu", "click": "#kit-menu button" },
+  "kit-menu-keys": {
+    "hash": "#/_kit",
+    "scrollTo": "#kit-menu",
+    "focus": "#kit-menu button",
+    "press": ["Enter", "ArrowDown", "ArrowDown"]
+  },
+  "kit-popover": {
+    "hash": "#/_kit",
+    "scrollTo": "#kit-menu",
+    "focus": "#kit-menu button[aria-expanded]:not([aria-haspopup])",
+    "press": ["Enter"]
+  },
+  "kit-pairing": { "hash": "#/_kit", "scrollTo": "#kit-pairing" }
+}

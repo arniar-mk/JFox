@@ -1,0 +1,198 @@
+/*
+ * Reset and document-level rules. Everything else lives in CSS Modules.
+ *
+ * The whole file sits in a cascade layer: unlayered rules (every CSS Module)
+ * win over it whatever their specificity or order in the bundle. A module
+ * that draws its own focus ring can therefore switch the global one off.
+ */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    background: var(--bg);
+    scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+    /* Keyboard focus and in-page jumps stop below the floating top bar. */
+    scroll-padding-top: calc(var(--topbar-h) + var(--s-4));
+    scroll-padding-bottom: var(--s-6);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--fg);
+    font: 400 var(--text-md) / var(--leading) var(--font);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+    overscroll-behavior-y: none;
+    /* An app, not a document: chrome and labels are not selectable. Content opts in with `.selectable`. */
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: default;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  ol,
+  ul,
+  dl,
+  dd,
+  figure {
+    margin: 0;
+    padding: 0;
+  }
+
+  ol,
+  ul {
+    list-style: none;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+    /* Links look and behave like the buttons next to them. */
+    cursor: default;
+    -webkit-user-drag: none;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+  }
+
+  button {
+    border: 0;
+    padding: 0;
+    background: none;
+    cursor: default;
+  }
+
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  svg {
+    display: block;
+    flex: none;
+  }
+
+  img {
+    display: block;
+    max-width: 100%;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  ::selection {
+    background: rgba(255, 255, 255, 0.26);
+  }
+
+  :focus {
+    outline: none;
+  }
+
+  /* The one focus ring. Components change its offset, or draw it on a wrapper instead. */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /*
+   * A finger: text in a field is at least 16px. Below that, iPhone Safari
+   * zooms the page in when the field takes focus and leaves it zoomed.
+   */
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: max(16px, 1em);
+    }
+  }
+
+  [lang='ja'] {
+    font-family: var(--font-ja);
+  }
+
+  /* Utilities usable from any component as plain class names. */
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Text the user may want to copy: dialogue lines, addresses, codes on a detail page. */
+  .selectable {
+    -webkit-user-select: text;
+    user-select: text;
+    cursor: auto;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /*
+   * Desktop shell (Electron): what the window is dragged by. Put
+   * `window-drag` on an empty stretch of chrome (the top of the sidebar, the
+   * top bar, the top strip of an immersive screen). Controls are never part
+   * of a handle, wherever they are; anything else that must take clicks
+   * inside one gets `window-no-drag`. Outside the shell this does nothing.
+   */
+  html[data-shell='desktop'] .window-drag {
+    -webkit-app-region: drag;
+  }
+  html[data-shell='desktop']
+    :is(a, button, input, select, textarea, label, summary, [role='button'], [role='slider'], [tabindex='0']),
+  html[data-shell='desktop'] .window-no-drag,
+  /* Surfaces that float over the chrome must not turn into a handle where they overlap it. */
+  html[data-shell='desktop'] :is(dialog, [role='dialog'], [role='menu'], [role='listbox']) {
+    -webkit-app-region: no-drag;
+  }
+
+  /*
+   * A screen with no sidebar (the player, the lock screen) is still a window:
+   * the strip beside its buttons moves it. No height outside the shell.
+   */
+  .window-handle {
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: var(--window-controls-h);
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

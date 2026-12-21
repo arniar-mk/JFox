@@ -1,0 +1,82 @@
+.group {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-full);
+  background: var(--fill-1);
+  /* On a very narrow screen a long group scrolls inside itself. */
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.group::-webkit-scrollbar {
+  display: none;
+}
+
+.glass {
+  composes: regular from '../design/materials.module.css';
+}
+
+.block {
+  display: flex;
+}
+.block .option {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.option {
+  composes: target from '../design/touch.module.css';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-1h);
+  border-radius: var(--r-full);
+  color: var(--fg-dim);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  flex: none;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.md .option {
+  height: calc(var(--control-md) - 4px);
+  padding: 0 var(--s-3h);
+  font-size: var(--text-md);
+}
+.sm .option {
+  height: calc(var(--control-sm) - 4px);
+  padding: 0 11px;
+  font-size: var(--text-sm);
+}
+
+.option:hover {
+  color: var(--fg);
+}
+.option:active {
+  background: var(--fill-1);
+}
+.option[aria-checked='true'] {
+  background: var(--fill-3);
+  color: var(--fg);
+}
+.option:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+/* The ring sits inside the pill: the group scrolls sideways, and its edge would cut a ring drawn outside. */
+.option:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A finger: the options grow to the 44px a touch needs (the group with them). */
+@media (pointer: coarse) {
+  .md .option,
+  .sm .option {
+    height: 40px;
+  }
+}

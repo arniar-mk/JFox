@@ -1,0 +1,57 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  max-width: 100%;
+}
+
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
+  height: var(--control-md);
+  padding: 0 34px 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--fill-1);
+  /* Its own type, wherever it sits (a row's trailing slot is small and dim). */
+  color: var(--fg);
+  font-size: var(--text-md);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.select:hover {
+  background: var(--fill-2);
+}
+.select:active {
+  background: var(--fill-3);
+}
+.select:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+.select option {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+
+.chevron {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--fg-dim);
+  pointer-events: none;
+}
+.wrap:has(.select:disabled) .chevron {
+  opacity: 0.38;
+}
+
+/* A finger: 44px tall. The text is 16px there (base.css), so iOS does not zoom in on it. */
+@media (pointer: coarse) {
+  .select {
+    height: 44px;
+    font-size: 16px;
+  }
+}

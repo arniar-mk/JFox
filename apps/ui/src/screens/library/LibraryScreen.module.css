@@ -1,0 +1,275 @@
+/*
+ * Spacing uses tokens only (docs/FRONTEND.md, "Spacing"); raw px is fixed
+ * geometry. The rhythm between sections is Home's.
+ */
+
+.section + .section {
+  margin-top: var(--catalog-section-gap);
+}
+
+/*
+ * A heading with a button beside it is 36px high where a bare one is 28.
+ * Taking the difference off around it keeps every heading at the same
+ * distance from the section before it and from its own content.
+ */
+.headerWithAction {
+  margin-top: calc(-1 * var(--s-1));
+  margin-bottom: var(--s-2h);
+}
+
+/* The incognito notice, above the history (or the empty page). */
+.notice {
+  margin-bottom: var(--s-3);
+}
+
+/* ------------------------------------------------------------------ 关注 */
+
+.followFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-bottom: var(--s-3);
+}
+
+.followFilterPill {
+  composes: target from '../../design/touch.module.css';
+  height: 30px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-full);
+  background: var(--fill-1);
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.followFilterPill:hover {
+  background: var(--fill-2);
+  color: var(--fg);
+}
+.followFilterPillActive {
+  background: var(--fill-3);
+  color: var(--fg);
+}
+
+/* Align each avatar with the left edge of the cover below it. */
+.followList {
+  --pad: var(--s-3);
+  /* Room the control at the end of a line takes once it shows. */
+  --action: calc(var(--control-sm) + var(--s-3));
+  display: grid;
+  grid-template-columns: repeat(var(--catalog-columns), minmax(0, 1fr));
+  gap: var(--catalog-row-gap) var(--catalog-gap);
+}
+/* The control is drawn a size larger for a finger (controlSize.ts). */
+.followList.followListTouch {
+  --action: calc(var(--control-md) + var(--s-3));
+}
+
+.follow {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  margin-left: calc(-1 * var(--pad));
+  border-radius: var(--r-lg);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+@media (hover: hover) {
+  .follow:hover {
+    background: var(--fill-1);
+  }
+}
+.follow:has(.followLink:active) {
+  background: var(--fill-2);
+}
+
+.followLink {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  padding: var(--s-2) var(--action) var(--s-2) var(--pad);
+  border-radius: var(--r-lg);
+  -webkit-tap-highlight-color: transparent;
+}
+.followLink:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The cover of the newest title, a square crop; the monogram in its place has the same corners. */
+.face {
+  flex: none;
+  width: 40px;
+}
+/*
+ * A person's face is round. Cover sets its corner as an inline style (a
+ * radius token, none of them round), which only an important rule outranks;
+ * its vignette and edge inherit the corner from it.
+ */
+.faceRound {
+  border-radius: var(--r-full) !important;
+}
+.followLink .faceSquare {
+  border-radius: var(--r-sm);
+}
+
+.followText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.followName {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.followDetail {
+  display: flex;
+  gap: var(--s-1h);
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.dot {
+  color: var(--fg-ghost);
+}
+
+/* Over the end of the line, beside the link and not inside it. */
+.followActions {
+  position: absolute;
+  inset: 0 var(--s-2) 0 auto;
+  display: flex;
+  align-items: center;
+}
+/*
+ * With a pointer the control waits for it, and the name has the whole line
+ * until then; the keyboard brings it out too. Touch always shows it.
+ */
+@media (hover: hover) {
+  .followLink {
+    padding-right: var(--s-2);
+  }
+  .follow:hover .followLink,
+  .follow:focus-within .followLink {
+    padding-right: var(--action);
+  }
+  .followActions {
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+  }
+  .follow:hover .followActions,
+  .follow:focus-within .followActions {
+    opacity: 1;
+  }
+}
+
+/* In a narrow cell the control stays beside the avatar, above the name. */
+@container (max-width: 200px) {
+  .followLink {
+    --action: var(--s-2);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--s-2);
+  }
+  .followText {
+    max-width: 100%;
+  }
+  .followActions {
+    bottom: auto;
+    height: 56px;
+  }
+}
+
+/* ------------------------------------------------------------------ 收藏 */
+
+.favourite {
+  position: relative;
+}
+/* Over the cover's top right corner. */
+.favouriteAction {
+  position: absolute;
+  top: var(--s-2);
+  right: var(--s-2);
+  display: flex;
+}
+@media (hover: hover) {
+  .favouriteAction {
+    opacity: 0;
+    transition: opacity var(--dur) var(--ease);
+  }
+  .favourite:hover .favouriteAction,
+  .favourite:focus-within .favouriteAction {
+    opacity: 1;
+  }
+}
+
+.skeletonLine {
+  margin-top: var(--s-2);
+}
+
+/* -------------------------------------------------------------- 最近看过 */
+
+/* The end of a line: where it stopped, and when that was. */
+.when {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 100%;
+  line-height: var(--leading-snug);
+}
+.when > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.whenShort {
+  display: none;
+}
+.whenDate {
+  color: var(--fg-faint);
+  font-size: var(--text-sm);
+}
+/*
+ * A narrow line (a small phone): where it stopped as the time alone, and not
+ * when (the list is in that order anyway), so the name keeps its room.
+ */
+@container (max-width: 359.98px) {
+  .whenFull,
+  .whenDate {
+    display: none;
+  }
+  .whenShort {
+    display: inline;
+  }
+}
+
+/* The play button and the menu, apart enough for a finger. */
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.more {
+  margin-top: var(--s-4);
+}
+
+/* A line that is still loading: the height and the thumbnail of a title row. */
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  min-height: 76px;
+  padding: var(--s-2) var(--s-3);
+}
+.skeletonText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}

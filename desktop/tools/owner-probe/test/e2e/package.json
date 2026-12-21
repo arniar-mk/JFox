@@ -1,0 +1,8 @@
+{
+  "name": "jfox-owner-probe-e2e",
+  "productName": "JFox Probe",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Test entry only. Same product name and version as the tool, so Electron builds the same default user agent.",
+  "main": "main.js"
+}

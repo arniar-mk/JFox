@@ -1,0 +1,230 @@
+JFox desktop
+Copyright (C) 2026 the JFox contributors
+
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU Affero General Public License, version 3 only, as published by the
+Free Software Foundation (SPDX: AGPL-3.0-only). It is distributed WITHOUT ANY WARRANTY.
+The licence text is in the file LICENSE.
+
+================================================================================
+Source code taken from another project
+================================================================================
+
+Hentai-Park
+  Repository  https://github.com/twobirdsfly/Hentai-Park
+  Commit      5b382d354ecf5914ed7a91d0aef20a9273cc027d (2026-12-13T21:30:12+08:00)
+  Licence     AGPL-3.0-only (its LICENSE file is reproduced unchanged as ./LICENSE)
+  Copyright   the Hentai-Park contributors
+
+JFox hosts that project's Web backend. Its files live under backend/, in the layout of
+the upstream directory clients/web. Three kinds of file are listed below:
+
+  unmodified  64 files, byte-identical to the upstream commit above.
+  patched     9 files, modified by the JFox project in December 2026. Each of them
+              ends with a comment that says so and names the patch; the patches are
+              defined in scripts/upstream/patches.mjs.
+  stub        17 files written by the JFox project that take the place of an upstream
+              file of the same path. They keep that file's export names so that the
+              unmodified files can import them. Where a stub repeats upstream type
+              declarations, or (challenge.ts, confirmation.ts) one small error-mapping
+              function, that text is upstream's and is used under the same licence.
+
+The modifications (patches)
+
+  P1  backend/packages/source-host/src/index.ts
+      source-host: configurable runner binary and environment (2 lines removed, 11 added)
+  P2  backend/apps/browser-worker/src/browser-tunnel.ts
+      browser-tunnel: accept the proxy placeholder when an instance proxy is set (2 lines removed, 5 added)
+  P3  backend/apps/browser-worker/src/interception.ts
+      interception: client-hint headers pass through unchanged (11 lines removed, 4 added)
+  P4  backend/apps/browser-worker/src/network-executor.ts
+      network-executor: page types and read-only page scripts from the JFox shim; no navigate-and-replay of a refused request (75 lines removed, 13 added)
+  P5  backend/apps/api/src/source-login.ts
+      source-login: visible window only; no frame relay, no input relay; read-only page scripts from the JFox shim (107 lines removed, 9 added)
+  P6  backend/apps/api/src/source-operations.ts
+      source-operations: the automated "verify" operation answers UNSUPPORTED (12 lines removed, 6 added)
+  P7  backend/apps/api/src/index.ts
+      api: two extension points in buildApp (0 lines removed, 7 added)
+  P8  backend/packages/domain-model/src/public-contract.ts
+      domain-model: no address of upstream's official plugin index (1 lines removed, 5 added)
+  P9  backend/apps/api/src/source-packages.ts
+      source-packages: no official-asset address; no repository entry counts as official (1 lines removed, 5 added)
+
+What was removed on purpose: upstream code that automated human verification or hid
+the browser (synthetic clicks and typing, waiting out challenge pages, age-gate filling,
+the screenshot-and-input relay, the stealth script and launch arguments, client-hint
+rewriting) is not part of JFox. scripts/lint-policy.mjs keeps it out.
+
+Files (path here  <-  path in the upstream repository)
+
+  unmodified
+    LICENSE  <-  LICENSE
+    backend/apps/api/package.json  <-  clients/web/apps/api/package.json
+    backend/apps/api/src/album-resource.ts  <-  clients/web/apps/api/src/album-resource.ts
+    backend/apps/api/src/album.ts  <-  clients/web/apps/api/src/album.ts
+    backend/apps/api/src/article.ts  <-  clients/web/apps/api/src/article.ts
+    backend/apps/api/src/catalog-filters.ts  <-  clients/web/apps/api/src/catalog-filters.ts
+    backend/apps/api/src/catalog.ts  <-  clients/web/apps/api/src/catalog.ts
+    backend/apps/api/src/content-model.ts  <-  clients/web/apps/api/src/content-model.ts
+    backend/apps/api/src/content-routes.ts  <-  clients/web/apps/api/src/content-routes.ts
+    backend/apps/api/src/data-key.ts  <-  clients/web/apps/api/src/data-key.ts
+    backend/apps/api/src/database.ts  <-  clients/web/apps/api/src/database.ts
+    backend/apps/api/src/diagnostics-log.ts  <-  clients/web/apps/api/src/diagnostics-log.ts
+    backend/apps/api/src/event-stream.ts  <-  clients/web/apps/api/src/event-stream.ts
+    backend/apps/api/src/hls-resource.ts  <-  clients/web/apps/api/src/hls-resource.ts
+    backend/apps/api/src/media-options.ts  <-  clients/web/apps/api/src/media-options.ts
+    backend/apps/api/src/media.ts  <-  clients/web/apps/api/src/media.ts
+    backend/apps/api/src/session.ts  <-  clients/web/apps/api/src/session.ts
+    backend/apps/api/src/shared-requests.ts  <-  clients/web/apps/api/src/shared-requests.ts
+    backend/apps/api/src/source-management.ts  <-  clients/web/apps/api/src/source-management.ts
+    backend/apps/api/src/web-player.ts  <-  clients/web/apps/api/src/web-player.ts
+    backend/apps/api/tsconfig.json  <-  clients/web/apps/api/tsconfig.json
+    backend/apps/browser-worker/tsconfig.json  <-  clients/web/apps/browser-worker/tsconfig.json
+    backend/apps/source-runner/package.json  <-  clients/web/apps/source-runner/package.json
+    backend/apps/source-runner/src/crypto.ts  <-  clients/web/apps/source-runner/src/crypto.ts
+    backend/apps/source-runner/src/index.ts  <-  clients/web/apps/source-runner/src/index.ts
+    backend/apps/source-runner/tsconfig.json  <-  clients/web/apps/source-runner/tsconfig.json
+    backend/assets/runtime/park_runtime.js  <-  assets/runtime/park_runtime.js
+    backend/packages/domain-model/package.json  <-  clients/web/packages/domain-model/package.json
+    backend/packages/domain-model/src/block-presets.ts  <-  clients/web/packages/domain-model/src/block-presets.ts
+    backend/packages/domain-model/src/block-rules.ts  <-  clients/web/packages/domain-model/src/block-rules.ts
+    backend/packages/domain-model/src/block-vocabulary.json  <-  clients/web/packages/domain-model/src/block-vocabulary.json
+    backend/packages/domain-model/src/entities.ts  <-  clients/web/packages/domain-model/src/entities.ts
+    backend/packages/domain-model/src/errors.ts  <-  clients/web/packages/domain-model/src/errors.ts
+    backend/packages/domain-model/src/events.ts  <-  clients/web/packages/domain-model/src/events.ts
+    backend/packages/domain-model/src/identity.ts  <-  clients/web/packages/domain-model/src/identity.ts
+    backend/packages/domain-model/src/index.ts  <-  clients/web/packages/domain-model/src/index.ts
+    backend/packages/domain-model/src/preferences.ts  <-  clients/web/packages/domain-model/src/preferences.ts
+    backend/packages/domain-model/src/state-machine.ts  <-  clients/web/packages/domain-model/src/state-machine.ts
+    backend/packages/domain-model/tsconfig.json  <-  clients/web/packages/domain-model/tsconfig.json
+    backend/packages/source-contract/package.json  <-  clients/web/packages/source-contract/package.json
+    backend/packages/source-contract/schema/manifest.schema.json  <-  clients/web/packages/source-contract/schema/manifest.schema.json
+    backend/packages/source-contract/src/diagnostics.ts  <-  clients/web/packages/source-contract/src/diagnostics.ts
+    backend/packages/source-contract/src/index.ts  <-  clients/web/packages/source-contract/src/index.ts
+    backend/packages/source-contract/src/public-contract.ts  <-  clients/web/packages/source-contract/src/public-contract.ts
+    backend/packages/source-contract/src/types.ts  <-  clients/web/packages/source-contract/src/types.ts
+    backend/packages/source-contract/src/validation.ts  <-  clients/web/packages/source-contract/src/validation.ts
+    backend/packages/source-contract/tsconfig.json  <-  clients/web/packages/source-contract/tsconfig.json
+    backend/packages/source-host/package.json  <-  clients/web/packages/source-host/package.json
+    backend/packages/source-host/src/challenge.ts  <-  clients/web/packages/source-host/src/challenge.ts
+    backend/packages/source-host/src/chat-network.ts  <-  clients/web/packages/source-host/src/chat-network.ts
+    backend/packages/source-host/src/hls-envelope.ts  <-  clients/web/packages/source-host/src/hls-envelope.ts
+    backend/packages/source-host/src/image.ts  <-  clients/web/packages/source-host/src/image.ts
+    backend/packages/source-host/src/native-cookie-backup.ts  <-  clients/web/packages/source-host/src/native-cookie-backup.ts
+    backend/packages/source-host/src/private-state.ts  <-  clients/web/packages/source-host/src/private-state.ts
+    backend/packages/source-host/src/proxy.ts  <-  clients/web/packages/source-host/src/proxy.ts
+    backend/packages/source-host/src/stream.ts  <-  clients/web/packages/source-host/src/stream.ts
+    backend/packages/source-host/src/transport-policy.ts  <-  clients/web/packages/source-host/src/transport-policy.ts
+    backend/packages/source-host/src/user-agent.ts  <-  clients/web/packages/source-host/src/user-agent.ts
+    backend/packages/source-host/tsconfig.json  <-  clients/web/packages/source-host/tsconfig.json
+    backend/packages/source-runtime/package.json  <-  clients/web/packages/source-runtime/package.json
+    backend/packages/source-runtime/src/index.ts  <-  clients/web/packages/source-runtime/src/index.ts
+    backend/packages/source-runtime/tsconfig.json  <-  clients/web/packages/source-runtime/tsconfig.json
+    backend/scripts/build-polyfills.mjs  <-  clients/web/scripts/build-polyfills.mjs
+    backend/tsconfig.base.json  <-  clients/web/tsconfig.base.json
+
+  patched
+    backend/apps/api/src/index.ts  <-  clients/web/apps/api/src/index.ts  [P7]
+    backend/apps/api/src/source-login.ts  <-  clients/web/apps/api/src/source-login.ts  [P5]
+    backend/apps/api/src/source-operations.ts  <-  clients/web/apps/api/src/source-operations.ts  [P6]
+    backend/apps/api/src/source-packages.ts  <-  clients/web/apps/api/src/source-packages.ts  [P9]
+    backend/apps/browser-worker/src/browser-tunnel.ts  <-  clients/web/apps/browser-worker/src/browser-tunnel.ts  [P2]
+    backend/apps/browser-worker/src/interception.ts  <-  clients/web/apps/browser-worker/src/interception.ts  [P3]
+    backend/apps/browser-worker/src/network-executor.ts  <-  clients/web/apps/browser-worker/src/network-executor.ts  [P4]
+    backend/packages/domain-model/src/public-contract.ts  <-  clients/web/packages/domain-model/src/public-contract.ts  [P8]
+    backend/packages/source-host/src/index.ts  <-  clients/web/packages/source-host/src/index.ts  [P1]
+
+  stub
+    backend/apps/api/src/author-playlists.ts  <-  clients/web/apps/api/src/author-playlists.ts
+        out of scope for JFox; registers no routes and does no work
+    backend/apps/api/src/backup-encryption.ts  <-  clients/web/apps/api/src/backup-encryption.ts
+        out of scope for JFox; registers no routes and does no work
+    backend/apps/api/src/backup.ts  <-  clients/web/apps/api/src/backup.ts
+        out of scope for JFox; registers no routes and does no work
+    backend/apps/api/src/daemon.ts  <-  clients/web/apps/api/src/daemon.ts
+        out of scope for JFox; registers no routes and does no work
+    backend/apps/api/src/data-service.ts  <-  clients/web/apps/api/src/data-service.ts
+        out of scope for JFox; registers no routes and does no work
+    backend/apps/api/src/live-chat.ts  <-  clients/web/apps/api/src/live-chat.ts
+        out of scope for JFox; registers no routes and does no work
+    backend/apps/api/src/maintenance.ts  <-  clients/web/apps/api/src/maintenance.ts
+        out of scope for JFox; registers no routes and does no work
+    backend/apps/api/src/reverse-history.ts  <-  clients/web/apps/api/src/reverse-history.ts
+        out of scope for JFox; registers no routes and does no work
+    backend/apps/api/src/special-content.ts  <-  clients/web/apps/api/src/special-content.ts
+        out of scope for JFox; registers no routes and does no work
+    backend/apps/api/src/translation-routes.ts  <-  clients/web/apps/api/src/translation-routes.ts
+        out of scope for JFox; registers no routes and does no work
+    backend/apps/browser-worker/package.json  <-  clients/web/apps/browser-worker/package.json
+        same package name and exports; no playwright dependency
+    backend/apps/browser-worker/src/challenge.ts  <-  clients/web/apps/browser-worker/src/challenge.ts
+        same export names; upstream waited for challenges and clicked them, JFox classifies once (rules H2 and H3)
+    backend/apps/browser-worker/src/confirmation.ts  <-  clients/web/apps/browser-worker/src/confirmation.ts
+        same export names; upstream clicked and filled age gates, JFox only reads (read-only confirmState probe); browserOperationError is kept
+    backend/apps/browser-worker/src/guarded-context.ts  <-  clients/web/apps/browser-worker/src/guarded-context.ts
+        same export names; Electron implementation via partition pool, protocol session and visible window (no Playwright launch, no stealth script or arguments)
+    backend/apps/browser-worker/src/index.ts  <-  clients/web/apps/browser-worker/src/index.ts
+        package entry; type-only declarations for the names vendored files import (no BrowserWorker, BrowserSession or playwrightFactory)
+    backend/apps/browser-worker/src/user-agent.ts  <-  clients/web/apps/browser-worker/src/user-agent.ts
+        same export name; built from process.versions.chrome instead of Playwright metadata
+    backend/tsconfig.json  <-  clients/web/tsconfig.json
+        solution file listing only the seven vendored projects (upstream also lists web, task-worker, design-system)
+
+  written by JFox, no upstream counterpart
+    backend/apps/browser-worker/src/electron-bridge.ts
+        runtime bridge for Electron primitives so browser-worker keeps no static electron import
+    backend/apps/browser-worker/src/page-impl.ts
+        Electron WebContents implementation of page-shim Page enforcing probes.ts and rule H4
+    backend/apps/browser-worker/src/page-shim.ts
+        the page surface vendored code may call; it has no input, keyboard, mouse or screenshot member
+    backend/apps/browser-worker/src/partition-pool.ts
+        pool of 16 in-memory Electron partitions wiped on every release
+    backend/apps/browser-worker/src/policy-executor.ts
+        wraps BrowserNetworkExecutor with JFox hiddenPagePolicy (declared, after-human, fallback)
+    backend/apps/browser-worker/src/probes.ts
+        the only functions that may run in a page; their first six bodies are upstream's in-page code from network-executor.ts and source-login.ts, moved here verbatim by P4 and P5 and used under the same licence, plus read-only locatorCount and confirmState
+    backend/apps/browser-worker/src/protocol-session.ts
+        CDP protocol session adapter over the DevTools protocol with strict method allow-list
+    backend/apps/browser-worker/src/visible-window.ts
+        visible BaseWindow with toolbar and login popups for human-only verification and sign-in (M7)
+
+Upstream files that are deliberately not included
+
+  clients/web/apps/browser-worker/src/challenge-input.ts
+      automates verification: synthetic mouse input on the challenge frame
+  clients/web/apps/browser-worker/src/resource-fetch.ts
+      used only by translation; depends on the Playwright context
+  clients/web/apps/task-worker/src/index.ts
+      downloads and subscriptions are out of scope
+  clients/web/apps/api/src/web-volume.ts
+      imports backup.js and tavern-connections.js; its order of key load, database open and private-state migration is adapted in packages/core/src/prepare-volume.ts
+  clients/web/scripts/runtime.mjs
+      Playwright bootstrap, bundled plugins and task worker; the parts JFox needs are adapted in packages/core/src/index.ts
+  clients/web/scripts/source-index.mjs
+      official plugin index; a fresh JFox install lists zero sources
+
+The complete record, with a SHA-256 for every file, is UPSTREAM.lock.json.
+`pnpm vendor:verify` recomputes it against the upstream commit.
+
+================================================================================
+Third-party packages
+================================================================================
+
+Installed from the npm registry at the exact versions in package.json and
+pnpm-lock.yaml; each package carries its own licence text.
+
+  Runtime: fastify (MIT), tough-cookie (BSD-3-Clause), quickjs-emscripten with
+  quickjs-emscripten-core and the @jitl/quickjs-* packages (MIT), and their dependencies.
+  Desktop shell (app/package.json): hls.js 1.7.5 (Apache-2.0); its hls.min.js and
+  hls.worker.js are served to the UI's player in every build (and to the debug page of
+  development builds), and a release build ships the two files with the package's
+  LICENSE in app.asar at jfox/vendor/hls/.
+  The repository's own @jfox/codes and @jfox/subtitle-core (packages/) are bundled for
+  the backend into app/shared/ (pnpm build:shared) with desktop's esbuild.
+  Build and development: electron (MIT), typescript (Apache-2.0), esbuild (MIT),
+  core-js-pure (MIT), linkedom (ISC), fast-text-encoding (Apache-2.0), @types/node (MIT).
+
+backend/assets/runtime/polyfills.js is a build product (not kept in the repository). It
+bundles code from core-js-pure, linkedom and linkedom's dependencies. A distributed
+build must ship the licence texts of every bundled and packaged dependency; collecting
+them is part of packaging (milestone M11).

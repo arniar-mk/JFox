@@ -1,0 +1,55 @@
+.frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+/* The same corner as while playing, clear of the window buttons in the desktop shell. */
+.top {
+  position: absolute;
+  top: calc(var(--s-4) + var(--safe-top));
+  left: max(var(--s-4), var(--window-controls-w));
+  z-index: 1;
+}
+
+/* Positioned: it stands in front of the backdrop. */
+.body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.centre {
+  align-items: center;
+  justify-content: center;
+}
+
+/* A composition of its own, in the middle of a tall window, clear of the way back. */
+.stage {
+  position: relative;
+  justify-content: center;
+  width: 100%;
+  max-width: calc(1240px + var(--page-pad-end) * 2);
+  margin: 0 auto;
+  padding: calc(var(--s-16) + var(--safe-top)) var(--page-pad-end) var(--s-12);
+}
+
+/* Two ways on from a dead end, side by side. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-2h);
+}
+
+@media (max-width: 859.98px) {
+  .stage {
+    justify-content: flex-start;
+    padding: calc(var(--s-16) + var(--s-1) + var(--safe-top)) var(--s-4) calc(var(--s-10) + var(--safe-bottom));
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "@jfox/ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node ../../scripts/build.mjs",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json"
+  },
+  "dependencies": {
+    "@jfox/align": "workspace:*",
+    "@jfox/codes": "workspace:*",
+    "@jfox/query": "workspace:*",
+    "@jfox/recommend": "workspace:*",
+    "@jfox/subtitle-core": "workspace:*",
+    "@jfox/subtitle-sync": "workspace:*",
+    "opencc-js": "^1.4.2",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "vite": "^7.2.0"
+  }
+}

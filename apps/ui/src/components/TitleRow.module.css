@@ -1,0 +1,142 @@
+.list {
+  container-type: inline-size;
+  /* Rows have a hover fill that extends past the text edge. */
+  --row-pad: var(--s-3);
+  margin: 0 calc(-1 * var(--row-pad));
+}
+
+/* The item carries the hover fill, so that a row and the actions beside it read as one line. */
+.item {
+  /* A landscape thumbnail: 88 by 50 at desktop width. */
+  --cover-w: 88px;
+  --cover-w-compact: 80px;
+  display: flex;
+  align-items: center;
+  border-radius: var(--r-lg);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+@media (hover: hover) {
+  .item:hover {
+    background: var(--fill-1);
+  }
+}
+.item:has(.row:active) {
+  background: var(--fill-2);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 20px var(--cover-w) minmax(0, 1.5fr) minmax(0, 1fr) min(var(--end-w, 64px), 40%);
+  align-items: center;
+  gap: var(--s-4);
+  flex: 1;
+  min-width: 0;
+  min-height: 76px;
+  padding: var(--s-2) var(--row-pad);
+  border-radius: var(--r-lg);
+  -webkit-tap-highlight-color: transparent;
+}
+.unranked {
+  grid-template-columns: var(--cover-w) minmax(0, 1.5fr) minmax(0, 1fr) min(var(--end-w, 64px), 40%);
+}
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  flex: none;
+  padding-right: var(--s-2);
+}
+
+.rank {
+  color: var(--fg-dim);
+  font-weight: 600;
+}
+
+.cover {
+  width: var(--cover-w);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code {
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.cast {
+  color: var(--fg-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.end {
+  max-width: 100%;
+  color: var(--fg-dim);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Medium: drop the cast column. */
+@container (max-width: 760px) {
+  .row {
+    grid-template-columns: 20px var(--cover-w) minmax(0, 1fr) min(var(--end-w, 64px), 40%);
+  }
+  .unranked {
+    grid-template-columns: var(--cover-w) minmax(0, 1fr) min(var(--end-w, 64px), 40%);
+  }
+  .cast {
+    display: none;
+  }
+}
+
+/* Narrow (phone): cover, then name over code, runtime at the end. */
+@container (max-width: 520px) {
+  .row {
+    grid-template-columns: 16px var(--cover-w-compact) minmax(0, 1fr) auto;
+    grid-template-areas: 'rank cover main end';
+    column-gap: var(--s-3);
+    row-gap: 9px;
+    min-height: 0;
+    padding-block: var(--s-2h);
+  }
+  .unranked {
+    grid-template-columns: var(--cover-w-compact) minmax(0, 1fr) auto;
+    grid-template-areas: 'cover main end';
+  }
+  .rank {
+    grid-area: rank;
+  }
+  .cover {
+    grid-area: cover;
+    width: var(--cover-w-compact);
+  }
+  .main {
+    grid-area: main;
+    align-self: center;
+  }
+  .end {
+    grid-area: end;
+    align-self: center;
+    padding-top: 1px;
+    font-size: var(--text-sm);
+  }
+}

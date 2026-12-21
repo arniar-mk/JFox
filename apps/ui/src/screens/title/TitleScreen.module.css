@@ -1,0 +1,85 @@
+.view {
+  container-type: inline-size;
+}
+
+.sections > * {
+  margin-top: var(--catalog-section-gap);
+}
+
+/* The playback area uses its own proportions so stream controls have room beside the subtitles. */
+.pair {
+  --playback-tracks: 7;
+  display: flex;
+  gap: var(--catalog-section-gap) var(--gutter);
+}
+.subtitles {
+  flex: none;
+  width: calc((100% + var(--gutter)) * 2 / var(--playback-tracks) - var(--gutter));
+  min-width: 0;
+}
+.streams {
+  flex: 1;
+  min-width: 0;
+}
+
+.streamsLoading {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.skeletonHeading {
+  margin-bottom: var(--s-4);
+}
+
+@container (max-width: 1319.98px) {
+  .pair {
+    --playback-tracks: 6;
+  }
+}
+@container (max-width: 999.98px) {
+  .pair {
+    --playback-tracks: 5;
+  }
+}
+@container (max-width: 779.98px) {
+  .pair {
+    flex-direction: column;
+  }
+  .subtitles {
+    width: auto;
+  }
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--s-6);
+}
+
+.loadMoreCard {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  border-radius: var(--r-lg);
+  background: var(--fill-1);
+  border: 1px dashed var(--edge);
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+@media (hover: hover) {
+  .loadMoreCard:hover:not(:disabled) {
+    background: var(--fill-2);
+    color: var(--fg);
+  }
+}
+.loadMoreCard:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

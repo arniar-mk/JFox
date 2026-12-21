@@ -1,0 +1,43 @@
+import type { Capabilities } from '../types';
+import { SAMPLE_REPOSITORIES } from '../fixtures/system';
+import { MockApi, type MockApiOptions } from '../mockApi';
+import type { ConformanceWorld } from './suite';
+
+export type { ConformanceWorld };
+
+/** The mock's clock in the suite: a fixed evening, so waits and dates do not depend on when it runs. */
+const NOW = new Date(2026, 11, 13, 22, 0).getTime();
+
+const every = (value: boolean): Capabilities => ({
+  browserSources: value,
+  verificationWindow: value,
+  subtitles: value,
+  phoneAccess: value,
+});
+
+function mockWorld(name: string, options: MockApiOptions): ConformanceWorld {
+  const api = new MockApi({ now: () => NOW, syncMs: 0, sources: 'none', ...options });
+  return {
+    name,
+    api,
+    repository: SAMPLE_REPOSITORIES.found,
+    unreachableRepository: SAMPLE_REPOSITORIES.offline,
+    playable: { code: 'JFX-204', typed: 'jfx00204' },
+    chart: options.chart !== false,
+    // The demo's stand-in for the site's human check.
+    verification: {
+      require: async () => api.setChallenge(true),
+      clear: async () => api.setChallenge(false),
+    },
+  };
+}
+
+/**
+ * The worlds the suite runs in under vitest, each made fresh: `mock`, the
+ * demo with every capability, and `mock-m8`, the demo as the M8 backend
+ * reports itself (no capability, no weekly chart).
+ */
+export const MOCK_WORLDS: ReadonlyArray<{ readonly name: string; create(): ConformanceWorld }> = [
+  { name: 'mock', create: () => mockWorld('mock', { capabilities: every(true) }) },
+  { name: 'mock-m8', create: () => mockWorld('mock-m8', { capabilities: every(false), chart: false }) },
+];

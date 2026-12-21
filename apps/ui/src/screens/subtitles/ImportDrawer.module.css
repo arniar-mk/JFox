@@ -1,0 +1,151 @@
+/* The form inside the drawer: plain groups on the drawer's own surface, nothing boxed. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+
+.reading {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 160px;
+  justify-content: center;
+  color: var(--fg-dim);
+}
+
+/* The file is what the drawer is about: its name is the heading. */
+.filename {
+  margin-bottom: var(--s-1);
+  font: 700 var(--text-xl) / var(--leading-snug) var(--font-display);
+  letter-spacing: var(--tracking-heading);
+  overflow-wrap: anywhere;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2h);
+  min-width: 0;
+}
+
+.label {
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+/* A dot, what is the case, and a second line under it when there is more to say. */
+.remark {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--s-2);
+}
+.remarkDot {
+  height: calc(var(--text-md) * var(--leading));
+}
+.remarkTitle {
+  font-weight: 500;
+}
+.remarkDetail {
+  grid-column: 2;
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+.problems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  /* Under the remark's text, past its dot. */
+  padding-left: var(--s-4);
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+.problem {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  column-gap: var(--s-2);
+}
+.problemLine {
+  color: var(--fg-faint);
+}
+.more {
+  align-self: flex-start;
+  margin-left: var(--s-4);
+}
+
+/* The titles to choose from: full-width rows, the chosen one filled. */
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 58px;
+  padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2);
+  border-radius: var(--r-md);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+@media (hover: hover) {
+  .choice:hover {
+    background: var(--fill-1);
+  }
+}
+.choice:active {
+  background: var(--fill-2);
+}
+.choice[aria-pressed='true'] {
+  background: var(--fill-2);
+}
+.choice:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+.thumb {
+  flex: none;
+  width: 28px;
+}
+.choiceText {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+}
+.choiceName {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.choiceFacts {
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+.nextFact::before {
+  content: '·';
+  margin: 0 var(--s-1h);
+  color: var(--fg-ghost);
+}
+.choiceEnd {
+  flex: none;
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+.check {
+  color: var(--fg);
+}
+.noMatch {
+  padding: var(--s-3) var(--s-2);
+  color: var(--fg-dim);
+}
+
+.episode {
+  align-self: flex-start;
+}

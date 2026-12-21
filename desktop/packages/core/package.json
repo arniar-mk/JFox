@@ -1,0 +1,25 @@
+{
+  "name": "@jfox/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JFox headless core: the vendored upstream Web backend wired together for the desktop app (plugin host, registry, database, catalog, upstream's buildApp). No Electron import, no browser.",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=24.22.3"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-packages.mjs packages/core",
+    "test": "node test/run.mjs",
+    "test:electron": "node ../../scripts/electron-node.mjs test/run.mjs"
+  }
+}

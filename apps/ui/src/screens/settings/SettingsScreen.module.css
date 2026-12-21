@@ -1,0 +1,250 @@
+/* Spacing uses tokens only (docs/FRONTEND.md, "Spacing"); raw px is fixed geometry. */
+
+/* The page: one reading column, or two (below) that each stack their groups, so a short group leaves no hole. */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-9) var(--s-8);
+  max-width: 760px;
+}
+
+.column {
+  display: grid;
+  align-content: start;
+  gap: var(--s-9);
+  min-width: 0;
+}
+
+.group {
+  min-width: 0;
+}
+
+/* The panels of one group: closer to each other than groups are. They measure the room a row has. */
+.panels {
+  display: grid;
+  gap: var(--s-3);
+  container-type: inline-size;
+}
+
+/* A setting's name wraps rather than being cut where the row is narrow (a phone, a longer translation). */
+.name,
+.label {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* The name of a switch is its label: it fills the line, so a press anywhere on it switches. */
+.label {
+  display: block;
+}
+
+/* A value at the end of a row that is read, not pressed: a version, a count. */
+.value {
+  color: var(--fg-dim);
+  font-size: var(--text-md);
+}
+
+/*
+ * The subtitle sample: a frame of film across the top of its panel, flush
+ * with the panel's edges (the panel pads its rows by --s-2 at the top and
+ * clips the frame to its corners). The ratio is where the frame starts: it
+ * does not clip, so lines that need more height get it.
+ */
+.still {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  aspect-ratio: 32 / 9;
+  margin: calc(-1 * var(--s-2)) 0 var(--s-2);
+  padding: var(--s-4) var(--s-5) var(--s-6);
+  text-align: center;
+}
+
+/* Darker towards the bottom, where the line stands. */
+.still::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to bottom, transparent 30%, var(--scrim));
+  pointer-events: none;
+}
+
+/* The film grain of every cover. */
+.still::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--grain);
+  opacity: 0.3;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+/* The two lines as the player sets them (screens/player/Subtitles.module.css): the secondary language above. */
+.linePrimary,
+.lineSecondary {
+  max-width: 100%;
+  text-shadow: var(--subtitle-shadow);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  transition: font-size var(--dur) var(--ease);
+}
+.linePrimary {
+  font-size: calc(var(--subtitle-primary) * var(--scale));
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: 0.01em;
+}
+.lineSecondary {
+  font-size: calc(var(--subtitle-secondary) * var(--scale));
+  font-weight: 500;
+  line-height: 1.42;
+}
+
+.stillOff {
+  color: var(--fg-faint);
+  font-size: var(--text-sm);
+}
+
+/* What a confirmation says: lines break between phrases, not inside one. */
+.confirm {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.networkForm {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-5) var(--s-4);
+}
+
+.networkActions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+/* The passcode steps: asked the way the lock screen asks. */
+.lock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  padding-top: var(--s-5);
+  color: var(--fg);
+}
+
+.lockPrompt {
+  font-weight: 500;
+}
+
+.lockNote {
+  min-height: 1.5em;
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.lockLength {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  margin-top: var(--s-1);
+}
+
+/* The keys of a phone's passcode screen (a finger only), under everything the dots need. */
+.lockKeys {
+  margin-top: var(--s-5);
+}
+
+/* A finger has the keys too: the dialog takes the height they need, and starts the steps closer to its title. */
+@media (pointer: coarse) {
+  dialog.lockDialog {
+    max-height: min(720px, calc(100dvh - 48px));
+  }
+  .lock {
+    padding-top: var(--s-2);
+  }
+}
+
+/* Open-source notices: a plain list, one package per line. */
+.notices {
+  display: flex;
+  flex-direction: column;
+}
+
+.notice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: 44px;
+}
+.notice + .notice::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--separator);
+}
+
+.noticeName {
+  min-width: 0;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noticeLicence {
+  flex: none;
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+/* A wide window: two columns, as in the approved layout. */
+@media (min-width: 1240px) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 1240px;
+  }
+}
+
+@media (max-width: 859.98px) {
+  .columns,
+  .column {
+    row-gap: var(--s-8);
+  }
+  /* A narrow frame is taller for its width, so that two lines at the largest size still fit. */
+  .still {
+    aspect-ratio: 16 / 7;
+    padding-bottom: var(--s-5);
+  }
+}
+
+/* Too little room for the size picker beside its name: it takes a line of its own, across the row. */
+@container (max-width: 319.98px) {
+  .sizeRow {
+    flex-wrap: wrap;
+    row-gap: var(--s-2);
+    padding-block: var(--s-3);
+  }
+  .sizeRow > :last-child {
+    flex: 1 0 100%;
+  }
+  .sizeRow .sizes {
+    display: flex;
+    width: 100%;
+  }
+  .sizeRow .sizes > button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}

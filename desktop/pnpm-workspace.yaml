@@ -1,0 +1,21 @@
+# JFox desktop workspace. Separate from the repository root workspace on purpose:
+# installing here never touches /apps/ui or /packages/subtitle-core.
+#
+# backend/** is NOT listed. It is the vendored upstream tree; its packages refer to
+# each other with "workspace:*", which pnpm would turn into symlinks. This volume is
+# exFAT, so scripts/build-backend.mjs links them with plain re-export files instead.
+packages:
+  # app/ is the Electron shell (main process and preload).
+  - app
+  - apps/*
+  - packages/*
+  - tools/*
+  # tools/owner-probe declares itself a standalone npm tool (own lockfile and
+  # node_modules); two package managers must not manage the same folder.
+  - '!tools/owner-probe'
+onlyBuiltDependencies:
+  - electron
+  - esbuild
+# core-js-pure's install script only prints a funding message.
+ignoredBuiltDependencies:
+  - core-js-pure

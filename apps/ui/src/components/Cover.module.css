@@ -1,0 +1,61 @@
+.cover {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-2);
+  /* Promote: keeps the rounded clip crisp while the image is filtered. */
+  isolation: isolate;
+}
+
+/* No palette and no image: a neutral surface with one faint light. */
+.neutral {
+  background:
+    radial-gradient(70% 90% at 28% 24%, rgba(255, 255, 255, 0.09) 0%, transparent 70%),
+    radial-gradient(60% 70% at 82% 90%, rgba(255, 255, 255, 0.04) 0%, transparent 70%), var(--surface-2);
+}
+
+/* Vignette and a fine light edge. */
+.cover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: radial-gradient(120% 120% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.28));
+  box-shadow: inset 0 0 0 1px var(--edge);
+  pointer-events: none;
+}
+
+/* Film grain. */
+.cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background-image: var(--grain);
+  opacity: 0.3;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+.image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition:
+    filter var(--dur-slow) var(--ease),
+    transform var(--dur-slow) var(--ease);
+}
+
+.cover[data-blur] .image {
+  filter: blur(18px) saturate(1.1);
+  transform: scale(1.2);
+}
+
+@media (hover: hover) {
+  .cover[data-blur]:hover .image {
+    filter: none;
+    transform: none;
+  }
+}

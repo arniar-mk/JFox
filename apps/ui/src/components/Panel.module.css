@@ -1,0 +1,33 @@
+.panel {
+  min-width: 0;
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+}
+
+.md {
+  padding: var(--s-5);
+}
+.none {
+  padding: var(--s-2) 0;
+  /* Rows run edge to edge: their hover fill keeps to the rounded corners. */
+  overflow: clip;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--control-sm);
+  margin-bottom: var(--s-3);
+}
+.none > .header {
+  padding: var(--s-3) var(--s-5) 0;
+  margin-bottom: var(--s-1);
+}
+
+.title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+}

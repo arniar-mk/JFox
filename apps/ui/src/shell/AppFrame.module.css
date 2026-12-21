@@ -1,0 +1,53 @@
+.frame {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* The column runs to the window's edge, so the top bar's controls stay pinned there on a wide window. */
+.column {
+  position: relative;
+  margin-left: calc(var(--shell-inset) * 2 + var(--sidebar-w));
+  padding: 0 var(--page-pad-end) var(--s-16) var(--page-pad-start);
+}
+
+/* The content stops growing at the page maximum. */
+.main {
+  max-width: var(--page-max);
+}
+/* Focused by the skip link only as a starting point: it shows no ring of its own. */
+.main:focus,
+.main:focus-visible {
+  outline: none;
+}
+
+.immersive {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+.skip {
+  position: fixed;
+  top: var(--s-5);
+  left: var(--s-5);
+  z-index: var(--z-overlay);
+  height: var(--control-md);
+  padding: 0 var(--s-4);
+  border-radius: var(--r-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  transform: translateY(-300%);
+}
+.skip:focus-visible {
+  transform: none;
+}
+
+@media (max-width: 859.98px) {
+  .column {
+    margin-left: 0;
+    padding-bottom: calc(var(--tabbar-h) + var(--shell-inset) + var(--s-10) + var(--safe-bottom));
+  }
+}

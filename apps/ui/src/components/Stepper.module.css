@@ -1,0 +1,42 @@
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: var(--control-md);
+  padding: 0 var(--s-1);
+  border-radius: var(--r-full);
+  background: var(--fill-1);
+}
+
+.step {
+  composes: target from '../design/touch.module.css';
+  display: grid;
+  place-items: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border-radius: 50%;
+  color: var(--fg-dim);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.step:hover {
+  background: var(--fill-2);
+  color: var(--fg);
+}
+.step:active {
+  background: var(--fill-3);
+}
+.step:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+.value {
+  min-width: 4.6em;
+  padding: 0 var(--s-1);
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}

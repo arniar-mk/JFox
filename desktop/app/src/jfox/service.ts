@@ -1,0 +1,587 @@
+// JFox file. SPDX-License-Identifier: AGPL-3.0-only
+//
+// JFox's own backend state (spec M8 3.4): jfox.sqlite with the title index, the health
+// store and the app lock, the event bus, the per-session caches, the live-search word
+// cache and the install candidates, and the facts of the installed sources read from the
+// running core.
+//
+// Opened before the core exists (backend.ts) and bound to it once createCore has
+// resolved: routes are registered while upstream's buildApp runs, and must not reach the
+// core before then.
+//
+// This module does not import 'electron'.
+import { randomUUID } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import type { Core } from '../../../packages/core/dist/index.js';
+import type { VerificationCoordinator } from '../verification.js';
+import { EntityStore } from './entities.js';
+import { jfoxError } from './errors.js';
+import { EventBus, KEEP_ALIVE_MS } from './events.js';
+import { HealthStore } from './health.js';
+import { LockStore } from './lock.js';
+import { sourceInfo, type SourceInfo } from './permissions.js';
+import { Sessions } from './sessions.js';
+import { Store } from './store.js';
+import { SubtitleStore } from './subtitles.js';
+import { TitleStore } from './titles.js';
+import type { ContentKind, PluginPreview, TitleSummary } from './types.js';
+
+/** How long a route waits for its inner calls before it answers with what it has (spec M8 2.3). */
+export interface Deadlines {
+  /** R6 */
+  readonly title: number;
+  /** R7 */
+  readonly search: number;
+  /** R8 */
+  readonly streams: number;
+  /** R17, R18 */
+  readonly repository: number;
+}
+export const DEADLINES: Deadlines = Object.freeze({ title: 25_000, search: 30_000, streams: 25_000, repository: 90_000 });
+
+export interface NetworkControl {
+  readonly activeProxyUrl: string | null;
+  readSavedProxy(): Promise<string | null>;
+  saveProxy(proxyUrl: string | null): Promise<string | null>;
+  readonly canRestart: boolean;
+  restart?: () => void;
+}
+
+export interface JfoxOptions {
+  /** <userData>/jfox.sqlite */
+  readonly database: string;
+  /** SHA-256 of the @jfox/codes bundle; a new one re-keys the title index. */
+  readonly codesHash: string;
+  /** The clock of every JFox rule (lock waits, caches, candidate expiry, detail age). Tests move it. */
+  readonly now?: () => number;
+  readonly deadlines?: Partial<Deadlines>;
+  readonly keepAliveMs?: number;
+  /** Rows the change log keeps; smaller in tests. */
+  readonly changeLogRows?: number;
+  readonly capabilities?: { readonly browserSources?: boolean; readonly verificationWindow?: boolean; readonly subtitles?: boolean };
+  readonly verifier?: VerificationCoordinator;
+  readonly networkControl?: NetworkControl;
+}
+
+/** Continuation cursors for a live search word across aggregate and per-source calls. */
+export interface ScopeCursors {
+  readonly all?: string | null;
+  readonly metadata?: string | null;
+  readonly bySource?: Readonly<Record<string, string | null>>;
+}
+
+/** A live search word: the titles it found, and when. */
+export interface WordEntry {
+  readonly at: number;
+  readonly hits: readonly string[];
+  readonly cursors?: ScopeCursors;
+}
+
+export interface HomeCursorSource {
+  readonly source: string;
+  readonly feed?: string;
+  readonly filters?: Readonly<Record<string, unknown>>;
+  readonly noteLabel?: string;
+  upstreamCursor?: string;
+  done: boolean;
+}
+
+export interface HomeCursorEntry {
+  readonly kind: string;
+  readonly seen: Set<string>;
+  buffered?: TitleSummary[];
+  readonly sources: HomeCursorSource[];
+  expiresAt: number;
+}
+
+export interface LiveCategoryTarget {
+  readonly source: string;
+  readonly feed: string;
+  readonly filterKey: string;
+  readonly value: string;
+  readonly label: string;
+}
+
+export interface CategoryCacheEntry {
+  readonly at: number;
+  readonly fingerprint: string;
+  readonly items: readonly LiveCategoryTarget[];
+}
+
+export interface DirectoryCacheEntry {
+  readonly at: number;
+  readonly fingerprint: string;
+  readonly items: readonly string[];
+}
+
+export interface ActressCursorSource {
+  readonly source: string;
+  readonly board: string;
+  readonly sort?: 'popular' | 'count';
+  readonly q?: string;
+  upstreamCursor?: string;
+  done: boolean;
+}
+
+export interface ActressCursorEntry {
+  readonly seen: Set<string>;
+  readonly sources: ActressCursorSource[];
+  expiresAt: number;
+}
+
+export interface CachedHomeShelf {
+  readonly id: string;
+  readonly title: string;
+  readonly kind: 'feed' | 'category';
+  readonly key: string;
+  readonly titles: readonly TitleSummary[];
+  readonly buffered?: readonly TitleSummary[];
+  readonly noteLabel?: string;
+  readonly sources?: readonly HomeCursorSource[];
+  readonly source?: string;
+  readonly feed?: string;
+  readonly filters?: Readonly<Record<string, unknown>>;
+  readonly upstreamCursor?: string;
+}
+
+export type SimilarTask =
+  | { readonly kind: 'sameCast'; readonly name: string; cursors?: ScopeCursors; done: boolean }
+  | { readonly kind: 'sameGenres'; readonly genre: string; readonly target: LiveCategoryTarget; cursor?: string; done: boolean }
+  | { readonly kind: 'sameStudio'; readonly name: string; readonly prefix: string; cursors?: ScopeCursors; done: boolean };
+
+export interface SimilarCursorEntry {
+  readonly titleId: string;
+  readonly kind: ContentKind;
+  readonly seen: Set<string>;
+  readonly tasks: SimilarTask[];
+  expiresAt: number;
+}
+
+export interface HomeShelvesCacheEntry {
+  readonly at: number;
+  readonly fingerprint: string;
+  readonly todayHot: readonly TitleSummary[];
+  readonly shelves: readonly CachedHomeShelf[];
+  readonly studios: readonly string[];
+}
+/** How long a word searched live is not searched again (spec M8 3.7). */
+export const WORD_TTL_MS = 10 * 60 * 1000;
+
+/** An install candidate upstream holds for one plugin of one repository (spec M8 5.1). */
+export interface Candidate {
+  readonly address: string;
+  readonly key: string;
+  readonly candidateId: string;
+  readonly sha256: string;
+  readonly version: string;
+  readonly currentVersion: string | null;
+  readonly expiresAt: number;
+  readonly manifest: Record<string, unknown>;
+}
+
+/** One plugin of an inspection as its row showed it: the state, and the exact candidate behind it. */
+export interface InspectedPlugin {
+  readonly state: PluginPreview['state'];
+  /** The candidate whose bytes, version, hosts and permissions the row showed; null when there was none. */
+  readonly candidate: Candidate | null;
+}
+/** An inspection whose answer reached the caller: what a confirmation (R18) may install. */
+export interface Inspection {
+  readonly at: number;
+  /** By plugin id, in the order of the repository's index. */
+  readonly plugins: Map<string, InspectedPlugin>;
+}
+
+/**
+ * Counters of what happened to a source's cached results: `invalidated` by every internal
+ * invalidation (its media authorisations may be revoked), `recovered` when its health
+ * turned good again (results built while it failed are incomplete). A fan-out compares
+ * them before and after its calls.
+ */
+export interface Stamp {
+  readonly invalidated: number;
+  readonly recovered: number;
+}
+
+export const requestKey = () => 'jfox-' + randomUUID();
+
+export class Jfox {
+  readonly store: Store;
+  readonly subtitles: SubtitleStore;
+  readonly entities: EntityStore;
+  readonly titles: TitleStore;
+  readonly health: HealthStore;
+  readonly lock: LockStore;
+  readonly events = new EventBus();
+  readonly sessions: Sessions;
+  /** (scope, fingerprint, word) → what the word found; 10 minutes (rememberWord). */
+  readonly words = new Map<string, WordEntry>();
+  /** Home "latest" continuation cursors. */
+  readonly homeCursors = new Map<string, HomeCursorEntry>();
+  /** Dynamic category options from enabled live sources. */
+  categoryCache: CategoryCacheEntry | null = null;
+  /** Dynamic maker options from enabled live sources. */
+  makerCache: DirectoryCacheEntry | null = null;
+  /** Dynamic popular actress options from enabled live sources. */
+  actorFacetCache: DirectoryCacheEntry | null = null;
+  /** Paginated actress directory cursors. */
+  readonly actressCursors = new Map<string, ActressCursorEntry>();
+  /** Curated Home shelves cache keyed by content kind and optional source scope. */
+  readonly homeShelvesCache = new Map<string, HomeShelvesCacheEntry>();
+  /** Cross-source code lookup timestamps for R8 streams. */
+  readonly streamLookupCache = new Map<string, number>();
+  /** Similar-titles expansion cursors. */
+  readonly similarCursors = new Map<string, SimilarCursorEntry>();
+  /** Recent hot-feed title id lists keyed by `${sourceKey}:${feedKey}` for consensus popular ranking. */
+  readonly hotBySource = new Map<string, readonly string[]>();
+  /** Last timestamp the hot-feed ranking cache was warmed. */
+  hotWarmedAt = 0;
+  /** Recent entity bootstrap probe timestamps keyed by `${kind}\0${foldedName}`. */
+  readonly entityProbeAt = new Map<string, number>();
+  /** Recent lazy cross-source cover backfill timestamps keyed by `titleId`. */
+  readonly coverBackfillAt = new Map<string, number>();
+  private readonly syncedSourceLang = new Map<string, 'cn' | 'en' | 'ja'>();
+  private localeSync: Promise<void> = Promise.resolve();
+  /** (canonical repository address, key) → a live candidate, reused by the next inspection. */
+  readonly candidates = new Map<string, Candidate>();
+  /** The last inspection of each repository whose answer was sent: R18 installs from it alone. */
+  readonly inspections = new Map<string, Inspection>();
+  readonly now: () => number;
+  readonly deadlines: Deadlines;
+  readonly keepAliveMs: number;
+  readonly capabilities: { readonly browserSources: boolean; readonly verificationWindow: boolean; readonly subtitles: boolean };
+  readonly verifier: VerificationCoordinator | undefined;
+  readonly networkControl: NetworkControl;
+  private bound: Core | undefined;
+  /** The installed keys at the last look (see sources()). */
+  private installedKeys: string | undefined;
+  private readonly stamps = new Map<string, Stamp>();
+
+  constructor(options: JfoxOptions) {
+    this.now = options.now ?? Date.now;
+    this.deadlines = { ...DEADLINES, ...options.deadlines };
+    this.keepAliveMs = options.keepAliveMs ?? KEEP_ALIVE_MS;
+    this.capabilities = Object.freeze({
+      browserSources: options.capabilities?.browserSources === true,
+      verificationWindow: options.capabilities?.verificationWindow === true,
+      subtitles: options.capabilities?.subtitles !== false,
+    });
+    this.verifier = options.verifier;
+    if (options.networkControl) {
+      this.networkControl = options.networkControl;
+    } else {
+      let savedProxy: string | null = null;
+      this.networkControl = {
+        activeProxyUrl: null,
+        readSavedProxy: async () => savedProxy,
+        saveProxy: async (proxyUrl) => {
+          savedProxy = proxyUrl;
+          return savedProxy;
+        },
+        canRestart: false,
+      };
+    }
+    this.sessions = new Sessions(this.now);
+    this.store = new Store(options.database);
+    try {
+      this.subtitles = new SubtitleStore(join(dirname(options.database), 'subtitles'), this.now);
+      this.entities = new EntityStore(join(dirname(options.database), 'entities.json'));
+      this.titles = new TitleStore(this.store, () => this.sources(), {
+        now: this.now,
+        ...(options.changeLogRows ? { changeLogRows: options.changeLogRows } : {}),
+        subtitleSummaryOf: (id) => this.subtitles.summaryOf(id),
+      });
+      this.titles.rekey(options.codesHash);
+      this.titles.backfillStudios();
+      this.titles.backfillLanguages();
+      this.health = new HealthStore(this.store, this.now, {
+        changed: () => this.events.emit('sources'),
+        turnedBad: (source) => this.invalidate(source),
+        turnedGood: (source) => this.recovered(source),
+      });
+      this.lock = new LockStore(this.store, this.now, () => this.events.emit('app-lock'));
+    } catch (error) {
+      this.store.close();
+      throw error;
+    }
+  }
+
+  /** Binds the running core; the works of sources that are no longer installed leave the index. */
+  bind(core: Core): void {
+    this.bound = core;
+    this.reconcile();
+    this.titles.backfillLanguages();
+    try {
+      const rawDb = (core.db as { db?: { prepare?: (sql: string) => { run?: () => unknown } } })?.db;
+      rawDb
+        ?.prepare?.(
+          "UPDATE works SET cover = REPLACE(REPLACE(cover, 'https://fourhoi.com/', 'https://d.surrit.com/'), 'http://fourhoi.com/', 'https://d.surrit.com/') WHERE source = 'missav' AND (cover LIKE 'https://fourhoi.com/%' OR cover LIKE 'http://fourhoi.com/%')",
+        )
+        ?.run?.();
+    } catch {
+      // Legacy cover URL healing must never block backend startup.
+    }
+    try {
+      this.entities.hydrateFromCore(this.titles, core);
+    } catch {
+      // Entity hydration must never block backend startup.
+    }
+  }
+
+  /** Syncs source plugins supporting a `language` setting to the caller's `x-jfox-locale` header. */
+  async syncLocale(rawLocale: unknown): Promise<void> {
+    if (typeof rawLocale !== 'string') return;
+    const target: 'cn' | 'en' | 'ja' | null =
+      rawLocale === 'zh-CN' ? 'cn' : rawLocale === 'en' ? 'en' : rawLocale === 'es' ? 'ja' : null;
+    if (!target || !this.bound) return;
+    const needsSync = (source: SourceInfo) => {
+      if (!source.enabled) return false;
+      const manifestSettings = Array.isArray(source.manifest.settings) ? source.manifest.settings : [];
+      const hasLanguage = manifestSettings.some(
+        (spec) => spec && typeof spec === 'object' && (spec as { key?: unknown }).key === 'language',
+      );
+      return hasLanguage && this.syncedSourceLang.get(source.key) !== target;
+    };
+    if (![...this.sources().values()].some(needsSync)) return;
+    const core = this.bound;
+    const run = this.localeSync.then(async () => {
+      let changed = false;
+      for (const source of this.sources().values()) {
+        if (!needsSync(source)) continue;
+        try {
+          const current = await core.host.getSettings(source.key);
+          if (current.settings.language !== target) {
+            await core.host.updateSettings(source.key, { ...current.settings, language: target }, current.version);
+            this.titles.resetDetails(source.key);
+            changed = true;
+          }
+          this.syncedSourceLang.set(source.key, target);
+        } catch {
+          // Locale sync must never block catalogue requests; leave unsynced so the next request retries.
+        }
+      }
+      if (changed) {
+        this.homeShelvesCache.clear();
+        this.homeCursors.clear();
+        this.categoryCache = null;
+        this.makerCache = null;
+        this.actorFacetCache = null;
+        this.actressCursors.clear();
+        this.words.clear();
+        this.similarCursors.clear();
+        this.hotBySource.clear();
+        this.hotWarmedAt = 0;
+        this.entityProbeAt.clear();
+      }
+    });
+    this.localeSync = run.catch(() => {});
+    await run;
+  }
+
+  get core(): Core {
+    if (!this.bound) throw jfoxError(503, 'UNAVAILABLE', 'the backend is starting');
+    return this.bound;
+  }
+
+  /**
+   * The installed sources, in upstream's registry order. When the set of installed keys
+   * changed since the last look (a source written outside JFox's routes, such as by the
+   * debug page), the works of the sources that are gone leave the index first.
+   */
+  sources(): ReadonlyMap<string, SourceInfo> {
+    if (!this.bound) return new Map();
+    const sources = new Map(this.bound.host.registry.list().map((record, index) => [record.source, sourceInfo(record, index)]));
+    const keys = [...sources.keys()].sort().join('\n');
+    if (keys !== this.installedKeys) {
+      this.installedKeys = keys;
+      this.titles.reconcile(new Set(sources.keys()));
+    }
+    return sources;
+  }
+
+  /** After any source write: drops the works of sources that are gone. */
+  reconcile(): void {
+    this.titles.reconcile(new Set(this.sources().keys()));
+  }
+
+  /** What has happened to a source's cached results so far (see Stamp). */
+  stamp(source: string): Stamp {
+    return this.stamps.get(source) ?? { invalidated: 0, recovered: 0 };
+  }
+
+  /**
+   * Internal invalidation of one source (spec M8 3.4): install, update, rollback, removal,
+   * enabling or disabling, or its health turning bad. Separate from the `sources` event.
+   */
+  invalidate(source: string): void {
+    const stamp = this.stamp(source);
+    this.stamps.set(source, { ...stamp, invalidated: stamp.invalidated + 1 });
+    this.sessions.dropSource(source, this.titlesOf(source));
+    this.dropWords(source);
+    this.homeCursors.clear();
+    this.categoryCache = null;
+    this.makerCache = null;
+    this.actorFacetCache = null;
+    this.actressCursors.clear();
+    this.homeShelvesCache.clear();
+    this.streamLookupCache.clear();
+    this.similarCursors.clear();
+    for (const key of this.hotBySource.keys()) {
+      if (key.startsWith(source + ':')) this.hotBySource.delete(key);
+    }
+    this.hotWarmedAt = 0;
+    this.entityProbeAt.clear();
+    this.syncedSourceLang.delete(source);
+  }
+
+  /**
+   * A source's health turned good again: the stream lists and searched words built while
+   * it failed lack what it would have given. Its plays, covers and stills stay: nothing
+   * was revoked.
+   */
+  private recovered(source: string): void {
+    const stamp = this.stamp(source);
+    this.stamps.set(source, { ...stamp, recovered: stamp.recovered + 1 });
+    this.sessions.dropStreams(this.titlesOf(source));
+    this.dropWords(source);
+    this.categoryCache = null;
+    this.makerCache = null;
+    this.actorFacetCache = null;
+    this.actressCursors.clear();
+    this.homeShelvesCache.clear();
+    this.streamLookupCache.clear();
+    for (const key of this.hotBySource.keys()) {
+      if (key.startsWith(source + ':')) this.hotBySource.delete(key);
+    }
+    this.hotWarmedAt = 0;
+    this.entityProbeAt.clear();
+  }
+
+  /** Records a deduped ordered list of title ids from a source's hot feed. */
+  recordHotFeed(sourceKey: string, feedKey: string, titleIds: readonly string[]): void {
+    const seen = new Set<string>();
+    const deduped: string[] = [];
+    for (const id of titleIds) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      deduped.push(id);
+    }
+    if (deduped.length > 0) this.hotBySource.set(sourceKey + ':' + feedKey, deduped);
+  }
+
+  /** Consensus hot-feed rank across enabled sources (0 = best). */
+  hotRankMap(): Map<string, number> {
+    const sources = this.sources();
+    const stats = new Map<string, { count: number; rankSum: number }>();
+    for (const [key, ids] of this.hotBySource) {
+      const colon = key.indexOf(':');
+      const sourceKey = colon >= 0 ? key.slice(0, colon) : key;
+      if (!sources.get(sourceKey)?.enabled) continue;
+      ids.forEach((id, index) => {
+        const existing = stats.get(id);
+        if (existing) {
+          existing.count += 1;
+          existing.rankSum += index;
+        } else {
+          stats.set(id, { count: 1, rankSum: index });
+        }
+      });
+    }
+    const ordered = [...stats.entries()].sort(
+      (a, b) => b[1].count - a[1].count || a[1].rankSum / a[1].count - b[1].rankSum / b[1].count || a[0].localeCompare(b[0]),
+    );
+    const ranks = new Map<string, number>();
+    ordered.forEach(([id], index) => ranks.set(id, index));
+    return ranks;
+  }
+
+  /** Keeps what a word found; words past their 10 minutes go first. */
+  rememberWord(key: string, entry: WordEntry): void {
+    this.words.delete(key);
+    // In order of writing: the first is the oldest.
+    for (const [oldest, kept] of this.words) {
+      if (this.now() - kept.at < WORD_TTL_MS) break;
+      this.words.delete(oldest);
+    }
+    this.words.set(key, entry);
+  }
+
+  rememberHomeCursor(entry: HomeCursorEntry): string {
+    const now = this.now();
+    for (const [key, value] of this.homeCursors) {
+      if (value.expiresAt <= now) this.homeCursors.delete(key);
+    }
+    while (this.homeCursors.size >= 200) {
+      const oldest = this.homeCursors.keys().next().value;
+      if (!oldest) break;
+      this.homeCursors.delete(oldest);
+    }
+    const token = randomUUID();
+    this.homeCursors.set(token, entry);
+    return token;
+  }
+
+  rememberSimilarCursor(entry: SimilarCursorEntry): string {
+    const now = this.now();
+    for (const [key, value] of this.similarCursors) {
+      if (value.expiresAt <= now) this.similarCursors.delete(key);
+    }
+    while (this.similarCursors.size >= 200) {
+      const oldest = this.similarCursors.keys().next().value;
+      if (!oldest) break;
+      this.similarCursors.delete(oldest);
+    }
+    const token = randomUUID();
+    this.similarCursors.set(token, entry);
+    return token;
+  }
+
+  rememberActressCursor(entry: ActressCursorEntry): string {
+    const now = this.now();
+    for (const [key, value] of this.actressCursors) {
+      if (value.expiresAt <= now) this.actressCursors.delete(key);
+    }
+    while (this.actressCursors.size >= 64) {
+      const oldest = this.actressCursors.keys().next().value;
+      if (!oldest) break;
+      this.actressCursors.delete(oldest);
+    }
+    const token = randomUUID();
+    this.actressCursors.set(token, entry);
+    return token;
+  }
+
+  private titlesOf(source: string): Set<string> {
+    return new Set(this.store.all('SELECT DISTINCT title_id FROM works WHERE source = ?', source).map((row) => String(row.title_id)));
+  }
+
+  /** The words whose search asked the source (its key is in the cache key's fingerprint). */
+  private dropWords(source: string): void {
+    for (const key of this.words.keys()) if (key.split('\n')[1]?.split(',').some((part) => part.split('@')[0] === source)) this.words.delete(key);
+  }
+
+  recordVerification(source: string): void {
+    const digest = this.bound?.host.registry.get(source)?.sha256;
+    if (!digest) return;
+    this.store.run(
+      'INSERT INTO source_verifications (source, sha256, verified_at) VALUES (?, ?, ?) ON CONFLICT(source) DO UPDATE SET sha256 = excluded.sha256, verified_at = excluded.verified_at',
+      source,
+      digest,
+      new Date(this.now()).toISOString(),
+    );
+  }
+
+  isHumanVerified(source: string, sha256: string): boolean {
+    const row = this.store.get('SELECT sha256 FROM source_verifications WHERE source = ?', source);
+    return row !== undefined && String(row.sha256) === sha256;
+  }
+
+  clearVerification(source: string): void {
+    this.store.run('DELETE FROM source_verifications WHERE source = ?', source);
+  }
+
+  close(): void {
+    this.events.closeAll();
+    this.store.close();
+  }
+}

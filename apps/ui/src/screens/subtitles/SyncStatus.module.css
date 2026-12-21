@@ -1,0 +1,78 @@
+/* The rhythm of the Home lead (screens/home/HomeScreen.module.css): kicker, display, facts, actions. */
+.status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.kicker {
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.count {
+  margin: var(--s-1) 0 var(--s-2);
+  font: 700 var(--text-display) / var(--leading-tight) var(--font-display);
+  letter-spacing: var(--tracking-display);
+}
+.unit {
+  margin-left: var(--s-2);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* Before the first sync: the state itself, at the size of a section heading, in place of the figure. */
+.never {
+  font: 600 var(--text-xl) / var(--leading-snug) var(--font-display);
+  letter-spacing: var(--tracking-heading);
+}
+.never + .actions {
+  margin-top: var(--s-5);
+}
+/* The action, and beside it what it is doing or what it did. */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  align-self: stretch;
+  margin-top: var(--s-6);
+}
+
+.state {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--s-2);
+  align-items: baseline;
+  flex: 1;
+  min-width: 0;
+}
+.dot {
+  /* On the first line's centre, whatever stands beside it. */
+  align-self: start;
+  height: calc(var(--text-md) * var(--leading));
+}
+.stateText {
+  font-weight: 500;
+}
+.figure {
+  margin-left: var(--s-2);
+  color: var(--fg-dim);
+  font-weight: 400;
+}
+.stateDetail {
+  grid-column: 2;
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+.progress {
+  grid-column: 2;
+  max-width: 200px;
+  margin-top: var(--s-2);
+}
+
+.skeletonCount {
+  margin: var(--s-2) 0 var(--s-3);
+}

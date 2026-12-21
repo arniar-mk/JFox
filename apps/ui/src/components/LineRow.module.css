@@ -1,0 +1,74 @@
+.list {
+  --row-pad: var(--s-3);
+  margin: 0 calc(-1 * var(--row-pad));
+}
+
+.item {
+  display: block;
+}
+
+.row {
+  display: grid;
+  /* A fixed time column, so the lines of a list start at one edge. Override `--line-time` for a longer reading. */
+  grid-template-columns: var(--line-time, 58px) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--s-4);
+  width: 100%;
+  padding: var(--s-2) var(--row-pad);
+  border-radius: var(--r-md);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+@media (hover: hover) {
+  a.row:hover,
+  button.row:hover {
+    background: var(--fill-1);
+  }
+}
+a.row:active,
+button.row:active {
+  background: var(--fill-2);
+}
+.row:focus-visible {
+  outline-offset: -2px;
+}
+.row[aria-current='true'] {
+  background: var(--fill-2);
+}
+
+.time {
+  color: var(--fg-faint);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.context {
+  color: var(--fg-faint);
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.primary {
+  font-weight: 500;
+  line-height: var(--leading-snug);
+}
+
+.secondary {
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+.unclear .primary,
+.unclear .secondary {
+  color: var(--fg-faint);
+  font-weight: 400;
+}

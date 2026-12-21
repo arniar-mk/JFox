@@ -1,0 +1,73 @@
+{
+  "phone-off": {
+    "hash": "?phone=off#/phone",
+    "clock": "pause"
+  },
+  "phone-empty": {
+    "hash": "?phone=empty#/phone",
+    "clock": "pause"
+  },
+  "phone-pending": {
+    "hash": "?phone=pending#/phone",
+    "clock": "pause"
+  },
+  "phone-several": {
+    "hash": "?phone=several#/phone",
+    "clock": "pause"
+  },
+  "phone-offline": {
+    "hash": "?phone=offline#/phone",
+    "clock": "pause"
+  },
+  "phone-loading": "?latency=hold#/phone",
+  "phone-remote": {
+    "hash": "?client=phone&phone=several#/phone",
+    "clock": "pause"
+  },
+  "phone-remote-loading": "?client=phone&latency=hold#/phone",
+  "phone-shell": {
+    "hash": "?shell=darwin&phone=pending#/phone",
+    "clock": "pause"
+  },
+  "phone-switch": {
+    "hash": "?shell=darwin#/phone",
+    "click": "main label[for=phone-lan-switch]",
+    "clock": "pause",
+    "wait": 300
+  },
+  "phone-remove": {
+    "hash": "?shell=darwin#/phone",
+    "click": "main [data-action=remove]",
+    "clock": "pause",
+    "wait": 300
+  },
+  "phone-allow": {
+    "hash": "?shell=darwin&phone=pending#/phone",
+    "focus": "main [data-action=allow]",
+    "press": ["Enter"],
+    "clock": "pause",
+    "wait": 300
+  },
+  "phone-decline": {
+    "hash": "?phone=several#/phone",
+    "focus": "main [data-action=decline]",
+    "press": ["Enter"],
+    "clock": "pause",
+    "wait": 300
+  },
+  "phone-allow-next": {
+    "hash": "?phone=several#/phone",
+    "focus": "main [data-action=allow]",
+    "press": ["Enter"],
+    "clock": "pause",
+    "wait": 300
+  },
+  "phone-removed": {
+    "hash": "?phone=several#/phone",
+    "focus": "main [data-action=remove]",
+    "press": ["Enter", "Tab", "Tab", "Enter"],
+    "clock": "pause",
+    "wait": 300
+  },
+  "phone-unavailable": "?backend=m8#/phone"
+}

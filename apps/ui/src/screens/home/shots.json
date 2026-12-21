@@ -1,0 +1,32 @@
+{
+  "home-animation": "?kinds=all&kind=animation#/",
+  "home-ranking-expanded": {
+    "hash": "#/",
+    "only": "phone",
+    "click": "button[aria-controls=home-ranking]"
+  },
+  "home-recommended-next": {
+    "hash": "#/",
+    "click": "section[aria-labelledby=home-recommended] button[aria-label=下一页]",
+    "wait": 600
+  },
+  "home-recommended-hint": {
+    "hash": "#/",
+    "only": "desktop",
+    "hover": "section[aria-labelledby=home-recommended] li:first-child a",
+    "wait": 650
+  },
+  "home-scrolled": {
+    "hash": "#/",
+    "scrollY": 460
+  },
+  "home-first-run": "?backend=m8&sources=none&seed=empty#/",
+  "home-loading": "?latency=hold#/",
+  "home-first-run-loading": "?seed=empty&sources=none&latency=hold#/",
+  "home-latest": "?backend=m8&seed=empty#/",
+  "home-m8": "?backend=m8#/",
+  "home-needs-verification": "?backend=m8&sources=verify&seed=empty#/",
+  "home-sources-off": "?backend=m8&sources=off&seed=empty#/",
+  "home-resume-sources-off": "?sources=off#/",
+  "home-resume-no-sources": "?sources=removed#/"
+}

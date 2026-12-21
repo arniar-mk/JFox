@@ -1,0 +1,112 @@
+.block {
+  margin-top: var(--s-9);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-4);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  flex: 1 1 280px;
+  max-width: 420px;
+  min-width: 0;
+  align-self: flex-start;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.panel {
+  flex: 1 1 320px;
+  max-width: 480px;
+  align-self: flex-start;
+}
+
+.covers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--gutter);
+  width: 100%;
+}
+.covers > * {
+  width: 132px;
+}
+.covers > .thumb {
+  width: 40px;
+}
+.covers > .still {
+  width: 320px;
+}
+
+.bands {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  width: 100%;
+  max-width: 640px;
+  padding: var(--s-2) 0;
+}
+
+.icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--s-3) var(--s-4);
+  width: 100%;
+}
+
+.icon {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--fg);
+}
+.icon code {
+  color: var(--fg-dim);
+  font:
+    var(--text-xs) / 1.2 ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+}
+
+.narrow {
+  max-width: 560px;
+}
+
+/* A stand-in for the picture in the player. */
+.stage {
+  position: relative;
+  max-width: 720px;
+}
+.controls {
+  position: absolute;
+  left: var(--s-4);
+  right: var(--s-4);
+  bottom: var(--s-4);
+}
+.seek {
+  flex: 1 0 100%;
+  margin: var(--s-1) 0 var(--s-3h);
+}
+.clock {
+  margin-left: var(--s-2);
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}

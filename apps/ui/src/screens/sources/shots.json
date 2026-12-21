@@ -1,0 +1,124 @@
+{
+  "sources-device": {
+    "hash": "?client=phone#/sources",
+    "clock": "pause"
+  },
+  "sources-device-fresh": "?client=phone&sources=none#/sources",
+  "sources-device-loading": "?client=phone&latency=hold#/sources",
+  "sources-app": {
+    "hash": "?shell=darwin#/sources",
+    "clock": "pause"
+  },
+  "sources-fresh": "?sources=none#/sources",
+  "sources-loading": "?latency=hold#/sources",
+  "sources-error": {
+    "hash": "?sources=error#/sources",
+    "clock": "pause"
+  },
+  "sources-menu": {
+    "hash": "#/sources",
+    "clock": "pause",
+    "focus": "main li button[aria-haspopup=menu]",
+    "press": ["Enter"]
+  },
+  "sources-remove": {
+    "hash": "#/sources",
+    "clock": "pause",
+    "focus": "main li button[aria-haspopup=menu]",
+    "press": ["Enter", "End", "Enter"]
+  },
+  "sources-removed": {
+    "hash": "#/sources",
+    "clock": "pause",
+    "focus": "main li button[aria-haspopup=menu]",
+    "press": ["Enter", "End", "Enter", "Tab", "Tab", "Enter"],
+    "wait": 300
+  },
+  "sources-preview": {
+    "hash": "?sources=none#/sources",
+    "focus": "main input[type=url]",
+    "type": "https://plugins.example/jfox/index.json",
+    "press": ["Enter"]
+  },
+  "sources-partial": {
+    "hash": "?sources=none#/sources",
+    "focus": "main input[type=url]",
+    "type": "https://plugins.example/more/index.json",
+    "press": ["Enter"]
+  },
+  "sources-unreachable": {
+    "hash": "?sources=none#/sources",
+    "focus": "main input[type=url]",
+    "type": "https://offline.example/index.json",
+    "press": ["Enter"]
+  },
+  "sources-hash": {
+    "hash": "?sources=none#/sources",
+    "focus": "main input[type=url]",
+    "type": "https://plugins.example/tampered/index.json",
+    "press": ["Enter"]
+  },
+  "sources-incompatible": {
+    "hash": "?sources=none#/sources",
+    "focus": "main input[type=url]",
+    "type": "https://plugins.example/next/index.json",
+    "press": ["Enter"]
+  },
+  "sources-invalid": {
+    "hash": "?sources=none#/sources",
+    "focus": "main input[type=url]",
+    "type": "plugins",
+    "press": ["Enter"]
+  },
+  "sources-installed": {
+    "hash": "?sources=none#/sources",
+    "focus": "main input[type=url]",
+    "type": "https://plugins.example/jfox/index.json",
+    "press": ["Enter", "Tab", "Tab", "Tab", "Tab", "Tab", "Enter"],
+    "wait": 300
+  },
+  "sources-update": {
+    "hash": "#/sources",
+    "focus": "main input[type=url]",
+    "type": "https://plugins.example/update/index.json",
+    "press": ["Enter"]
+  },
+  "sources-rejected": {
+    "hash": "?sources=none#/sources",
+    "focus": "main input[type=url]",
+    "type": "https://plugins.example/update/index.json",
+    "press": ["Enter"]
+  },
+  "sources-browser-unsupported": {
+    "hash": "?backend=m8#/sources",
+    "focus": "main input[type=url]",
+    "type": "https://plugins.example/update/index.json",
+    "press": ["Enter"]
+  },
+  "sources-too-large": {
+    "hash": "?sources=none#/sources",
+    "focus": "main input[type=url]",
+    "type": "https://plugins.example/big/index.json",
+    "press": ["Enter"]
+  },
+  "sources-needs-verification": {
+    "hash": "?backend=m8&sources=verify#/sources",
+    "clock": "pause"
+  },
+  "sources-unsupported": {
+    "hash": "?backend=m8&sources=unsupported#/sources",
+    "clock": "pause"
+  },
+  "sources-partial-m8": {
+    "hash": "?backend=m8&sources=none#/sources",
+    "focus": "main input[type=url]",
+    "type": "https://plugins.example/more/index.json",
+    "press": ["Enter"]
+  },
+  "sources-insecure": {
+    "hash": "?sources=none#/sources",
+    "focus": "main input[type=url]",
+    "type": "http://plugins.example/jfox/index.json",
+    "press": ["Enter"]
+  }
+}

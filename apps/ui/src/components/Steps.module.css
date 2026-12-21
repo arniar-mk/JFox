@@ -1,0 +1,27 @@
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.step {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
+.number {
+  flex: none;
+  /* Starts at the column's edge, in line with a heading above the steps. */
+  min-width: 1em;
+  color: var(--fg-faint);
+  font-weight: 600;
+}
+
+.text {
+  min-width: 0;
+}
+
+.done .text {
+  color: var(--fg-dim);
+}

@@ -1,0 +1,90 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1h);
+  min-width: 0;
+}
+
+.label {
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-md);
+  border-radius: var(--r-md);
+  background: var(--fill-1);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.control:hover {
+  background: var(--fill-2);
+}
+.control:has(.input:focus-visible) {
+  background: var(--fill-2);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.control:has(.input:disabled) {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-md);
+  padding: 0 var(--s-3);
+  border: 0;
+  background: none;
+  caret-color: var(--fg);
+}
+/* The ring is drawn on the rounded control (above), never on the input inside it. */
+.input:focus,
+.input:focus-visible {
+  outline: none;
+}
+.input::placeholder {
+  color: var(--fg-faint);
+}
+
+.multiline {
+  align-items: stretch;
+}
+.area {
+  height: auto;
+  min-height: calc(var(--control-md) * 2);
+  padding: var(--s-2) var(--s-3);
+  line-height: var(--leading);
+  resize: vertical;
+}
+
+.trailing {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding-right: var(--s-1);
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+
+.note {
+  color: var(--fg-faint);
+  font-size: var(--text-sm);
+}
+.error {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--fg);
+}
+.error::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-error);
+}

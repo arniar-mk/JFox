@@ -1,0 +1,49 @@
+/* A finger only: with a mouse or a keyboard the field is enough. */
+.keypad {
+  display: none;
+}
+@media (pointer: coarse) {
+  .keypad {
+    display: grid;
+    grid-template-columns: repeat(3, 72px);
+    grid-auto-rows: 72px;
+    gap: var(--s-4) var(--s-6);
+  }
+}
+
+.key {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  color: var(--fg);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+
+.digit {
+  composes: thin from '../design/materials.module.css';
+  font: 500 var(--text-xl) / 1 var(--font);
+}
+.digit:active {
+  background: var(--glass-active);
+}
+
+/* Delete: the glyph alone, as on the phone's own passcode screen; gone while there is nothing to delete. */
+.erase {
+  color: var(--fg-dim);
+}
+.erase:active {
+  background: var(--fill-2);
+}
+.idle {
+  visibility: hidden;
+}
+
+.disabled .key {
+  opacity: 0.38;
+}

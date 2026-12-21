@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@jfox/*": ["../../packages/*/src/index.ts"]
+    }
+  },
+  "include": ["src"],
+  "exclude": ["**/._*"]
+}

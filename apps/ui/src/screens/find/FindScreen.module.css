@@ -1,0 +1,183 @@
+.heading,
+.tools,
+.bar,
+.quick {
+  display: flex;
+  align-items: center;
+}
+
+.heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: var(--s-4) 0;
+  gap: var(--s-2);
+}
+
+.heading h1 {
+  font: 700 var(--text-2xl) / var(--leading-snug) var(--font-display);
+  letter-spacing: var(--tracking-display);
+}
+
+.tools {
+  gap: var(--s-2);
+}
+
+.request {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-2) var(--s-3);
+  min-height: var(--control-sm);
+  margin-bottom: var(--s-4);
+}
+
+.label,
+.clear {
+  flex: none;
+  font-size: var(--text-sm);
+  line-height: var(--control-sm);
+  white-space: nowrap;
+  color: var(--fg-faint);
+}
+
+.clear {
+  composes: target from '../../design/touch.module.css';
+  color: var(--fg-dim);
+}
+.clear:hover {
+  color: var(--fg);
+}
+
+.tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.token {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bar {
+  gap: var(--s-5);
+  margin-bottom: var(--s-4);
+  min-height: var(--control-md);
+}
+
+.quick {
+  flex: 1;
+  min-width: 0;
+  gap: var(--s-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px;
+  margin: -4px;
+}
+
+.quick::-webkit-scrollbar {
+  display: none;
+}
+
+.quick::before {
+  content: '';
+  width: 1px;
+  height: 18px;
+  flex: none;
+  background: var(--separator);
+  margin-right: var(--s-3);
+}
+
+.quick button {
+  height: 32px;
+  font-size: var(--text-sm);
+  padding-inline: var(--s-3);
+}
+
+.chip {
+  composes: target from '../../design/touch.module.css';
+  flex: none;
+  border-radius: var(--r-full);
+  background: var(--fill-1);
+  color: var(--fg-dim);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.chip:hover {
+  background: var(--fill-2);
+  color: var(--fg);
+}
+
+.followChip {
+  composes: target from '../../design/touch.module.css';
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  border-radius: var(--r-full);
+  background: transparent;
+  border: 1px solid var(--separator);
+  color: var(--fg-faint);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.quick .followChip {
+  height: 26px;
+  font-size: var(--text-xs);
+  padding-inline: var(--s-2h);
+}
+.quick .followChip:hover {
+  background: var(--fill-1);
+  color: var(--fg-dim);
+}
+.quick .followActive {
+  background: var(--fill-1);
+  border-color: transparent;
+  color: var(--fg-dim);
+}
+
+.summary {
+  margin-left: auto;
+  color: var(--fg-faint);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 600px) {
+  .heading {
+    margin: var(--s-3) 0 var(--s-2);
+  }
+  .request {
+    margin-top: var(--s-4);
+  }
+  .label {
+    display: none;
+  }
+  .bar {
+    gap: var(--s-3);
+  }
+  .quick::before {
+    margin-right: var(--s-1);
+  }
+}
+
+@media (pointer: coarse) {
+  .tokens,
+  .request {
+    row-gap: var(--s-4);
+  }
+  .quick {
+    padding-block: 6px;
+    margin-block: -6px;
+  }
+  .quick button {
+    min-height: 40px;
+    min-width: 44px;
+  }
+}

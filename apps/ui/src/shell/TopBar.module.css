@@ -1,0 +1,94 @@
+/* Marks the top of the page; once it scrolls out, the bar gains a scrim. */
+.sentinel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 8px;
+  pointer-events: none;
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-topbar);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  height: calc(var(--topbar-h) + var(--safe-top));
+  padding-top: var(--safe-top);
+}
+
+/* Fades content out under the floating controls once the page has scrolled. */
+.bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(-1 * var(--page-pad-end)) calc(-1 * var(--s-7)) calc(-1 * var(--page-pad-start));
+  z-index: -1;
+  /* Solid behind the controls, then a short blurred fade: nothing stays legible under them. */
+  background: linear-gradient(180deg, #000 0, rgba(0, 0, 0, 0.94) 64%, transparent);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  -webkit-mask-image: linear-gradient(180deg, #000 64%, transparent);
+  mask-image: linear-gradient(180deg, #000 64%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease);
+}
+.bar[data-scrolled]::before {
+  opacity: 1;
+}
+
+.search {
+  position: relative;
+  min-width: 0;
+  flex: 0 1 400px;
+}
+
+.kind:empty {
+  display: none;
+}
+
+.space {
+  flex: 1;
+  align-self: stretch;
+}
+/* Desktop shell: the bar is a handle, but its capsules are controls from edge to edge. */
+:global(html[data-shell='desktop']) .bar > :not(.space) {
+  -webkit-app-region: no-drag;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.actions:empty {
+  display: none;
+}
+
+@media (max-width: 859.98px) {
+  .bar {
+    gap: var(--s-2);
+    /* No sidebar here: in the desktop shell the bar itself starts beside the window's buttons. */
+    padding-left: max(0px, calc(var(--window-controls-w) - var(--page-pad-start)));
+  }
+  .search {
+    flex: 1 1 auto;
+  }
+  .space {
+    display: none;
+  }
+  /* With a second content kind the switch takes a row of its own under the search field. */
+  .bar:has(.kind) {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: var(--s-2);
+    padding-top: calc(var(--s-2h) + var(--safe-top));
+    padding-bottom: var(--s-2);
+  }
+  .kind {
+    order: 3;
+    flex: 1 0 100%;
+  }
+}

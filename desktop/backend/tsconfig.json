@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./apps/api" },
+    { "path": "./apps/source-runner" },
+    { "path": "./apps/browser-worker" },
+    { "path": "./packages/source-contract" },
+    { "path": "./packages/source-runtime" },
+    { "path": "./packages/source-host" },
+    { "path": "./packages/domain-model" }
+  ]
+}

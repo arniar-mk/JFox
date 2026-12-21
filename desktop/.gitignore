@@ -1,0 +1,27 @@
+# macOS on exFAT: AppleDouble sidecars appear next to every file
+._*
+.DS_Store
+
+# durable bare copy of upstream (re-created by scripts/vendor-upstream.mjs)
+.upstream/
+
+# dependencies and package store
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+# the repository's own libraries bundled for the backend (pnpm build:shared)
+app/shared/
+*.tsbuildinfo
+backend/assets/runtime/polyfills.js
+.tmp/
+
+# local
+.env
+.env.*
+*.log
+
+# The release build (pnpm release:mac). Only the owner's guide in it is source.
+release/*
+!release/README.zh-CN.md
