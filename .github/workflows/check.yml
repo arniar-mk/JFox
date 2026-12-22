@@ -46,8 +46,10 @@ jobs:
 
   backend:
     name: Desktop backend
-    runs-on: macos-latest
-    timeout-minutes: 25
+    # An Intel Mac, as for the window below: only the app itself needs Apple silicon, and GitHub
+    # is short of those (a job that gets none in 15 minutes is cancelled).
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -78,8 +80,8 @@ jobs:
 
   window:
     name: App window
-    runs-on: macos-latest
-    timeout-minutes: 25
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -106,7 +108,8 @@ jobs:
 
   mac:
     name: Mac app
-    runs-on: macos-latest
+    # Not macos-latest, which more people wait for.
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
