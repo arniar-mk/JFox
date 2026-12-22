@@ -264,6 +264,9 @@ export function createSearchMock(
 
     listActresses(request = {}) {
       if (request.cursor && ctx.pageFails(`actresses:${request.cursor}`)) return ctx.fail('unavailable');
+      if (ctx.state.challenge && ctx.state.sources.some((source) => source.enabled && source.role === 'video')) {
+        return ctx.fail('needs-verification');
+      }
       const q = (request.q ?? '').trim().toLowerCase();
       const sort = request.sort === 'count' ? 'count' : 'popular';
       const limit = Math.max(1, Math.min(request.limit ?? 24, 60));

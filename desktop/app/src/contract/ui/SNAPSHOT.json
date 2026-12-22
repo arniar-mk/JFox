@@ -1,7 +1,7 @@
 {
   "typescript": "5.9.3",
   "sources": {
-    "apps/ui/src/data/api.ts": "25283f33b78e9578f0ccff709f7ea40dbd16f20eb67b1b8e6aa3420ec130d15c",
+    "apps/ui/src/data/api.ts": "bda25813b9f1365ad8f8f7b722e44b8b2ab724fc04962ac8fc146e135c613d84",
     "apps/ui/src/data/http/wire.ts": "401f1c3755372508d1a519f240197319eec042325daf89676f56dc283a0f46e9",
     "apps/ui/src/data/types/feed.ts": "0bfd78c359906883d317f6770afbcc5052784195f7063cd654e7ef22985da9e3",
     "apps/ui/src/data/types/index.ts": "26a68bf9e6a3f6fa2a9987b9d42dc96d0bced14ea6ced691f4b6f2c910e318e8",

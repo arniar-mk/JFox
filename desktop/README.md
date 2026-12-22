@@ -372,7 +372,9 @@ and checks it. The owner's guide (Chinese) is `release/README.zh-CN.md`.
 
 - `release/mac-arm64/JFox.app` (electron-builder 26.18.0, target `dir`, arm64, macOS 13 or
   later), `release/JFox-0.1.0-arm64.dmg` (made with macOS's own `hdiutil`: electron-builder's
-  `dmg` target downloads a tool, this does not) and `release/build-info.json`.
+  `dmg` target downloads a tool, this does not) and `release/build-info.json`. The commit it was
+  built from (`+` when something was not committed) is in that file and, with the day, in
+  设置 › 关于.
 - `Contents/Resources/app.asar`: `package.json` (main `jfox/app/dist/main.js`) and `jfox/`, a
   copy of desktop/'s own layout: the shell (`app/dist` without `harness.js` and
   `dev-mock.js`, the preload, the self-test plugin, `RUNNER.lock.json`), `packages/core/dist`,

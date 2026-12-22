@@ -168,6 +168,10 @@ export function createCatalogMock(
 
     getTitle(id, options) {
       const record = lookup(id);
+      // The sites ask for verification: a code nothing known has could not be looked up.
+      if (!record && ctx.state.challenge && canonicalCode(id) !== null && videoSources().length > 0) {
+        return ctx.fail('needs-verification');
+      }
       if (!record) return ctx.reply(null);
       const hidden = options?.hidden ?? [];
       const allSimilar = similarTo(record, hidden, Infinity);

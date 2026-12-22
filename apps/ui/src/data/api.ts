@@ -80,7 +80,10 @@ export interface Api {
    * `null` when unknown. `id` may also be the title's catalogue code as typed
    * (`jfx204`, `JFX-00204`). `hidden`: titles the user hid, never among the
    * similar ones. The answer's `id` may differ from the one asked (a code as
-   * typed, an id that was superseded): it is the title's canonical id.
+   * typed, an id that was superseded): it is the title's canonical id. For
+   * a code nobody has described yet the sources are asked; rejects
+   * `needs-verification` when they answer with their human check, and
+   * `unavailable` when none answers.
    */
   getTitle(id: string, options?: TitleRequest): Promise<TitleDetail | null>;
   /** Loads additional similar titles beyond the initial shelf. */

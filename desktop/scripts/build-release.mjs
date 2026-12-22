@@ -136,6 +136,18 @@ process.on('exit', cleanup);
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(130));
 say('work directory ' + work);
 
+// Which build this is, for 设置 › 关于 and build-info.json: the commit ("+": with changes on
+// top that are not committed) and the day here. Without git the app names only its version.
+const git = (...parameters) => {
+  const result = spawnSync('git', parameters, { cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  return result.status === 0 ? result.stdout.trim() : null;
+};
+const head = git('rev-parse', '--short=7', 'HEAD');
+const commit = head && head + (git('status', '--porcelain') ? '+' : '');
+const now = new Date();
+const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+const build = commit ? commit + ' ' + day : '';
+
 // The UI: the build that ships (`vite build --mode release`: preview switches compiled out),
 // written into the work directory. apps/ui belongs to the UI team; nothing there is written.
 const uiBuild = join(work, 'ui-build');
@@ -150,12 +162,13 @@ if (uiFromDist) {
   const vite = join(repositoryRoot, 'node_modules/vite/bin/vite.js');
   if (!existsSync(vite)) fail('vite is not installed at the repository root');
   say('UI: release build of apps/ui (vite build --mode release) into the work directory');
-  run(process.execPath, [vite, 'build', '--outDir', uiBuild, '--emptyOutDir', '--mode', 'release', '--logLevel', 'warn'], { cwd: join(repositoryRoot, 'apps/ui') });
+  run(process.execPath, [vite, 'build', '--outDir', uiBuild, '--emptyOutDir', '--mode', 'release', '--logLevel', 'warn'], { cwd: join(repositoryRoot, 'apps/ui'), env: { ...process.env, JFOX_BUILD: build } });
   uiSource = 'apps/ui (vite build --mode release)';
 }
 if (!existsSync(join(uiBuild, 'index.html'))) fail('the UI build has no index.html');
 const uiFiles = walk(uiBuild).map((file) => toPosix(relative(uiBuild, file)));
 const uiScript = uiFiles.find((file) => /^assets\/app-[^/]+\.js$/.test(file));
+if (!uiFromDist && build && !(uiScript && readFileSync(join(uiBuild, uiScript), 'utf8').includes(build))) fail('the UI build does not carry its commit and day (' + build + ')');
 
 // ---------------------------------------------------------------- 2. stage app.asar's contents
 
@@ -509,6 +522,7 @@ if (dmg) {
 const appBytes = treeBytes(builtApp);
 const buildInfo = {
   builtAt: new Date().toISOString(),
+  commit,
   versions: { ...versions, chromium: '156.0.8078.129', node: '24.23.0' },
   target: 'macOS 13+, arm64, unsigned (ad-hoc signature only), not notarised, hardened runtime off',
   app: 'release/mac-arm64/JFox.app',

@@ -6,15 +6,16 @@ import type {
   RepositoryPreview,
   RepositoryProblem,
 } from '../../data/types';
-import { readAddress } from './logic';
+import { listAddresses, readAddress } from './logic';
 
 /**
  * Why an address gives nothing to install: a reason of the `Api`; `invalid`
  * (the text is not an address), `insecure` (http) or `port` (one is given),
- * which the backend refuses; or `failed` (the check itself did not go
- * through: no verdict on the address).
+ * which the backend refuses; `no-list` (a GitHub repository without a list
+ * of sources in any of the usual places); or `failed` (the check itself did
+ * not go through: no verdict on the address).
  */
-export type CheckProblem = RepositoryProblem | 'invalid' | 'insecure' | 'port' | 'failed';
+export type CheckProblem = RepositoryProblem | 'invalid' | 'insecure' | 'port' | 'no-list' | 'failed';
 
 export type CheckOutcome =
   | Extract<RepositoryCheck, { status: 'ok' }>
@@ -27,12 +28,20 @@ const problem = (reason: CheckProblem): CheckOutcome => ({ status: 'problem', pr
  * never rejects: what went wrong is part of the outcome. The address is
  * tidied first (`plugins.example/list` is taken as https), and one the
  * backend would refuse (credentials, http, a port) never leaves the screen.
+ * Of a GitHub repository's page, each place its list may be in is tried.
  */
 export async function checkRepository(api: Pick<Api, 'inspectRepository'>, text: string): Promise<CheckOutcome> {
   const read = readAddress(text);
   if ('problem' in read) return problem(read.problem);
+  const addresses = listAddresses(read.address);
   try {
-    return await api.inspectRepository(read.address);
+    for (const address of addresses) {
+      const check = await api.inspectRepository(address);
+      const nothingThere =
+        check.status === 'problem' && (check.problem === 'unreachable' || check.problem === 'unreadable');
+      if (!nothingThere || addresses.length === 1) return check;
+    }
+    return problem('no-list');
   } catch (error) {
     return problem(error instanceof ApiError && error.code === 'invalid' ? 'invalid' : 'failed');
   }

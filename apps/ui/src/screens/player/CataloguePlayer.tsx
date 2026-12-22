@@ -105,6 +105,7 @@ export function CataloguePlayer({ titleId, episodeId, request, streamId, search,
   }, [chosen, episodeId, rewrite]);
 
   const back = href.title(titleId);
+  if (loaded.status === 'error' && needsVerification(loaded.error)) return <NeedsVerification back={back} />;
   if (loaded.status === 'error') return <Failed back={back} retry={loaded.reload} />;
   if (loaded.status === 'loading') return <Loading back={back} />;
   if (!title) {
@@ -175,6 +176,29 @@ function Failed({ back, retry }: { back: string; retry: () => void }) {
   );
 }
 
+/** The sources that could tell or play it want their human check: seen to on Sources. A file of one's own still plays. */
+function NeedsVerification({ back, backdrop, detail }: { back: string; backdrop?: ReactNode; detail?: ReactNode }) {
+  return (
+    <PlayerFrame backFallback={back} backdrop={backdrop}>
+      <EmptyState
+        icon="sources"
+        title={t('player.verify')}
+        detail={detail}
+        action={
+          <div className={styles.actions}>
+            <Button variant="primary" icon="sources" href={href.sources()}>
+              {t('player.noStreams.action')}
+            </Button>
+            <Button icon="file" href={href.playLocal()}>
+              {t('player.local.title')}
+            </Button>
+          </div>
+        }
+      />
+    </PlayerFrame>
+  );
+}
+
 interface UnitProps {
   title: TitleDetail;
   episode: Episode | null;
@@ -199,25 +223,12 @@ function Unit({ title, episode, before, request, wantedStream, onAddress, search
 
   const back = href.title(title.id);
   if (loaded.status === 'error' && needsVerification(loaded.error)) {
-    // The sources that could play it want their human check: that is seen to on Sources. A file of one's own still plays.
     return (
-      <PlayerFrame backFallback={back} backdrop={<Backdrop cover={title.cover} />}>
-        <EmptyState
-          icon="sources"
-          title={t('player.verify')}
-          detail={<WhatPlays title={title} episode={episode} />}
-          action={
-            <div className={styles.actions}>
-              <Button variant="primary" icon="sources" href={href.sources()}>
-                {t('player.noStreams.action')}
-              </Button>
-              <Button icon="file" href={href.playLocal()}>
-                {t('player.local.title')}
-              </Button>
-            </div>
-          }
-        />
-      </PlayerFrame>
+      <NeedsVerification
+        back={back}
+        backdrop={<Backdrop cover={title.cover} />}
+        detail={<WhatPlays title={title} episode={episode} />}
+      />
     );
   }
   if (loaded.status === 'error') return <Failed back={back} retry={loaded.reload} />;

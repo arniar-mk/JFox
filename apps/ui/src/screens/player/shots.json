@@ -45,5 +45,6 @@
   },
   "play-from-start": "#/play/JFX-204?from=start",
   "play-needs-verification": "?backend=m8&sources=verify#/play/JFX-204",
+  "play-lookup-needs-verification": "?backend=m8&sources=verify#/play/JFX-999",
   "play-not-found-no-sources": "?sources=none#/play/JFX-204"
 }

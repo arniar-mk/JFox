@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { dependencies, version } from '../../../package.json';
-import { LICENCE, OPEN_SOURCE_NOTICES, SOURCE_CODE_URL, appVersion } from './about';
+import { LICENCE, OPEN_SOURCE_NOTICES, SOURCE_CODE_URL, appVersion, buildLabel } from './about';
 
 describe('the About group', () => {
   it("shows the desktop app's version inside its window, else the interface's own", () => {
     expect(appVersion({ version: '1.4.2' })).toBe('1.4.2');
     expect(appVersion({ version: '' })).toBe(version);
     expect(appVersion(null)).toBe(version);
+  });
+
+  it('tells one build of a version from another, where the build says which it is', () => {
+    expect(buildLabel('092fe76 2026-12-22')).toMatch(/12.*22.* · 092fe76$/);
+    expect(buildLabel('092fe76+ 2026-12-22')).toMatch(/ · 092fe76\+$/);
+    expect(buildLabel('')).toBeNull();
+    expect(buildLabel('yesterday')).toBeNull();
+    // Not a release build.
+    expect(buildLabel()).toBeNull();
   });
 
   it('names the licence the app is published under', () => {

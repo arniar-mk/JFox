@@ -71,6 +71,8 @@ export default defineConfig(({ mode }) => {
   return {
     define: {
       __JFOX_PREVIEWS__: JSON.stringify(mode !== 'release'),
+      // Which build this is ("092fe76 2026-12-22"), set by desktop/scripts/build-release.mjs.
+      __JFOX_BUILD__: JSON.stringify(process.env.JFOX_BUILD ?? ''),
     },
     base: './',
     // No public directory: nothing is copied verbatim (and no "._*" sidecars with it).

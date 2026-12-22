@@ -1,5 +1,8 @@
 import { version as uiVersion } from '../../../package.json';
+import { formatDate } from '../../i18n/format';
 import type { DesktopBridge } from '../../lib/platform';
+
+declare const __JFOX_BUILD__: string | undefined;
 
 /*
  * What the About group shows. A local adapter: the `Api` has nothing about
@@ -10,6 +13,18 @@ import type { DesktopBridge } from '../../lib/platform';
 /** The version to show: the desktop app's when inside its window, else this interface's. */
 export function appVersion(bridge: Pick<DesktopBridge, 'version'> | null): string {
   return bridge?.version || uiVersion;
+}
+
+const BUILD = typeof __JFOX_BUILD__ === 'string' ? __JFOX_BUILD__ : '';
+
+/**
+ * Which build of that version this is, as the page shows it: the day it was
+ * built and the commit it was built from (`+`: with changes on top). `null`
+ * where nothing says so: only a release build is given its commit and day.
+ */
+export function buildLabel(build: string = BUILD): string | null {
+  const [, commit, day] = /^([0-9a-f]{7,40}\+?) (\d{4}-\d{2}-\d{2})$/.exec(build) ?? [];
+  return commit && day ? `${formatDate(day)} · ${commit}` : null;
 }
 
 /** SPDX identifier of the app's own licence. */

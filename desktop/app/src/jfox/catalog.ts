@@ -1533,8 +1533,8 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
         return null;
       }),
     );
-    // A next page nobody could read is a failure to try again, not the end of the list.
-    if (rawCursor && outcomes.length > 0 && answers.every((answer) => answer === null)) throw nothingSucceeded(outcomes);
+    // A page nobody could read is a failure to see to or to try again: not an empty list, nor the end of one.
+    if (outcomes.length > 0 && answers.every((answer) => answer === null)) throw nothingSucceeded(outcomes);
 
     const { items, keysToMark } = mergeActressRankingAnswers(answers, jfox.entities, reqLang, sort, seen);
     for (const key of keysToMark) seen.add(key);

@@ -120,7 +120,7 @@ From the review, after the two fix rounds:
 2. **D12, second half, major, backend (owner decision 5).** Cast, series and genres reach the index only when a title is opened or searched. Right after adding sources, '試験 花子' is read as two keywords. The negation half is fixed.
 3. **D1, remaining gap, minor, backend and client.** Two windows whose inspections both succeed with different bytes: R18 installs from the newer one. An opaque per-inspection token would close it. It needs `wire.ts` and the contract snapshot.
 4. **D7, partly, minor, backend.** A second DELETE that reaches upstream while the first is still removing the source answers 409 CONFLICT instead of 404.
-5. **D9 follow-up, minor, UI and client.** This one is new from the fix. R6 now rejects with 409 `VERIFICATION_REQUIRED` or 503 when an unknown code's lookup failed. But TitleScreen and the catalogue player show the generic 出错了 / 重试 for a failed `getTitle`, not 来源需要验证 / 查看来源. MockApi cannot produce this case, and no conformance case covers it. The `Api.getTitle` doc needs the same update.
+5. **D9 follow-up, minor, UI and client.** This one is new from the fix. R6 now rejects with 409 `VERIFICATION_REQUIRED` or 503 when an unknown code's lookup failed. But TitleScreen and the catalogue player show the generic 出错了 / 重试 for a failed `getTitle`, not 来源需要验证 / 查看来源. MockApi cannot produce this case, and no conformance case covers it. The `Api.getTitle` doc needs the same update. **Done 2026-12-22**: both screens say 来源需要验证 / 查看来源, and MockApi rejects `getTitle` the same way while the challenge is on.
 6. **D10, minor, backend.** Proven at the mechanism level only (above).
 
 New in this verification:

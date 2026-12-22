@@ -291,8 +291,11 @@ export function selectHistory(state: UserState, kind?: ContentKind): Progress[] 
 /**
  * What there is to go on with (of a kind), most recent first: units neither
  * finished nor barely started, and of each title only the one played last.
+ * Nothing while positions are not remembered (`rememberPosition` off): the
+ * player would start each of them over.
  */
 export function selectUnfinished(state: UserState, kind?: ContentKind): Progress[] {
+  if (!state.preferences.rememberPosition) return [];
   const seen = new Set<string>();
   return selectHistory(state, kind).filter((p) => {
     if (p.completed || p.positionMs < RESUME_MIN_MS || seen.has(p.titleId)) return false;
@@ -318,6 +321,7 @@ export interface Watched {
  * How far a title was watched, or one episode of it when `ref` names one;
  * `null` when it was not, or barely. A series stands where the episode
  * played last stands; one finished episode does not make the series watched.
+ * While positions are not remembered, only what was watched to its end counts.
  */
 export function selectWatched(state: UserState, ref: PlayableRef): Watched | null {
   const key = playableKey(ref);
@@ -326,6 +330,7 @@ export function selectWatched(state: UserState, ref: PlayableRef): Watched | nul
   const unit = latest === undefined ? undefined : state.progress[latest];
   if (!unit || !(unit.durationMs > 0)) return null;
   if (unit.completed ? unit.episodeId !== null && !ref.episodeId : unit.positionMs < RESUME_MIN_MS) return null;
+  if (!unit.completed && !state.preferences.rememberPosition) return null;
   return {
     positionMs: unit.positionMs,
     fraction: unit.completed ? 1 : Math.min(1, unit.positionMs / unit.durationMs),

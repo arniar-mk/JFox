@@ -23,7 +23,7 @@
   "title-similar-expanded": {
     "hash": "#/title/JFX-204",
     "scrollTo": "#title-similar",
-    "click": "#title-similar + button",
+    "click": "section[aria-labelledby=title-similar] li:last-child > button",
     "scrollAfter": "#title-similar"
   },
   "title-two-cast": "#/title/JFX-231",
@@ -56,6 +56,7 @@
     "hash": "?backend=m8&sources=verify#/title/JFX-204",
     "scrollTo": "#title-subtitles"
   },
+  "title-lookup-needs-verification": "?backend=m8&sources=verify#/title/JFX-999",
   "title-sources-off": {
     "hash": "?sources=off#/title/JFX-204",
     "scrollTo": "#title-subtitles"

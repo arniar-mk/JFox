@@ -106,6 +106,8 @@ export function describeCheckProblem(
       return { tone: 'error', text: t('sources.add.error.port') };
     case 'unreachable':
       return { tone: 'error', text: t('sources.add.error.unreachable') };
+    case 'no-list':
+      return { tone: 'error', text: t('sources.add.error.noList') };
     case 'unreadable':
       return { tone: 'error', text: t('sources.add.error.unreadable') };
     case 'too-large':

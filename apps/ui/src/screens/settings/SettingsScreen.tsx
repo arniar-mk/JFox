@@ -23,7 +23,7 @@ import { useContentKind, useIsComputer } from '../../shell/CatalogContext';
 import { Page } from '../../shell/Page';
 import { usePreference, useUserState, useUserStore } from '../../state/UserStoreContext';
 import { PLAYBACK_RATES, SUBTITLE_SIZES, selectHistory, type SubtitleMode } from '../../state/userStore';
-import { LICENCE, OPEN_SOURCE_NOTICES, SOURCE_CODE_URL, appVersion } from './about';
+import { LICENCE, OPEN_SOURCE_NOTICES, SOURCE_CODE_URL, appVersion, buildLabel } from './about';
 import { LockDialog } from './LockDialog';
 import type { LockFlowKind } from './lockFlow';
 import { waitUntil } from './lockWait';
@@ -552,11 +552,13 @@ function ProxyDialog({
 
 function AboutGroup() {
   const [noticesOpen, setNoticesOpen] = useState(false);
+  const build = buildLabel();
 
   return (
     <Group id="settings-about" title={t('settings.about')}>
       <Panel padding="none">
         <ValueRow title={t('settings.about.version')} value={appVersion(desktopShell())} numeric />
+        {build && <ValueRow title={t('settings.about.build')} value={build} numeric />}
         <ValueRow title={t('settings.about.licence')} value={LICENCE} />
         {/* Shown once the address is decided; the desktop shell opens it in the system browser. */}
         {SOURCE_CODE_URL && (

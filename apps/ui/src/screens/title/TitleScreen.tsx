@@ -74,6 +74,23 @@ export default function TitleScreen() {
       </Page>
     );
   }
+  if (title.status === 'error' && needsVerification(title.error)) {
+    // Not known yet, and the sources that could tell want their human check: that is seen to on Sources.
+    return (
+      <Page>
+        <BackButton />
+        <EmptyState
+          icon="sources"
+          title={t('title.streams.verify')}
+          action={
+            <Button variant="primary" icon="sources" href={href.sources()}>
+              {t('title.streams.verify.action')}
+            </Button>
+          }
+        />
+      </Page>
+    );
+  }
   if (title.status === 'error') {
     return (
       <Page>
@@ -281,17 +298,7 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
 
           {(allSimilar.length > 0 || (similar.hasMore && api.getMoreSimilar)) && (
             <section aria-labelledby="title-similar">
-              <SectionHeader
-                id="title-similar"
-                title={t('title.similar')}
-                action={
-                  !similar.expanded && similar.hasMore && api.getMoreSimilar && allSimilar.length >= SHELF_FROM ? (
-                    <Button busy={similar.loading} busyLabel={t('state.loading')} onClick={loadMoreSimilar}>
-                      {t('action.showMore')}
-                    </Button>
-                  ) : undefined
-                }
-              />
+              <SectionHeader id="title-similar" title={t('title.similar')} />
               {similar.expanded ? (
                 <>
                   <Grid labelledBy="title-similar">

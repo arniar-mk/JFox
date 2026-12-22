@@ -45,8 +45,8 @@ export class MockApi {
   /**
    * Stands in for a site's human check (the mock source's `challengeApi`).
    * While on, a check of an enabled source finds `needs-verification`,
-   * `getStreams` rejects `needs-verification`, and `searchTitles` does when
-   * nothing known matches. Off: a check finds the sources the challenge
+   * `getStreams` rejects `needs-verification`, and so do `searchTitles` and
+   * `getTitle` when nothing known matches, and `listActresses`. Off: a check finds the sources the challenge
    * marked `ok` again.
    */
   setChallenge(on: boolean): void {

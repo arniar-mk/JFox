@@ -43,7 +43,7 @@ export function readAddress(text: string): AddressReading {
  * pasting a link from a browser still land on the raw index.json.
  */
 export function normalizeRepositoryUrl(url: URL): URL {
-  if (url.hostname === 'github.com') {
+  if (/^(www\.)?github\.com$/.test(url.hostname)) {
     const match = /^\/([^/]+)\/([^/]+)\/(?:blob|raw)\/(.+)$/.exec(url.pathname);
     if (match) {
       return new URL(`https://raw.githubusercontent.com/${match[1]}/${match[2]}/${match[3]}`);
@@ -57,6 +57,26 @@ export function normalizeRepositoryUrl(url: URL): URL {
     }
   }
   return url;
+}
+
+/** Where a repository on GitHub keeps its list, the likelier place first. */
+const LIST_PLACES = ['dist/index.json', 'index.json'];
+
+/**
+ * Where to look for the repository's list at an address from `readAddress`:
+ * there, and only there, unless it is a page of a GitHub repository. Of that
+ * the list is looked for in the branch and folder the page shows, or else in
+ * the default branch (`HEAD`).
+ */
+export function listAddresses(address: string): readonly string[] {
+  const url = new URL(address);
+  if (!/^(www\.)?github\.com$/.test(url.hostname)) return [address];
+  const [owner, name, page, branch, ...folder] = url.pathname.split('/').filter(Boolean);
+  const repository = name?.replace(/\.git$/, '');
+  if (!owner || !repository) return [address];
+  const inBranch = page === 'tree' && branch ? [branch, ...folder] : ['HEAD'];
+  const root = ['https://raw.githubusercontent.com', owner, repository, ...inBranch].join('/');
+  return LIST_PLACES.map((place) => `${root}/${place}`);
 }
 
 /** Deduplicated repository addresses across installed sources, preserving order. */

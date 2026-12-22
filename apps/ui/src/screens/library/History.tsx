@@ -13,7 +13,7 @@ import { formatClock, formatCount, formatEpisode, formatMoment, titleName } from
 import { navigate } from '../../lib/navigation';
 import { href } from '../../lib/routes';
 import { useContentKind } from '../../shell/CatalogContext';
-import { useUserStore } from '../../state/UserStoreContext';
+import { useUserState, useUserStore } from '../../state/UserStoreContext';
 import { useControlSize } from './controlSize';
 import { keepFocusNear } from './focus';
 import { IncognitoNotice } from './IncognitoNotice';
@@ -37,7 +37,8 @@ export interface HistoryProps {
 
 /**
  * 最近看过: one line per title, most recent first, with where it stopped on
- * its dialogue band. The play button goes on from there; the menu removes
+ * its dialogue band. The play button goes on from there (while positions are
+ * not remembered it starts over, and no place is named); the menu removes
  * the line (the toast puts it back); "清除" empties the list after asking.
  */
 export function History({ history, titles, id, incognito }: HistoryProps) {
@@ -144,7 +145,9 @@ function HistoryRow({
   onRemove: (entry: HistoryEntry, title: TitleSummary, item: Element | null) => void;
 }) {
   const size = useControlSize();
+  const { rememberPosition } = useUserState().preferences;
   const { latest } = entry;
+  const resumable = rememberPosition && !latest.completed;
   const title = titles.get(entry.titleId);
   if (!title) return <RowSkeleton />;
 
@@ -156,7 +159,7 @@ function HistoryRow({
   const known = titles.known(entry.titleId);
   const items: MenuEntry<RowAction>[] = [
     ...(known ? [{ value: 'details' as const, label: t('action.details'), icon: 'info' as const }] : []),
-    ...(known && !latest.completed
+    ...(known && resumable
       ? [{ value: 'restart' as const, label: t('library.history.restart'), icon: 'refresh' as const }]
       : []),
     ...(known ? ['separator' as const] : []),
@@ -172,9 +175,8 @@ function HistoryRow({
       saysWatched
       trailing={
         <span className={styles.when}>
-          {latest.completed ? (
-            <span>{t('episode.watched')}</span>
-          ) : (
+          {latest.completed && <span>{t('episode.watched')}</span>}
+          {resumable && (
             <>
               <span className={styles.whenFull}>{t('band.position', { time: formatClock(latest.positionMs) })}</span>
               {/* Where a line is narrow, the bar on the cover says "watched to"; the time alone is enough. */}
@@ -191,7 +193,7 @@ function HistoryRow({
               variant="plain"
               size={size}
               icon="play"
-              label={latest.completed ? t('library.history.restart') : t('action.resume')}
+              label={t(latest.completed ? 'library.history.restart' : resumable ? 'action.resume' : 'action.play')}
               href={resumeHref(latest)}
             />
           )}

@@ -51,6 +51,26 @@ describe('checkRepository', () => {
     expect(await checkRepository(down.api, 'https://plugins.example/x')).toMatchObject({ problem: 'failed' });
   });
 
+  it('looks for the list of a GitHub repository, and stops where there is one', async () => {
+    const raw = 'https://raw.githubusercontent.com/user/sources/HEAD';
+    const nothing = { status: 'problem', problem: 'unreachable', requires: null } as const;
+    const found = { status: 'ok', repository: { address: `${raw}/index.json`, plugins: [] } } as const;
+    const second = stub((address) => Promise.resolve(address === `${raw}/index.json` ? found : nothing));
+    expect(await checkRepository(second.api, 'github.com/user/sources')).toEqual(found);
+    expect(second.asked).toEqual([`${raw}/dist/index.json`, `${raw}/index.json`]);
+
+    const first = stub(() => Promise.resolve({ status: 'problem', problem: 'installed', requires: null }));
+    expect(await checkRepository(first.api, 'https://github.com/user/sources')).toMatchObject({ problem: 'installed' });
+    expect(first.asked).toHaveLength(1);
+  });
+
+  it('says so when a GitHub repository has no list', async () => {
+    const { api, asked } = stub(() => Promise.resolve({ status: 'problem', problem: 'unreachable', requires: null }));
+    const outcome = await checkRepository(api, 'https://github.com/user/sources');
+    expect(outcome).toEqual({ status: 'problem', problem: 'no-list', requires: null });
+    expect(asked).toHaveLength(2);
+  });
+
   it('passes the Api’s verdict through', async () => {
     const api = new MockApi({ now: () => NOW });
     expect(await checkRepository(api, SAMPLE_REPOSITORIES.offline)).toMatchObject({ problem: 'unreachable' });

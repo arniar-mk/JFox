@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { mergeActressRankingAnswers } from '../../dist/jfox/catalog.js';
 import { cleanEntityDisplay, EntityStore, foldEntityName } from '../../dist/jfox/entities.js';
+import { installFromMock, jfoxClient } from './client.mjs';
 import { startTestBackend } from './harness.mjs';
 
 describe('EntityStore directory helpers', () => {
@@ -191,5 +192,26 @@ describe('facets dedupe, facets search, and actresses fallback routes', () => {
       search.json.items.map((item) => item.name),
       ['波多野結衣'],
     );
+  });
+
+  test('R3d says so when no source that has a directory answers, instead of an empty list', async () => {
+    const { jfox } = t.backend;
+    await installFromMock(jfoxClient(t.origin, t.gate), t.mock, ['jfoxmock']);
+    const real = jfox.sources;
+    // The mock source as one with a directory, which upstream then cannot read from it.
+    jfox.sources = () =>
+      new Map(
+        [...real.call(jfox)].map(([key, source]) => [
+          key,
+          { ...source, capabilities: new Set([...source.capabilities, 'rankings']), manifest: { ...source.manifest, rankings: [{ key: 'people', kind: 'actress' }] } },
+        ]),
+      );
+    try {
+      const res = await getJson(t, '/api/v1/jfox/actresses?limit=2');
+      assert.equal(res.status, 503, JSON.stringify(res.json));
+      assert.equal(res.json.items, undefined);
+    } finally {
+      jfox.sources = real;
+    }
   });
 });

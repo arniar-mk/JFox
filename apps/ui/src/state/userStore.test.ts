@@ -213,6 +213,21 @@ describe('progress and history', () => {
     expect(selectUnfinished(store.getState(), 'animation')).toEqual([]);
   });
 
+  it('has nothing to go on with, and no place to show, while positions are not remembered', () => {
+    const store = createUserStore();
+    store.recordProgress({ kind: 'live-action', titleId: 'half', positionMs: 300_000, durationMs: 600_000 });
+    store.recordProgress({ kind: 'live-action', titleId: 'done', positionMs: 600_000, durationMs: 600_000 });
+    store.setPreference('rememberPosition', false);
+    expect(selectUnfinished(store.getState())).toEqual([]);
+    expect(selectContinueWatching(store.getState())).toBeNull();
+    expect(selectWatched(store.getState(), { titleId: 'half' })).toBeNull();
+    expect(selectWatched(store.getState(), { titleId: 'done' })?.completed).toBe(true);
+    // Nothing was forgotten: switched on again, it is all there.
+    expect(selectHistory(store.getState())).toHaveLength(2);
+    store.setPreference('rememberPosition', true);
+    expect(selectUnfinished(store.getState()).map((p) => p.titleId)).toEqual(['half']);
+  });
+
   it('says how far a title was watched', () => {
     const store = createUserStore();
     const at = (titleId: string, positionMs: number, episodeId?: string) =>

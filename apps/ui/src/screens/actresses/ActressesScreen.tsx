@@ -14,6 +14,7 @@ import { Icon } from '../../design/icons';
 import { t } from '../../i18n';
 import { localizeContentText } from '../../i18n/content';
 import { formatCount } from '../../i18n/format';
+import { needsVerification } from '../../lib/apiErrors';
 import { nextBatch } from '../../lib/batch';
 import { useKept } from '../../lib/kept';
 import { Link, navigate, useRoute } from '../../lib/navigation';
@@ -35,9 +36,10 @@ interface ActressPages {
   /** `undefined`: that is all of them. */
   readonly cursor: string | undefined;
   readonly loading: boolean;
-  readonly error: boolean;
+  /** Why the last request brought nothing; `verify`: the sources want their human check. */
+  readonly error: 'failed' | 'verify' | null;
 }
-const NO_PAGES: ActressPages = { sources: null, items: null, cursor: undefined, loading: false, error: false };
+const NO_PAGES: ActressPages = { sources: null, items: null, cursor: undefined, loading: false, error: null };
 
 function ActressCard({
   entry,
@@ -136,7 +138,7 @@ export default function ActressesScreen() {
     // An answer for sources that are no longer the ones on is not wanted.
     const settle = (next: Partial<ActressPages>) =>
       setPages((now) => (now.sources === sourcesOn ? { ...now, ...next, loading: false } : now));
-    read().then(settle, () => settle({ error: true }));
+    read().then(settle, (error: unknown) => settle({ error: needsVerification(error) ? 'verify' : 'failed' }));
   };
   const stale = !pages.items?.length || pages.sources !== sourcesOn;
   useEffect(() => {
@@ -150,11 +152,11 @@ export default function ActressesScreen() {
     if (!cursor || !items || pages.loading) return;
     const update = (change: (now: ActressPages) => ActressPages) =>
       setPages((now) => (now.sources === sourcesOn ? change(now) : now));
-    setPages({ ...pages, loading: true, error: false });
+    setPages({ ...pages, loading: true, error: null });
     const idOf = (entry: ActressEntry) => entry.name.toLowerCase();
     nextBatch({ cursor, read, idOf, known: items.map(idOf) }).then(
       (batch) => update((now) => ({ ...now, items: [...items, ...batch.items], cursor: batch.cursor, loading: false })),
-      () => update((now) => ({ ...now, loading: false, error: true })),
+      () => update((now) => ({ ...now, loading: false, error: 'failed' })),
     );
   };
 
@@ -209,6 +211,16 @@ export default function ActressesScreen() {
             </div>
           ))}
         </div>
+      ) : !pages.items && pages.error === 'verify' ? (
+        <EmptyState
+          icon="sources"
+          title={t('actresses.verify')}
+          action={
+            <Button variant="primary" href={href.sources()}>
+              {t('actresses.addSources')}
+            </Button>
+          }
+        />
       ) : !pages.items ? (
         <EmptyState
           icon="warning"
@@ -248,7 +260,7 @@ export default function ActressesScreen() {
               />
             ))}
           </div>
-          {pages.cursor && <MoreButton loading={pages.loading} failed={pages.error} onMore={loadMore} />}
+          {pages.cursor && <MoreButton loading={pages.loading} failed={pages.error !== null} onMore={loadMore} />}
         </>
       )}
     </Page>

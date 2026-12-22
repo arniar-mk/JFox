@@ -95,6 +95,13 @@
     "type": "https://plugins.example/update/index.json",
     "press": ["Enter"]
   },
+  "sources-no-list": {
+    "hash": "?sources=none#/sources",
+    "focus": "main input[type=url]",
+    "type": "github.com/user/nothing-here",
+    "press": ["Enter"],
+    "wait": 1200
+  },
   "sources-too-large": {
     "hash": "?sources=none#/sources",
     "focus": "main input[type=url]",

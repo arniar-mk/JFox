@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostOf, partition, readAddress, rowStatus, shortVersion, uniqueRepositories } from './logic';
+import { hostOf, listAddresses, partition, readAddress, rowStatus, shortVersion, uniqueRepositories } from './logic';
 
 describe('readAddress', () => {
   it('takes an https address, trimmed, without the fragment', () => {
@@ -47,6 +47,39 @@ describe('readAddress', () => {
     expect(readAddress('https://gist.github.com/user/abcdef012345/raw')).toEqual({
       address: 'https://gist.githubusercontent.com/user/abcdef012345/raw',
     });
+  });
+});
+
+describe('listAddresses', () => {
+  const raw = 'https://raw.githubusercontent.com/user/sources';
+
+  it('looks nowhere but at the address itself', () => {
+    for (const address of [
+      'https://plugins.example/jfox/index.json',
+      `${raw}/main/index.json`,
+      'https://github.com/user',
+    ]) {
+      expect(listAddresses(address)).toEqual([address]);
+    }
+  });
+
+  it('finds the list of a GitHub repository from any of its pages', () => {
+    const inDefaultBranch = [`${raw}/HEAD/dist/index.json`, `${raw}/HEAD/index.json`];
+    for (const page of ['', '/', '.git', '?tab=readme-ov-file', '/releases', '/issues/3', '/tree']) {
+      expect(listAddresses(`https://github.com/user/sources${page}`), page).toEqual(inDefaultBranch);
+    }
+    expect(listAddresses('https://www.github.com/user/sources')).toEqual(inDefaultBranch);
+  });
+
+  it('looks in the branch and the folder the page shows', () => {
+    expect(listAddresses('https://github.com/user/sources/tree/next')).toEqual([
+      `${raw}/next/dist/index.json`,
+      `${raw}/next/index.json`,
+    ]);
+    expect(listAddresses('https://github.com/user/sources/tree/main/lists/all')).toEqual([
+      `${raw}/main/lists/all/dist/index.json`,
+      `${raw}/main/lists/all/index.json`,
+    ]);
   });
 });
 

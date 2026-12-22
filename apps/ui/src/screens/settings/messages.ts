@@ -70,6 +70,7 @@ export const zhCN = {
 
   'settings.about': '关于',
   'settings.about.version': '版本',
+  'settings.about.build': '构建',
   'settings.about.licence': '许可证',
   'settings.about.source': '源代码',
   'settings.about.notices': '开源声明',
@@ -157,6 +158,7 @@ export const en: ScreenMessages<typeof zhCN> = {
 
   'settings.about': 'About',
   'settings.about.version': 'Version',
+  'settings.about.build': 'Build',
   'settings.about.licence': 'Licence',
   'settings.about.source': 'Source code',
   'settings.about.notices': 'Open-source notices',
@@ -243,6 +245,7 @@ export const es: ScreenMessages<typeof zhCN> = {
 
   'settings.about': 'Acerca de',
   'settings.about.version': 'Versión',
+  'settings.about.build': 'Compilación',
   'settings.about.licence': 'Licencia',
   'settings.about.source': 'Código fuente',
   'settings.about.notices': 'Avisos de código abierto',
