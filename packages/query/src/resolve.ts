@@ -19,6 +19,10 @@ import type { Filter, SimilarRef } from './types';
  *              不要 at the end and 以外 apply to what comes before them
  *   6. or:     two years or two lengths joined by 或   → one range
  *   7. what is still unread becomes keywords
+ *
+ * Every pass that joins pieces writes the clause anew over itself as it reads on (`kept` counts
+ * what stands so far). Taking pieces out of the middle one at a time would move the whole rest of
+ * the clause each time, and make long input slow.
  */
 
 /** Text of the original request for a folded range. */
@@ -98,15 +102,16 @@ const opensPair = (item: Item): boolean =>
 const isSimilarTo = (item: Item | undefined): boolean =>
   item !== undefined && item.kind === 'token' && item.filters![0]!.type === 'similarTo';
 
-/** `和 X 类似`, `X 类似`: the marker at `i` closes a phrase. Returns the index of the new token, or -1. */
-function closeSimilar(clause: Item[], i: number, raw: Raw): number {
-  const mark = clause[i]!;
+/**
+ * `和 X 类似`, `X 类似`: `mark` closes a phrase that ends the first `i` items. Returns the index of
+ * the token that now stands for both, or -1.
+ */
+function closeSimilar(clause: Item[], i: number, mark: Item, raw: Raw): number {
   const before = clause[i - 1];
 
   // 像 X 那样: the X was already read with the first word.
   if (isSimilarTo(before) && before!.end === mark.start) {
     before!.end = mark.end;
-    clause.splice(i, 1);
     return i - 1;
   }
 
@@ -143,7 +148,7 @@ function closeSimilar(clause: Item[], i: number, raw: Raw): number {
   if (open >= 0) {
     const x = readX(clause.slice(open + 1, i), raw);
     if (x) {
-      clause.splice(open, i - open + 1, similarToken(clause[open]!.start, mark.end, x));
+      clause[open] = similarToken(clause[open]!.start, mark.end, x);
       return open;
     }
   }
@@ -152,32 +157,37 @@ function closeSimilar(clause: Item[], i: number, raw: Raw): number {
   if (isRef(before) && before!.end === mark.start) {
     const x = readX([before!], raw);
     if (x) {
-      clause.splice(i - 1, 2, similarToken(before!.start, mark.end, x));
+      clause[i - 1] = similarToken(before!.start, mark.end, x);
       return i - 1;
     }
   }
   return -1;
 }
 
-/** `类似 X`, `like X`: the marker at `i` opens a phrase. */
-function openSimilar(clause: Item[], i: number, text: string, raw: Raw): boolean {
+/** `类似 X`, `like X`: the marker at `i` opens a phrase. What stands for it now, and its last item. */
+function openSimilar(
+  clause: readonly Item[],
+  i: number,
+  text: string,
+  raw: Raw,
+): { readonly made: readonly Item[]; readonly last: number } | null {
   const mark = clause[i]!;
   let first = i + 1;
   if (clause[first]?.kind === 'space') first++;
   const head = clause[first];
-  if (!head) return false;
+  if (!head) return null;
 
   let last = first;
   if (!isRef(head)) {
-    if (!mark.similar!.open) return false;
+    if (!mark.similar!.open) return null;
     // A title in Latin letters is several words, small ones included: like the night visitor.
     const word = (item: Item | undefined) =>
       item !== undefined && (item.kind === 'text' || (item.kind === 'filler' && !item.filler!.strong));
     const latin = (item: Item | undefined) => word(item) && text.charAt(item!.start) <= 'z';
-    if (!word(head)) return false;
+    if (!word(head)) return null;
     while (latin(clause[last]) && clause[last + 1]?.kind === 'space' && latin(clause[last + 2])) last += 2;
     while (last > first && clause[last]!.kind !== 'text') last--;
-    if (clause[last]!.kind !== 'text') return false;
+    if (clause[last]!.kind !== 'text') return null;
   }
   const tail = clause[last]!;
   let end = tail.end;
@@ -192,24 +202,34 @@ function openSimilar(clause: Item[], i: number, text: string, raw: Raw): boolean
   const pieces = clause.slice(first, last + 1);
   if (closing) pieces[pieces.length - 1] = { ...tail, end };
   const x = readX(pieces, raw);
-  if (!x) return false;
+  if (!x) return null;
   const made = [similarToken(mark.start, end, x)];
   if (closing) made.push(closing);
-  clause.splice(i, last - i + 1, ...made);
-  return true;
+  return { made, last };
 }
 
 function settleSimilar(clause: Item[], text: string, raw: Raw): void {
-  for (let i = 0; i < clause.length; i++) {
-    if (clause[i]!.kind !== 'similar' || !clause[i]!.similar!.after) continue;
-    const at = closeSimilar(clause, i, raw);
-    if (at >= 0) i = at;
+  let kept = 0;
+  for (const item of clause) {
+    const at = item.kind === 'similar' && item.similar!.after ? closeSimilar(clause, kept, item, raw) : -1;
+    if (at >= 0) kept = at + 1;
+    else clause[kept++] = item;
   }
+  clause.length = kept;
+
+  kept = 0;
   for (let i = 0; i < clause.length; i++) {
     const item = clause[i]!;
-    if (item.kind !== 'similar') continue;
-    if (!(item.similar!.before && openSimilar(clause, i, text, raw))) demote(item);
+    const phrase = item.kind === 'similar' && item.similar!.before ? openSimilar(clause, i, text, raw) : null;
+    if (phrase) {
+      for (const piece of phrase.made) clause[kept++] = piece;
+      i = phrase.last;
+      continue;
+    }
+    if (item.kind === 'similar') demote(item);
+    clause[kept++] = item;
   }
+  clause.length = kept;
 }
 
 // ---- 2. and 3. weak negations and scaffolding ------------------------------------
@@ -264,17 +284,17 @@ function settleFillers(clause: Item[]): void {
 // ---- 4. joining ---------------------------------------------------------------------
 
 function joinText(clause: Item[]): void {
-  for (let i = clause.length - 1; i > 0; i--) {
-    const item = clause[i]!;
-    const before = clause[i - 1]!;
-    if (item.kind === 'text' && before.kind === 'text' && before.end === item.start) {
-      before.end = item.end;
-      if (item.valueEnd !== undefined) before.valueEnd = item.valueEnd;
-      before.flip = Boolean(before.flip) || Boolean(item.flip);
-      if (before.spanStart === undefined) before.spanStart = item.spanStart;
-      clause.splice(i, 1);
-    }
+  let kept = 0;
+  for (const item of clause) {
+    const before = clause[kept - 1];
+    if (kept > 0 && item.kind === 'text' && before!.kind === 'text' && before!.end === item.start) {
+      before!.end = item.end;
+      if (item.valueEnd !== undefined) before!.valueEnd = item.valueEnd;
+      before!.flip = Boolean(before!.flip) || Boolean(item.flip);
+      if (before!.spanStart === undefined) before!.spanStart = item.spanStart;
+    } else clause[kept++] = item;
   }
+  clause.length = kept;
 }
 
 // ---- 5. negation ----------------------------------------------------------------------
@@ -302,10 +322,8 @@ function skipBack(clause: readonly Item[], from: number): number {
   return i;
 }
 
-/** Items `from`..`to` become one stretch of unread text: an order and the 不要 that cannot exclude it. */
-function unreadTogether(clause: Item[], from: number, to: number): void {
-  clause.splice(from, to - from + 1, { kind: 'text', start: clause[from]!.start, end: clause[to]!.end });
-}
+/** `from` to `to` as one stretch of unread text: an order and the 不要 that cannot exclude it. */
+const unreadTogether = (from: Item, to: Item): Item => ({ kind: 'text', start: from.start, end: to.end });
 
 /** `target` is excluded by words that end at `end`, after it: it takes them into its span. */
 function excludeBefore(target: Item, end: number): void {
@@ -315,42 +333,48 @@ function excludeBefore(target: Item, end: number): void {
 }
 
 function settleNots(clause: Item[], text: string): void {
+  let kept = 0;
   for (let i = 0; i < clause.length; i++) {
     const mark = clause[i]!;
-    if (mark.kind !== 'not') continue;
+    if (mark.kind !== 'not') {
+      clause[kept++] = mark;
+      continue;
+    }
     const at = skip(clause, i + 1, true);
     const target = clause[at];
     if (!canBeExcluded(target, text)) {
       // 剧情片不要: nothing follows, and a negation that may come last excludes what came before.
-      const back = skipBack(clause, i - 1);
+      const back = skipBack(clause, kept - 1);
       const before = clause[back];
       if (at === clause.length && mark.not!.after && before) {
         if (canBeExcluded(before, text) && !before.flip) {
           excludeBefore(before, mark.end);
-          clause.splice(back + 1, i - back);
-          i = back;
+          kept = back + 1;
           continue;
         }
         if (before.kind === 'token' && before.fixed) {
-          unreadTogether(clause, back, i);
-          i = back;
+          clause[back] = unreadTogether(before, mark);
+          kept = back + 1;
           continue;
         }
       }
       // 不要最新: an order cannot be excluded. Both words go back to unread, as one stretch, rather than keep half a meaning.
       if (target && target.kind === 'token' && target.fixed) {
-        unreadTogether(clause, i, at);
+        clause[kept++] = unreadTogether(mark, target);
+        i = at;
         continue;
       }
       // A lone "-" is punctuation, not a word.
       if (text.charAt(mark.start) === '-') mark.kind = 'space';
       else demote(mark);
+      clause[kept++] = mark;
       continue;
     }
     target!.flip = !target!.flip;
     target!.spanStart = mark.start;
     // The scaffolding between the two (不要有…) is part of the phrase now.
-    clause.splice(i, at - i);
+    clause[kept++] = target!;
+    i = at;
 
     // 不要 A 和 B, 不要 A 或 B: the exclusion carries over the conjunction.
     let last = i;
@@ -368,17 +392,18 @@ function settleNots(clause: Item[], text: string): void {
     }
   }
 
+  clause.length = kept;
+
   // 演员甲以外的: 以外 right after a condition excludes it, unless a 除了 already did.
-  for (let i = 1; i < clause.length; i++) {
-    const word = clause[i]!;
-    if (word.kind !== 'ignored' || !word.filler?.excludes) continue;
-    const before = clause[i - 1]!;
-    if (before.kind !== 'token' && before.kind !== 'quoted') continue;
-    if (before.flip || before.negated || before.fixed) continue;
-    excludeBefore(before, word.end);
-    clause.splice(i, 1);
-    i--;
+  kept = 0;
+  for (const word of clause) {
+    const before = kept > 0 ? clause[kept - 1] : undefined;
+    const excludes = word.kind === 'ignored' && word.filler?.excludes;
+    if (excludes && isAnchor(before) && !before!.flip && !before!.negated && !before!.fixed) {
+      excludeBefore(before!, word.end);
+    } else clause[kept++] = word;
   }
+  clause.length = kept;
 }
 
 // ---- 6. or ----------------------------------------------------------------------------------
@@ -410,33 +435,40 @@ function union(a: Range, b: Range): { filter: Range; gap: boolean } | null {
 
 /** 去年或今年, 2023 or 2024: the search has no "or", but two ranges joined by one are one range. */
 function settleEither(clause: Item[]): void {
+  let kept = 0;
   for (let i = 0; i < clause.length; i++) {
-    const a = rangeOf(clause[i]);
-    if (!a) continue;
-    const j = skip(clause, i + 1, false);
-    const word = clause[j];
-    if (!word || word.kind !== 'filler' || !word.filler!.either) continue;
-    const k = skip(clause, j + 1, false);
-    const b = rangeOf(clause[k]);
-    const both = b && union(a, b);
-    if (!both) continue;
     const first = clause[i]!;
+    const a = rangeOf(first);
+    const j = a ? skip(clause, i + 1, false) : -1;
+    const word = clause[j];
+    const k = word?.kind === 'filler' && word.filler!.either ? skip(clause, j + 1, false) : -1;
+    const b = rangeOf(clause[k]);
+    const both = a && b && union(a, b);
+    if (!both) {
+      clause[kept++] = first;
+      continue;
+    }
     const widened = both.gap || first.assumed !== undefined || clause[k]!.assumed !== undefined;
-    clause.splice(i, k - i + 1, {
+    // It stands where the second one did, and is read next: a third may follow.
+    clause[k] = {
       ...first,
       end: clause[k]!.end,
       filters: [both.filter],
       alternatives: undefined,
       assumed: widened ? 'range' : undefined,
-    });
-    i--;
+    };
+    i = k - 1;
   }
+  clause.length = kept;
+
   // 或 that joined nothing is not understood. 还是 opening a clause (还是要有字幕) is scaffolding.
+  let opening = true;
   clause.forEach((item, i) => {
-    if (item.kind !== 'filler') return;
-    const opens = item.filler!.lead && clause.slice(0, i).every((x) => x.kind === 'space' || x.kind === 'ignored');
-    if (opens && isAnchor(clause[skip(clause, i + 1, true)])) item.kind = 'ignored';
-    else demote(item);
+    if (item.kind === 'filler') {
+      if (opening && item.filler!.lead && isAnchor(clause[skip(clause, i + 1, true)])) item.kind = 'ignored';
+      else demote(item);
+    }
+    opening &&= item.kind === 'space' || item.kind === 'ignored';
   });
 }
 

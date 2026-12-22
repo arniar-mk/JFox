@@ -560,7 +560,9 @@ describe('any input', () => {
   it('takes time in proportion to the length of the input, whatever it repeats', { retry: 3, timeout: 60_000 }, () => {
     // Eight times the input may take at most eighteen times as long. Measured on an M4: linear
     // shapes take 7–10 times as long; before 类似 looked only at nearby openers, 和…类似 took 30
-    // times as long (and 30,000 characters of it a second).
+    // times as long (and 30,000 characters of it a second). A pass that takes pieces out of the
+    // middle of a clause shows here too: 14 to 25 times on an M4, 30 on a small server, and 81
+    // for 还是, which also copied all that came before it.
     const { performance } = globalThis as unknown as { performance: { now(): number } };
     const best = (text: string) => {
       let fastest = Infinity;
@@ -575,6 +577,9 @@ describe('any input', () => {
       (n) => '和'.repeat(n) + '类似'.repeat(n),
       (n) => '像'.repeat(n) + '一样'.repeat(n),
       (n) => '“x'.repeat(n),
+      ...['还是 ', '去年或今年 ', '去年以外的 ', '不要 2024 年 ', '不要最新 ', '类似雨夜 ', '和雨夜类似 '].map(
+        (phrase) => (n: number) => phrase.repeat(n / 2),
+      ),
     ];
     for (const shape of shapes) {
       best(shape(2500));
