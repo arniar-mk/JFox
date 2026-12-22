@@ -41,16 +41,28 @@ function parseIsoDate(iso: string): { y: number; m: number; d: number } | null {
   return match ? { y: Number(match[1]), m: Number(match[2]), d: Number(match[3]) } : null;
 }
 
+/** A month in a date: its number in Chinese (`11 月 28 日`), its short name elsewhere (`Nov 28`, `28 nov`). */
+function monthName(m: number): string | number {
+  const locale = getLocale();
+  if (locale === 'zh-CN') return m;
+  return new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(Date.UTC(2000, m - 1, 1));
+}
+
+/** `11 月 28 日`, in local time. */
+export function formatDay(day: Date): string {
+  return t('date.monthDay', { m: monthName(day.getMonth() + 1), d: day.getDate() });
+}
+
 /** `11 月 28 日` from `2025-11-28`. */
 export function formatMonthDay(iso: string): string {
   const date = parseIsoDate(iso);
-  return date ? t('date.monthDay', { m: date.m, d: date.d }) : iso;
+  return date ? t('date.monthDay', { m: monthName(date.m), d: date.d }) : iso;
 }
 
 /** `2025 年 11 月 28 日` from `2025-11-28`. */
 export function formatDate(iso: string): string {
   const date = parseIsoDate(iso);
-  return date ? t('date.full', date) : iso;
+  return date ? t('date.full', { ...date, m: monthName(date.m) }) : iso;
 }
 
 /** `今天 21:40`, `昨天 09:05`, otherwise `12 月 9 日`. Takes an ISO timestamp. */
@@ -66,7 +78,7 @@ export function formatMoment(iso: string, now: number = Date.now()): string {
   const time = `${String(then.getHours()).padStart(2, '0')}:${String(then.getMinutes()).padStart(2, '0')}`;
   if (days === 0) return t('date.todayAt', { time });
   if (days === 1) return t('date.yesterdayAt', { time });
-  return t('date.monthDay', { m: then.getMonth() + 1, d: then.getDate() });
+  return formatDay(then);
 }
 
 /**
@@ -85,8 +97,7 @@ export function formatAgo(iso: string, now: number = Date.now()): string {
   if (days === 0) return t('date.hoursAgo', { n: Math.floor(minutes / 60) });
   if (days === 1) return t('date.yesterday');
   if (days < 7) return t('date.daysAgo', { n: days });
-  const date = new Date(then);
-  return t('date.monthDay', { m: date.getMonth() + 1, d: date.getDate() });
+  return formatDay(new Date(then));
 }
 
 /**

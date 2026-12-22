@@ -1,5 +1,5 @@
 import type { Episode, SubtitleUpdate, TitleSummary } from '../../data/types';
-import { t } from '../../i18n';
+import { getLocale, t } from '../../i18n';
 import { formatEpisode, languageName } from '../../i18n/format';
 
 /* How the screen words what it lists. Pure. */
@@ -13,7 +13,7 @@ import { formatEpisode, languageName } from '../../i18n/format';
 const LATIN_EDGE = /[A-Za-z0-9]/;
 
 export function inSentence(name: string): string {
-  if (name === '') return name;
+  if (name === '' || getLocale() !== 'zh-CN') return name;
   const before = LATIN_EDGE.test(name[0]!) ? ' ' : '';
   const after = LATIN_EDGE.test(name[name.length - 1]!) ? ' ' : '';
   return `${before}${name}${after}`;

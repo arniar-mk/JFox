@@ -7,7 +7,7 @@ import { useToast } from '../../components/Toast';
 import { useApi } from '../../data/ApiContext';
 import type { Stream, TitleDetail } from '../../data/types';
 import { t } from '../../i18n';
-import { formatCount, formatEpisode, formatList, formatOffset, languageName } from '../../i18n/format';
+import { formatCount, formatDay, formatEpisode, formatList, formatOffset, languageName } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { readTextFile } from '../../lib/textFile';
 import { useCapabilities, useIsComputer } from '../../shell/CatalogContext';
@@ -45,10 +45,9 @@ function describeFit(view: AlignmentView): string | null {
 }
 
 /** `12 月 10 日` from an ISO timestamp, in local time. */
-function formatDay(iso: string): string | null {
+function dayOf(iso: string): string | null {
   const day = new Date(iso);
-  if (Number.isNaN(day.getTime())) return null;
-  return t('date.monthDay', { m: day.getMonth() + 1, d: day.getDate() });
+  return Number.isNaN(day.getTime()) ? null : formatDay(day);
 }
 
 /**
@@ -89,7 +88,7 @@ export function SubtitleInfo({ title, target, stream }: SubtitleInfoProps) {
   }
 
   const local = subtitles.origin === 'local';
-  const day = subtitles.updatedAt ? formatDay(subtitles.updatedAt) : null;
+  const day = subtitles.updatedAt ? dayOf(subtitles.updatedAt) : null;
   // An imported file is aligned with no stream, so it reads the same whichever is chosen (unless the viewer moved it).
   const view = stream
     ? alignmentOf(stream, getSubtitleOffset(state, target.ref, stream.id), subtitles)

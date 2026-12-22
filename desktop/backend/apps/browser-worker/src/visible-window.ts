@@ -71,7 +71,7 @@ export function createVisibleWindow(options: VisibleWindowOptions): VisibleWindo
     focusable: !runtime.background,
     skipTaskbar: runtime.background,
     backgroundColor: '#111111',
-    title: purpose === 'login' ? 'JFox — 站点登录' : 'JFox — 站点验证',
+    title: 'JFox',
   });
 
   const toolbarView = new runtime.WebContentsView({

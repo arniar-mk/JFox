@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { fixtureSummary } from '../../data/fixtures/catalog';
 import type { HomeFeed } from '../../data/types';
 import { pickLead, shelvesWithout } from './lead';
+import { setLocale } from '../../i18n';
+
+// The wording checked here is the Chinese one.
+setLocale('zh-CN');
 
 const title = (id: string) => fixtureSummary(id);
 const person = { kind: 'person', name: '演员戊', contentKind: 'live-action' } as const;

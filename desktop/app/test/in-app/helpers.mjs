@@ -64,12 +64,13 @@ export const setsSession = (response) => response.cookies.some((line) => line.st
  * cookie, the session cookie upstream gives it, the app's Origin on writes. A session of
  * the test's own (the window has another).
  */
-export function jfoxSession() {
+/** `headers`: sent with every request, as the interface sends its language (`x-jfox-locale`). */
+export function jfoxSession(headers = {}) {
   let session = '';
   const call = async (method, path, body) => {
     const cookie = gateCookie() + (session ? '; hp_session=' + session : '');
     const write = !['GET', 'HEAD'].includes(method);
-    const response = await raw({ method, path, headers: { cookie, ...(write ? { origin: backend().origin } : {}) }, body });
+    const response = await raw({ method, path, headers: { ...headers, cookie, ...(write ? { origin: backend().origin } : {}) }, body });
     const set = response.cookies.find((line) => line.startsWith('hp_session='));
     if (set) session = set.split(';')[0].slice('hp_session='.length);
     return response;

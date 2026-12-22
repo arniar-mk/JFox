@@ -56,7 +56,7 @@ import { syncUserStore } from './state/userSync';
  *   ?kinds=all        phase 2: a second content kind (animation), and with it the kind switch
  *   ?kind=animation   with kinds=all: start on that kind
  *   ?lock=1           start locked, behind the lock screen; ?lock=open: a passcode set, unlocked
- *   ?lang=en          the English catalogue (complete for the shell and Home only)
+ *   ?lang=zh-CN       another language than English, which a new user starts with: zh-CN, es
  *   ?shell=darwin     laid out as inside the desktop shell on that platform (darwin, win32, linux)
  *   ?latency=hold     content calls never answer (loading states); ?latency=800 answers after 800 ms
  *   ?sources=none     a new installation: no sources (the demo has five); ?sources=error: one of them failing;
@@ -198,8 +198,9 @@ async function start() {
   }
   if (preview.lang && (locales as readonly string[]).includes(preview.lang)) {
     store.setPreference('locale', preview.lang as Locale);
-    setLocale(preview.lang as Locale);
   }
+  // Before the first screen draws and asks the backend, which answers in the language of the request.
+  setLocale(store.getState().preferences.locale);
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

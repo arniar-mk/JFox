@@ -17,6 +17,8 @@ export interface VerifyOptions {
   readonly sourceKey: string;
   readonly verificationId?: string;
   readonly hasConfirmation: boolean;
+  /** The interface language of whoever asked (`x-jfox-locale`), for the window's toolbar. */
+  readonly language?: string;
   readonly call: InnerCall;
   readonly onVerified: (sourceKey: string) => void;
   readonly signal?: AbortSignal;
@@ -30,9 +32,11 @@ export class VerificationCoordinator {
   private pendingWindow: VisibleWindowHandle | undefined;
   private readyWindow: VisibleWindowHandle | undefined;
   private readonly activeCloses = new Set<() => void>();
+  private language: string | undefined;
 
   /** Called synchronously by browser-worker when a visible window opens. */
   attachWindow(handle: VisibleWindowHandle): void {
+    handle.setState({ language: this.language });
     if (handle.purpose === 'verification') {
       this.pendingWindow = handle;
     }
@@ -53,6 +57,7 @@ export class VerificationCoordinator {
     const { sourceKey, hasConfirmation, call, onVerified, signal } = options;
     let verificationId = options.verificationId;
     this.pendingWindow = undefined;
+    this.language = options.language;
 
     const open = async (vid?: string) =>
       call('POST', '/api/v1/sources/' + segment(sourceKey) + '/verify-browser', {
@@ -109,7 +114,7 @@ export class VerificationCoordinator {
       const onDone = () => {
         if (finished || busy) return;
         busy = true;
-        handle.setState({ busy: true, message: '正在检查验证状态…' });
+        handle.setState({ busy: true, message: 'checking' });
         void call('POST', '/api/v1/source-logins/' + segment(loginId) + '/complete', { requestKey: requestKey() })
           .then((result) => {
             if (finished) return;
@@ -121,7 +126,7 @@ export class VerificationCoordinator {
             }
             if (result.status === 409) {
               busy = false;
-              handle.setState({ busy: false, message: '验证尚未通过，请在页面中完成后再点「完成验证」' });
+              handle.setState({ busy: false, message: 'unfinished' });
               return;
             }
             handle.close();
@@ -130,7 +135,7 @@ export class VerificationCoordinator {
           .catch(() => {
             if (finished) return;
             busy = false;
-            handle.setState({ busy: false, message: '检查验证状态失败，请重试' });
+            handle.setState({ busy: false, message: 'failed' });
           });
       };
 

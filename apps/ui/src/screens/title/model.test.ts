@@ -16,6 +16,10 @@ import {
   swipeStep,
 } from './model';
 import { groupStreamsBySource, streamOptionLabel } from './StreamPicker';
+import { setLocale } from '../../i18n';
+
+// The wording checked here is the Chinese one.
+setLocale('zh-CN');
 
 const NOW = Date.UTC(2026, 11, 14, 12);
 

@@ -50,7 +50,7 @@
     "click": "#settings-about section > div:nth-last-child(2) button",
     "only": "desktop"
   },
-  "settings-en": "?lang=en#/settings",
+  "settings-zh": "?lang=zh-CN#/settings",
   "settings-kinds": "?kinds=all&kind=animation#/settings",
   "settings-demo": { "hash": "?shell=darwin#/settings", "scrollTo": "#settings-about" },
   "settings-remote": "?client=phone&lock=open#/settings"

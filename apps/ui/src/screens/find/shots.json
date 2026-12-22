@@ -4,7 +4,7 @@
   "find-suggestions-recent": { "hash": "?seed=several#/find", "focus": "header input[type=search]" },
   "find-query-recent": { "hash": "?seed=several#/find?q=演员甲", "focus": "header input[type=search]" },
   "find-filters": { "hash": "#/find", "click": "main [aria-haspopup=dialog]" },
-  "find-save": { "hash": "#/find", "click": "main [aria-label='收藏《雪国旅舍》']" },
+  "find-save": { "hash": "#/find", "click": "main [aria-label='Save “雪国の宿”']" },
   "find-card-hint": {
     "hash": "#/find",
     "only": "desktop",

@@ -24,6 +24,9 @@ import {
   titleName,
 } from './format';
 
+// The wording checked here is the Chinese one.
+setLocale('zh-CN');
+
 describe('t', () => {
   it('returns plain strings and fills placeholders', () => {
     expect(t('nav.home')).toBe('首页');
@@ -230,6 +233,9 @@ describe('a second language', () => {
       expect(t('unit.minutes', { n: 118 })).toBe('118 min');
       expect(tKind('meta.cast', 'animation')).toBe('Voice cast');
       expect(formatEpisode({ season: 2, number: 3, label: null })).toBe('S2 E3');
+      expect(formatMonthDay('2025-11-28')).toBe('Nov 28');
+      expect(formatDate('2025-11-28')).toBe('Nov 28, 2025');
+      expect(languageName('zh')).toBe('Chinese');
       // Whatever is not translated (yet) falls back to zh-CN instead of showing its key.
       const untranslated = Object.keys(zhCN).find((key) => !(key in en));
       if (untranslated) {
@@ -252,6 +258,7 @@ describe('a second language', () => {
     setLocale('es');
     try {
       expect(describeToken({ type: 'genre', value: '制服誘惑' })).toBe('Género: Uniforme');
+      expect(formatDate('2025-11-28')).toBe('28 nov 2025');
     } finally {
       setLocale('zh-CN');
     }

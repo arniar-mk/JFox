@@ -9,6 +9,10 @@ import { MockApi } from './mockApi';
 import { hasSubtitles, playableKey } from './types';
 import { selectContinueWatching, selectSignals } from '../state/userStore';
 import { describeReason, describeToken } from '../i18n/format';
+import { setLocale } from '../i18n';
+
+// The wording checked here is the Chinese one.
+setLocale('zh-CN');
 
 const NOW = new Date(2026, 11, 13, 22, 0).getTime();
 const api = () => new MockApi({ now: () => NOW });

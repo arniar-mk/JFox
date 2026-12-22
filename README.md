@@ -7,8 +7,25 @@ A desktop and web media player with multi-source plugins and bilingual subtitles
 - **Plugins for many sources.** Sources are plugins from repositories you add yourself. Each runs in a QuickJS sandbox, and all of them share one home page, one search with filters, one cast directory and one stream picker.
 - **Bilingual subtitles.** Two `.srt` or `.vtt` files are matched line by line and shown together, with a timeline of the dialogue and a searchable list of lines.
 - **Local playback.** Play a video file from your computer with your own subtitles, offline.
-- **Three languages.** The interface comes in English, Simplified Chinese and Spanish.
-- **Runs on your computer.** The macOS app is built on Electron, with its own local backend that checks itself at every start.
+- **Phone access.** Scan a code on the same Wi-Fi, choose Allow on the computer, and use the same library on your phone. Saved titles and watch progress stay in step, and a phone can be removed at any time.
+- **Your language.** The interface starts in English. Simplified Chinese and Spanish are in Settings, under Interface language.
+- **Runs on your computer.** The macOS and Windows app is built on Electron, with its own local backend that checks itself at every start.
+
+## Download
+
+Get the installer from [Releases](https://github.com/arniar-mk/JFox/releases). GitHub builds it from the source of that version, and `SHA256SUMS.txt` lists the checksums.
+
+| System | File |
+| --- | --- |
+| macOS 13 or later, Apple silicon | `JFox-<version>-arm64.dmg` |
+| Windows 10 or later, 64-bit | `JFox-<version>-x64-setup.exe` |
+
+The installers are not code-signed, so the system asks once before the first start:
+
+- **macOS:** open JFox once and choose Done when it is blocked. Then go to System Settings → Privacy & Security and choose Open Anyway.
+- **Windows:** when "Windows protected your PC" appears, choose More info → Run anyway. When you turn on phone access, the firewall asks whether JFox may use the network: allow private networks.
+
+JFox says in Settings when there is a newer version and opens its download page. Install it over the old one; your library stays.
 
 ## Add sources
 
@@ -40,6 +57,14 @@ pnpm build
 ```
 
 The desktop app and its build scripts are in [`desktop/`](desktop/README.md), the interface guide in [`docs/FRONTEND.md`](docs/FRONTEND.md).
+
+GitHub runs every check and builds both installers on each push. To publish a version:
+
+```bash
+node scripts/version.mjs 0.2.0    # sets the version everywhere; commit it
+git tag -a v0.2.0                 # the text of the tag becomes the release notes
+git push origin main v0.2.0
+```
 
 ## License
 

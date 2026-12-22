@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureSummary } from '../../data/fixtures/catalog';
 import { describeChange, inSentence, rowLead } from './text';
+import { setLocale } from '../../i18n';
+
+// The wording checked here is the Chinese one.
+setLocale('zh-CN');
 
 describe('inSentence', () => {
   it('sets a Latin name off with spaces and leaves a Chinese or Japanese one alone', () => {

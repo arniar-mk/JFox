@@ -2,7 +2,7 @@
   "library-animation": "?kinds=all&kind=animation#/library",
   "library-first-run": "?seed=empty&sources=none#/library",
   "library-loading": "?latency=hold#/library",
-  "library-en": "?lang=en#/library",
+  "library-zh": "?lang=zh-CN#/library",
   "library-hover": {
     "hash": "#/library",
     "hover": "#library-favourites li a"

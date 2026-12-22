@@ -35,7 +35,7 @@ pnpm --filter @jfox/<name> typecheck            # one library
 | --- | --- |
 | `?kinds=all` `&kind=animation` | animation on offer (phase 2), and start there |
 | `?lock=1` · `?lock=open` | a passcode is set: locked (lock screen) · unlocked (Settings' lock rows) |
-| `?lang=en` | English (shell and Home only) |
+| `?lang=zh-CN` · `?lang=es` | another interface language than English, which a new user starts with |
 | `?shell=darwin` | laid out as inside the desktop shell |
 | `?catalogue=large` · `?catalogue=broken` | the sources hold a hundred titles more, so lists have further pages · the first request for each further page fails |
 | `?latency=hold` · `?latency=800` | content calls never answer (loading states) · answer after 800 ms. The shell's catalogue and app lock still answer. |
@@ -281,6 +281,7 @@ The mock's subtitle library tells one story: index 317 was synced 38 minutes bef
 ## Conventions
 
 - No UI kit, CSS framework, icon library, web font or runtime network request. Plain CSS Modules, camelCase class names, tokens only.
+- The app starts in English (`DEFAULT_LOCALE` in `i18n/index.ts`) and keeps what the user chooses in Settings. zh-CN stays the language the keys are written in: a catalogue that lacks a key falls back to it, and `messages.test.ts` wants every key in all three.
 - Every user-visible string goes through `t('key', params)` or `tKind('base', kind, params)` (`base.live-action` and `base.animation`: 演员 or 声优). Keys and parameters are type-checked. Formatters in `i18n/format.ts`: `formatRuntime` `formatClock` `formatList` `formatMonthDay` `formatDate` `formatMoment` `formatAgo` (刚刚, 12 分钟前, 3 小时前, 昨天, 4 天前, then a date) `spaceBefore` (the space after a time or a code before a Chinese word: `今天 21:40 用过`) `formatCount` `formatBytes` `formatOffset` `formatEpisode` `formatTitleRef` `languageName` (zh, ja, en, ko) `localized` `titleName` `describeReason` `describeToken` `describeVariant` (a code's variant: 中字版) `describeAlignment` (an alignment's decision: 已自动对齐); `keepRefsTogether(text)` for a sentence that wraps (a code or a `《name》` in it stays on one line). Shared strings worth knowing: `action.undo`, `control.value` (`{label}：{value}`). A second language: fill `en` in your `messages.ts` (missing keys fall back to zh-CN). Only `offeredLocales` (zh-CN today) may be offered in Settings.
 - Chinese typography: full-width punctuation, a space between CJK and Latin letters or digits (`118 分钟`), `、` in lists, a title named in a sentence as ` JFX-188 ` or `《夜之车站》` (`formatTitleRef`), `num` on anything numeric that lines up.
 - Content is fictional and safe for work everywhere, fixtures and tests included: 演员甲, JFX-204, 片商一. No real names, brands or sites.

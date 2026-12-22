@@ -117,7 +117,7 @@ export const en: ScreenMessages<typeof zhCN> = {
   'subtitles.count.unit': 'titles',
   'subtitles.never': 'Not synced yet',
   'subtitles.size': '{size} used',
-  'subtitles.lastSync': 'Last synced {when}',
+  'subtitles.lastSync': 'Last synced: {when}',
   'subtitles.index': 'Index v{n}',
   'subtitles.syncNow': 'Sync now',
   'subtitles.syncAgain': 'Sync again',
@@ -135,7 +135,7 @@ export const en: ScreenMessages<typeof zhCN> = {
   'subtitles.failed.at': 'Stopped {when}',
 
   'subtitles.schedule': 'Sync schedule',
-  'subtitles.schedule.daily': 'Daily automatically',
+  'subtitles.schedule.daily': 'Daily',
   'subtitles.schedule.manual': 'Manual only',
 
   'subtitles.recent': 'Recent updates',
@@ -232,7 +232,7 @@ export const es: ScreenMessages<typeof zhCN> = {
   'subtitles.recent': 'Actualizaciones recientes',
   'subtitles.recent.none': 'Sin actualizaciones recientes',
   'subtitles.change.added': 'Añadido',
-  'subtitles.change.languageAdded': 'Subtítulos en {language} añadidos',
+  'subtitles.change.languageAdded': 'Subtítulos añadidos: {language}',
   'subtitles.change.retranslated': '{language} retraducido',
   'subtitles.change.retimed': 'Sincronización ajustada',
   'subtitles.change.revision': '{change}, v{n}',

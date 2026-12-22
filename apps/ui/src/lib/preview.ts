@@ -23,8 +23,8 @@ export const PREVIEW_SWITCHES = {
   kind: ['animation', 'live-action'],
   /** `1`: a passcode is set and the app starts locked. `open`: a passcode is set, unlocked. */
   lock: ['1', 'open'],
-  /** The English catalogue (complete for the shell and Home only). */
-  lang: ['en', 'zh-CN'],
+  /** The interface language. A new user starts in English. */
+  lang: ['en', 'zh-CN', 'es'],
   /** Laid out as inside the desktop shell on that platform. */
   shell: ['darwin', 'win32', 'linux'],
   /** Every content call takes this long (ms), or never answers (`hold`): loading states. */

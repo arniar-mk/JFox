@@ -88,7 +88,7 @@ describe('one state for the computer and its phones', () => {
     const old = createUserStore({ storage: memory(), storageKey: 'p' });
     old.toggleFavourite(title('JFX-204'));
     old.recordProgress(watch('JFX-101', 900_000));
-    old.setPreference('locale', 'en');
+    old.setPreference('locale', 'zh-CN');
     old.setPreference('volume', 0.2);
     old.setPreference('incognito', true);
     const computer = device(server, true, memory({ p: JSON.stringify(old.getState()) }));
@@ -99,7 +99,7 @@ describe('one state for the computer and its phones', () => {
     await phone.sync.ready;
     expect(ids(phone.store.getState())).toEqual(['JFX-204']);
     expect(phone.store.getState().history).toEqual(['JFX-101']);
-    expect(phone.store.getState().preferences).toEqual({ ...EMPTY_USER_STATE.preferences, locale: 'en' });
+    expect(phone.store.getState().preferences).toEqual({ ...EMPTY_USER_STATE.preferences, locale: 'zh-CN' });
   });
 
   it('carries a change over in both directions, and leaves preferences where they are', async () => {

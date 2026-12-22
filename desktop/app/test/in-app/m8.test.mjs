@@ -120,11 +120,12 @@ describe('M8 end to end in the app window', () => {
     await removeEverySource(api);
     await go(ui, '#/sources');
     await until(() => inPage(ui, "Boolean(document.querySelector('main input[type=url]'))"), { label: 'the address field' });
-    await shows(ui, ['还没有来源']);
+    await shows(ui, ['No sources yet']);
     await capture(ui, 'sources-no-sources');
     await go(ui, '#/');
-    await shows(ui, ['还没有来源', '添加来源']);
+    await shows(ui, ['No sources yet', 'Add a source']);
     await capture(ui, 'home-no-sources');
+    assert.equal(await inPage(ui, 'document.documentElement.lang'), 'en', 'somebody new starts in English');
   });
 
   test('1. R17 previews the repository with hosts and permissions (spec M8 5.1); R18 installs jfoxmock and jfoxmock-meta; Home, on screen, follows', async () => {
@@ -151,7 +152,7 @@ describe('M8 end to end in the app window', () => {
     // Home after adding the sources: their latest titles (what a person lands on). The window
     // has stayed on Home: it follows the sources (their event) without being opened again.
     assert.deepEqual((await api.get('/api/v1/jfox/home?kind=live-action')).json.latest.map((title) => title.id), ['MOCK-101', 'MOCK-102', 'MOCK-103', 'MOCK-104', 'MOCK-105']);
-    await shows(ui, ['来源上新', 'カラーバーの午後', 'MOCK-105'], { timeoutMs: 15_000, label: 'Home shows the latest of the new sources' });
+    await shows(ui, ['New on your sources', 'カラーバーの午後', 'MOCK-105'], { timeoutMs: 15_000, label: 'Home shows the latest of the new sources' });
     await capture(ui, 'home-latest');
   });
 
@@ -161,10 +162,10 @@ describe('M8 end to end in the app window', () => {
     await capture(ui, 'sources-installed');
     const rowOf = (name) => inPage(ui, `[...document.querySelectorAll('li')].map((row) => row.innerText).find((row) => row.split('\\n')[0].trim().startsWith(${JSON.stringify(name)}) && !row.includes('JFox Mock Info')) ?? ''`);
     await enable('jfoxmock', false);
-    await until(async () => (await rowOf('JFox Mock')).includes('已停用'), { timeoutMs: 5000, label: 'the row says the source is off' });
+    await until(async () => (await rowOf('JFox Mock')).includes('Off'), { timeoutMs: 5000, label: 'the row says the source is off' });
     await capture(ui, 'sources-off');
     await enable('jfoxmock', true);
-    await until(async () => !(await rowOf('JFox Mock')).includes('已停用'), { timeoutMs: 5000, label: 'the row says the source is on' });
+    await until(async () => !(await rowOf('JFox Mock')).includes('Off'), { timeoutMs: 5000, label: 'the row says the source is on' });
     await capture(ui, 'sources-on');
   });
 
@@ -237,10 +238,10 @@ describe('M8 end to end in the app window', () => {
       assert.deepEqual((await api.get('/api/v1/jfox/titles/MOCK-101/streams')).json.streams, []);
       await go(ui, '#/title/MOCK-101');
       // The metadata source is still on: the way out is to manage the sources, not to add one.
-      await shows(ui, ['カラーバーの午後', '没有可用的线路', '管理来源'], { timeoutMs: 30_000 });
+      await shows(ui, ['カラーバーの午後', 'No streams available', 'Manage sources'], { timeoutMs: 30_000 });
       await capture(ui, 'title-source-off');
       await go(ui, '#/play/MOCK-101?stream=' + encodeURIComponent(mp4.id));
-      await shows(ui, ['没有可用的线路', '查看来源'], { timeoutMs: 30_000 });
+      await shows(ui, ['No stream available', 'Sources'], { timeoutMs: 30_000 });
       assert.equal(await inPage(ui, "Boolean(document.querySelector('video'))"), false, 'no player without a stream');
       await capture(ui, 'play-source-off');
     } finally {
@@ -290,7 +291,7 @@ describe('M8 end to end in the app window', () => {
       await go(ui, '#/');
       await go(ui, '#/sources');
       await shows(ui, ['JFox Mock Browser'], { timeoutMs: 15_000 });
-      assert.equal((await text(ui)).includes('需要更新版本的 JFox'), false);
+      assert.equal((await text(ui)).includes('needs a newer JFox'), false);
       const checked = await api.post('/api/v1/jfox/sources/jfoxmock-browser/check', {});
       assert.equal(checked.status, 200);
       assert.equal(checked.json.source.health, 'ok');
@@ -300,34 +301,34 @@ describe('M8 end to end in the app window', () => {
     }
   });
 
-  test('8. needs-verification: the Sources screen offers 打开验证窗口; title, player and Find show the way to Sources; cleared, it plays', async () => {
+  test('8. needs-verification: the Sources screen offers the verification window; title, player and Find show the way to Sources; cleared, it plays', async () => {
     await mock.control('POST', '/state', { challengeApi: true });
     try {
       const checked = (await api.post('/api/v1/jfox/sources/jfoxmock/check', {})).json.source;
       assert.equal(checked.health, 'needs-verification');
       await go(ui, '#/sources');
-      await shows(ui, ['需要验证', '打开验证窗口'], { timeoutMs: 5000, label: '需要验证 and 打开验证窗口 on the Sources screen' });
+      await shows(ui, ['Needs verification', 'Open verification window'], { timeoutMs: 5000, label: 'Needs verification and its button on the Sources screen' });
       await capture(ui, 'sources-needs-verification');
       await go(ui, '#/title/MOCK-102');
-      await shows(ui, ['来源需要验证', '查看来源'], { timeoutMs: 30_000, label: 'the needs-verification state with the way to Sources' });
+      await shows(ui, ['A source needs verification', 'View sources'], { timeoutMs: 30_000, label: 'the needs-verification state with the way to Sources' });
       await capture(ui, 'title-needs-verification');
       await go(ui, '#/play/MOCK-102');
-      await shows(ui, ['来源需要验证', '查看来源'], { timeoutMs: 30_000, label: 'the player says the source needs verification' });
+      await shows(ui, ['A source needs verification', 'Sources'], { timeoutMs: 30_000, label: 'the player says the source needs verification' });
       await capture(ui, 'play-needs-verification');
       // A word no title has: only the sites could have answered it, and they ask for their check.
       await go(ui, '#/find?q=' + encodeURIComponent('verification-wanted'));
-      await shows(ui, ['来源需要验证', '查看来源'], { timeoutMs: 30_000, label: 'Find says the source needs verification' });
+      await shows(ui, ['A source needs verification', 'View sources'], { timeoutMs: 30_000, label: 'Find says the source needs verification' });
       await capture(ui, 'find-needs-verification');
     } finally {
       await mock.control('POST', '/state', { challengeApi: false });
     }
     // Each source keeps what its last call found (Find above met the check on the metadata
-    // source too) until it is checked again, as a person would with 立即检查.
+    // source too) until it is checked again, as a person would with Check now.
     for (const id of ['jfoxmock', 'jfoxmock-meta']) assert.equal((await api.post('/api/v1/jfox/sources/' + id + '/check', {})).json.source.health, 'ok', id);
     await go(ui, '#/sources');
     await until(async () => {
       const page = await text(ui);
-      return page.includes('JFox Mock Info') && !page.includes('需要验证');
+      return page.includes('JFox Mock Info') && !page.includes('Needs verification');
     }, { timeoutMs: 5000, label: 'both rows, neither asking for verification' });
     await capture(ui, 'sources-verified-again');
     await go(ui, '#/play/MOCK-102');
@@ -341,19 +342,19 @@ describe('M8 end to end in the app window', () => {
     await capture(ui, 'play-MOCK-102');
   });
 
-  test('9. 演示数据 (development builds): with its flag the window runs the demo, marked in the sidebar, on a profile of its own; without it, the backend again', async () => {
+  test('9. Demo data (development builds): with its flag the window runs the demo, marked in the sidebar, on a profile of its own; without it, the backend again', async () => {
     await go(ui, '#/settings');
-    await shows(ui, ['演示数据']);
+    await shows(ui, ['Demo data']);
     await scrollTo(ui, '#settings-about');
     await capture(ui, 'settings-demo-off');
     await go(ui, '#/');
     // Home leads with what was being watched: the steps before this one played two titles.
-    await shows(ui, ['接着看'], { timeoutMs: 30_000 });
+    await shows(ui, ['Continue watching'], { timeoutMs: 30_000 });
     const profile = await inPage(ui, "localStorage.getItem('jfox.profile')");
     assert.ok(profile, 'the real profile exists');
-    // What the switch does (Settings › 关于 writes the flag, then starts the page again); the switch itself takes a click.
+    // What the switch does (Settings › About writes the flag, then starts the page again); the switch itself takes a click.
     await inPage(ui, "localStorage.setItem('jfox.demo', '1'); location.reload(); true");
-    await shows(ui, ['演示数据'], { timeoutMs: 30_000, label: 'the demo marker in the sidebar' });
+    await shows(ui, ['Demo data'], { timeoutMs: 30_000, label: 'the demo marker in the sidebar' });
     await capture(ui, 'home-demo');
     await go(ui, '#/sources');
     await shows(ui, ['来源 A', '资料库 A'], { label: 'the demo sources' });
@@ -363,7 +364,7 @@ describe('M8 end to end in the app window', () => {
     await inPage(ui, "localStorage.removeItem('jfox.demo'); location.reload(); true");
     await until(async () => {
       const page = await text(ui);
-      return page.includes('接着看') && !page.includes('演示数据');
+      return page.includes('Continue watching') && !page.includes('Demo data');
     }, { timeoutMs: 30_000, label: 'the backend again, without the marker' });
     await capture(ui, 'home-demo-off');
     assert.equal(await inPage(ui, "localStorage.getItem('jfox.profile')"), profile, 'the demo left the real profile as it was');

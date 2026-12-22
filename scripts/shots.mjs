@@ -107,8 +107,9 @@ const ROUTES = {
   'kit-focus': { hash: '#/_kit', scrollTo: '#kit-fields', focus: '#kit-fields input', press: ['Tab', 'Tab'] },
   /** The lock screen, instead of the app. */
   lock: '?lock=1#/',
-  /** The English catalogue (shell and Home), to check Latin string widths. */
-  en: '?lang=en#/',
+  /** The other languages (every other state shows English, as a new user sees it). */
+  zh: '?lang=zh-CN#/',
+  es: '?lang=es#/',
   /** Inside the desktop shell on macOS: room for the window buttons at the top left of the sidebar. */
   shell: '?shell=darwin#/',
   /** ... and on Windows: the same at the top right, beside the top bar. */

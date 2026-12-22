@@ -18,7 +18,7 @@
   "play-line": "#/play/JFX-204?line=2566.9&stream=video-b:1080",
   "play-speed": {
     "hash": "#/play/JFX-204?t=2568.4",
-    "focus": "button[aria-haspopup=menu][aria-label='播放速度']",
+    "focus": "button[aria-haspopup=menu][aria-label='Speed']",
     "press": ["Enter", "ArrowDown", "ArrowDown", "Enter"]
   },
   "play-lines-keys": {
@@ -45,7 +45,7 @@
   "play-shell": "?shell=darwin#/play/JFX-204?t=2568.4",
   "play-streams": {
     "hash": "#/play/JFX-204?t=2568.4&stream=video-b:1080",
-    "focus": "button[aria-haspopup=menu][aria-label='线路']",
+    "focus": "button[aria-haspopup=menu][aria-label='Stream']",
     "press": ["Enter"]
   },
   "play-from-start": "#/play/JFX-204?from=start",

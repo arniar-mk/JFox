@@ -425,23 +425,23 @@ try {
   const staged = await waitFor(
     'the three files to be laid out',
     // The video is named by its title (the file name without .mp4); each subtitle file by its name and its count of lines.
-    `(() => { const text = document.body.innerText; const ready = text.includes('jfox-check-clip') && text.includes('jfox-check-clip.zh.srt') && text.includes('jfox-check-clip.ja.srt') && (text.match(/5\\s*句/g) || []).length >= 2 && !text.includes('正在读取');
-       const play = [...document.querySelectorAll('button')].find((button) => button.textContent.trim() === '播放');
+    `(() => { const text = document.body.innerText; const ready = text.includes('jfox-check-clip') && text.includes('jfox-check-clip.zh.srt') && text.includes('jfox-check-clip.ja.srt') && (text.match(/5\\s*lines/g) || []).length >= 2 && !text.includes('Reading');
+       const play = [...document.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Play');
        return ready && play && !play.disabled ? text.replace(/\\s+/g, ' ').slice(0, 400) : null; })()`,
   );
   check('the page took the video and both subtitle files through its own file input (5 lines read from each)', Boolean(staged), staged.slice(0, 200));
   facts.screenshots.picker = await screenshot('play-local-picker.png');
 
   // JFox's own Play button (lint EXEMPT: JFox's own window, never a source page).
-  await evaluate(`(() => { [...document.querySelectorAll('button')].find((button) => button.textContent.trim() === '播放').click(); return true; })()`);
+  await evaluate(`(() => { [...document.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Play').click(); return true; })()`);
   // The player, not the picker's preview: its seek slider (the dialogue band) and a video playing a blob: address.
-  await waitFor('the player', `Boolean(document.querySelector('[role="slider"][aria-label="播放进度"]') && document.querySelector('video') && (document.querySelector('video').currentSrc || '').startsWith('blob:'))`);
+  await waitFor('the player', `Boolean(document.querySelector('[role="slider"][aria-label="Position"]') && document.querySelector('video') && (document.querySelector('video').currentSrc || '').startsWith('blob:'))`);
   await sleep(500);
   const startedPaused = await evaluate(`document.querySelector('video').paused`);
   if (startedPaused) {
     // No real user activation in a scripted run, so the player waits for its own play control.
-    await waitFor('the player play control', `Boolean(document.querySelector('button[aria-label="播放"]'))`);
-    await evaluate(`(() => { document.querySelector('button[aria-label="播放"]').click(); return true; })()`);
+    await waitFor('the player play control', `Boolean(document.querySelector('button[aria-label="Play"]'))`);
+    await evaluate(`(() => { document.querySelector('button[aria-label="Play"]').click(); return true; })()`);
   }
 
   const SAMPLE = `(() => {
@@ -452,7 +452,7 @@ try {
     const shown = [...document.querySelectorAll('p[lang]')]
       .filter((p) => { const r = p.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top >= box.top && r.bottom <= box.bottom + 2 && r.left >= box.left - 2 && r.right <= box.right + 2 && getComputedStyle(p).visibility !== 'hidden'; })
       .map((p) => [p.lang, p.textContent.trim()]);
-    const band = document.querySelector('[role="slider"][aria-label="播放进度"]');
+    const band = document.querySelector('[role="slider"][aria-label="Position"]');
     // The band paints its dialogue runs as a gradient on an element inside the seek slider.
   const painted = band ? [...band.querySelectorAll('*')].map((element) => getComputedStyle(element).backgroundImage).filter((image) => image.includes('gradient')) : [];
     return { t: video.currentTime, paused: video.paused, ready: video.readyState, error: video.error ? video.error.code : null, size: [video.videoWidth, video.videoHeight], duration: video.duration,

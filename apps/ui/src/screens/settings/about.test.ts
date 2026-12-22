@@ -10,7 +10,7 @@ describe('the About group', () => {
   });
 
   it('tells one build of a version from another, where the build says which it is', () => {
-    expect(buildLabel('092fe76 2026-12-22')).toMatch(/12.*22.* · 092fe76$/);
+    expect(buildLabel('092fe76 2026-12-22')).toBe('Dec 22, 2026 · 092fe76');
     expect(buildLabel('092fe76+ 2026-12-22')).toMatch(/ · 092fe76\+$/);
     expect(buildLabel('')).toBeNull();
     expect(buildLabel('yesterday')).toBeNull();

@@ -10,7 +10,7 @@
   },
   "home-recommended-next": {
     "hash": "#/",
-    "click": "section[aria-labelledby=home-recommended] button[aria-label=下一页]",
+    "click": "section[aria-labelledby=home-recommended] button[aria-label=Next]",
     "wait": 600
   },
   "home-recommended-hint": {

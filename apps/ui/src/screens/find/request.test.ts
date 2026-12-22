@@ -33,6 +33,9 @@ import {
   withoutToken,
 } from './request';
 
+// The wording checked here is the Chinese one.
+setLocale('zh-CN');
+
 const released: FilterToken = { type: 'releasedFrom', year: 2024 };
 const genre: FilterToken = { type: 'genre', value: '剧情' };
 const chinese: FilterToken = { type: 'subtitleLanguage', value: 'zh' };

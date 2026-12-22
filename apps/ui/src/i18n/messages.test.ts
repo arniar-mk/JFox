@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { en, enSources } from './en';
 import { es, esSources } from './es';
-import { locales, offeredLocales } from './index';
+import { getLocale, locales, offeredLocales } from './index';
 import { zhCN, zhCNSources } from './zh-CN';
+import { EMPTY_USER_STATE } from '../state/userStore';
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
 
@@ -73,8 +74,10 @@ describe('second and third languages', () => {
     expect(Object.keys(es).sort()).toEqual(zhKeys);
   });
 
-  it('registers and offers zh-CN, en, and es', () => {
-    expect(locales).toEqual(['zh-CN', 'en', 'es']);
-    expect(offeredLocales).toEqual(['zh-CN', 'en', 'es']);
+  it('offers English, Chinese and Spanish, and starts a new user in English', () => {
+    expect([...locales].sort()).toEqual([...offeredLocales].sort());
+    expect(offeredLocales).toEqual(['en', 'zh-CN', 'es']);
+    expect(getLocale()).toBe('en');
+    expect(EMPTY_USER_STATE.preferences.locale).toBe('en');
   });
 });

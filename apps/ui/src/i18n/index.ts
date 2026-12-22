@@ -27,16 +27,19 @@ type KindBaseOf<K> = K extends `${infer Base}.live-action`
 /** Keys that exist once per content kind: `x.live-action` and `x.animation`. */
 export type KindMessageBase = KindBaseOf<MessageKey>;
 
+/** What somebody opening JFox for the first time sees, until they choose another in Settings. */
+export const DEFAULT_LOCALE: Locale = 'en';
+
 /** zh-CN is the source language and always complete; the others fall back to it key by key. */
 const catalogues: Record<Locale, Readonly<Partial<Record<string, string>>>> = { 'zh-CN': zhCN, en, es };
-let locale: Locale = 'zh-CN';
-let messages: Readonly<Partial<Record<string, string>>> = zhCN;
+let locale: Locale = DEFAULT_LOCALE;
+let messages: Readonly<Partial<Record<string, string>>> = catalogues[DEFAULT_LOCALE];
 const listeners = new Set<() => void>();
 
 /** Every language with a catalogue. */
 export const locales = Object.keys(catalogues) as Locale[];
 /** Languages offered in Settings. */
-export const offeredLocales: readonly Locale[] = ['zh-CN', 'en', 'es'];
+export const offeredLocales: readonly Locale[] = ['en', 'zh-CN', 'es'];
 
 export function getLocale(): Locale {
   return locale;

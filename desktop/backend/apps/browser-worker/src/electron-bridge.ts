@@ -116,7 +116,10 @@ export interface ToolbarState {
   readonly purpose: 'verification' | 'login';
   readonly origin: string;
   readonly busy: boolean;
-  readonly message?: string;
+  /** Which sentence the toolbar shows; its words are the toolbar's own (app/static/verify-toolbar.js). */
+  readonly message?: 'checking' | 'unfinished' | 'failed';
+  /** The interface language, as the UI names it (`en`, `zh-CN`, `es`). English when it is not known. */
+  readonly language?: string;
 }
 
 export interface VisibleWindowHandle {

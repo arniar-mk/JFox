@@ -165,6 +165,7 @@ export function registerSourceRoutes(app: FastifyInstance, hooks: ShellHooks, jf
       const verificationId = jfox.sessions.getVerificationId(session, source.key, jfox.now());
       const network = record(source.manifest.network);
       const hasConfirmation = network.confirmation !== undefined && network.confirmation !== null;
+      const locale = request.headers['x-jfox-locale'];
       const controller = new AbortController();
       const onClose = () => {
         if (!reply.raw.writableEnded) controller.abort();
@@ -175,6 +176,7 @@ export function registerSourceRoutes(app: FastifyInstance, hooks: ShellHooks, jf
           sourceKey: source.key,
           verificationId,
           hasConfirmation,
+          language: typeof locale === 'string' ? locale : undefined,
           call,
           signal: controller.signal,
           onVerified: (key) => {

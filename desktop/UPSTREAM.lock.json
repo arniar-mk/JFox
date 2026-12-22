@@ -772,7 +772,7 @@
   "jfoxFiles": [
     {
       "path": "backend/apps/browser-worker/src/electron-bridge.ts",
-      "sha256": "dd6676e06e3960163ae038f84f258edd02c05736b1c21475680051ab0a40a5da"
+      "sha256": "33a6bee01c8b639506978283f842f2892937c9153013179df09a4cfafbf0d143"
     },
     {
       "path": "backend/apps/browser-worker/src/page-impl.ts",
@@ -800,7 +800,7 @@
     },
     {
       "path": "backend/apps/browser-worker/src/visible-window.ts",
-      "sha256": "88d6642bdb57b0242d5842128eefec159ab48d98ca7ce63533bf5f4fe857dc65"
+      "sha256": "7d512f7fbc6977fc20066af3e466d0fd89400e1115ee2dc4eef2a5ef36943607"
     }
   ],
   "notCarriedOver": [

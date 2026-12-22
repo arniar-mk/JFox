@@ -12,7 +12,7 @@
 // Zero real sites contacted, zero synthetic input (gate-events.operated === 0).
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { installThroughJfox, jfoxSession, removeEverySource, shell, sleep, until } from './helpers.mjs';
+import { electron, inPage, installThroughJfox, jfoxSession, removeEverySource, shell, sleep, until } from './helpers.mjs';
 
 describe('M6 browser transport and M7 visible verification/login windows', () => {
   let mock;
@@ -23,6 +23,17 @@ describe('M6 browser transport and M7 visible verification/login windows', () =>
     const entries = (await mock.control('GET', '/log?kind=request')).entries;
     return pathFilter ? entries.filter((entry) => entry.path === pathFilter) : entries;
   };
+
+  /** What the verification window's toolbar says, once it has been told what it is for. */
+  const toolbarWords = () =>
+    until(
+      async () => {
+        const webContents = electron.webContents.getAllWebContents().find((one) => one.getURL().endsWith('/verify-toolbar.html'));
+        const words = webContents && (await inPage({ webContents }, `['badge', 'message', 'cancel', 'done'].map((id) => document.getElementById(id).textContent).concat(document.getElementById('origin').textContent && document.documentElement.lang)`));
+        return words?.at(-1) ? words : undefined;
+      },
+      { timeoutMs: 10_000, label: 'the words of the verification toolbar' },
+    );
 
   before(async () => {
     mock = shell.mock;
@@ -143,10 +154,13 @@ describe('M6 browser transport and M7 visible verification/login windows', () =>
       handle = await until(() => shell.verifier.activeWindow, { timeoutMs: 15_000, label: 'visible verification window' });
       await until(async () => (await mock.control('GET', '/visitors')).visitors.length > 0, { timeoutMs: 10_000, label: 'gate visitor registered' });
 
+      assert.deepEqual(await toolbarWords(), ['Verification', '', 'Cancel', 'Done', 'en']);
+
       // Clicking Done before clearing keeps the window open (upstream 409).
       handle.triggerDone();
       await sleep(400);
       assert.equal(handle.isClosed(), false, 'window stays open when gate is not cleared');
+      assert.deepEqual(await toolbarWords(), ['Verification', 'Not verified yet. Finish on the page first.', 'Cancel', 'Done', 'en']);
 
       // Clear challenge, wait for page to load the age gate, then clear age gate.
       await mock.control('POST', '/visitors/clear', { gate: 'challenge' });
@@ -188,10 +202,12 @@ describe('M6 browser transport and M7 visible verification/login windows', () =>
     assert.equal(gatedAfter.json.items.length, 5);
 
     // Cancel path closes the window and resolves cleanly without changing state to error.
-    const cancelPromise = api.post('/api/v1/jfox/sources/jfoxmock-gate/verify', {});
+    // Asked for by an interface in Chinese, the window is in Chinese.
+    const cancelPromise = jfoxSession({ 'x-jfox-locale': 'zh-CN' }).post('/api/v1/jfox/sources/jfoxmock-gate/verify', {});
     let cancelHandle;
     try {
       cancelHandle = await until(() => shell.verifier.activeWindow, { timeoutMs: 15_000, label: 'second verification window' });
+      assert.deepEqual(await toolbarWords(), ['站点验证', '', '取消', '完成验证', 'zh-CN']);
       cancelHandle.triggerCancel();
       const cancelled = await cancelPromise;
       assert.equal(cancelled.status, 200, cancelled.text);

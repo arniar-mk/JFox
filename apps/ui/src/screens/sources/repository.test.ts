@@ -12,6 +12,10 @@ import {
   describeStatus,
 } from './format';
 import { checkRepository, chosenAtFirst, confirmation, heldBack, installable } from './repository';
+import { setLocale } from '../../i18n';
+
+// The wording checked here is the Chinese one.
+setLocale('zh-CN');
 
 const NOW = new Date(2026, 11, 14, 15, 0).getTime();
 

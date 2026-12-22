@@ -10,6 +10,10 @@ import {
   referenceActivity,
   toStreamAlignment,
 } from './alignment';
+import { setLocale } from '../i18n';
+
+// The wording checked here is the Chinese one.
+setLocale('zh-CN');
 
 /** Phrases of dialogue at uneven places over `minutes`, seeded. */
 function dialogue(minutes: number, seed = 7): Interval[] {

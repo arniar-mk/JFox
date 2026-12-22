@@ -1,6 +1,6 @@
 import { classifyHistory } from '@jfox/recommend';
 import type { ContentKind, LanguageCode } from '@jfox/subtitle-core';
-import type { Locale } from '../i18n';
+import { DEFAULT_LOCALE, type Locale } from '../i18n';
 import {
   playableKey,
   sameFollow,
@@ -237,7 +237,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   subtitleSync: 'daily',
   coverBlur: false,
   incognito: false,
-  locale: 'zh-CN',
+  locale: DEFAULT_LOCALE,
   contentKind: 'live-action',
 };
 
