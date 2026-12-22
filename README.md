@@ -58,12 +58,13 @@ pnpm build
 
 The desktop app and its build scripts are in [`desktop/`](desktop/README.md), the interface guide in [`docs/FRONTEND.md`](docs/FRONTEND.md).
 
-GitHub runs every check and builds both installers on each push. To publish a version:
+GitHub runs every check and builds both installers on each push. A version tag publishes the installers of a commit whose checks have passed:
 
 ```bash
 node scripts/version.mjs 0.2.0    # sets the version everywhere; commit it
+git push origin main              # wait until the checks have passed
 git tag -a v0.2.0                 # the text of the tag becomes the release notes
-git push origin main v0.2.0
+git push origin v0.2.0
 ```
 
 ## License

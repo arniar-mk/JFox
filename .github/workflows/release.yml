@@ -1,9 +1,12 @@
-# A version tag (v0.2.0) publishes that version: the same checks as every push, then the apps
-# they built, with their SHA-256 sums, as a release. The text of the tag is the release's text:
+# A version tag (v0.2.0) publishes that version: the apps that the checks of this very commit
+# built and passed, with their SHA-256 sums, as a release. Nothing is built again, so what is
+# published is what was checked. The text of the tag is the release's text:
 #
-#   node scripts/version.mjs 0.2.0      sets the version everywhere; commit it
+#   node scripts/version.mjs 0.2.0      sets the version everywhere; commit and push it
 #   git tag -a v0.2.0                   the first line is the title, the rest what is new
-#   git push origin main v0.2.0
+#   git push origin v0.2.0              once the checks of that commit have passed
+#
+# The checks keep the apps for 7 days. A tag that came too early: run this again afterwards.
 name: Release
 
 on:
@@ -18,38 +21,35 @@ defaults:
     shell: bash
 
 jobs:
-  version:
-    name: Version
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The tag names the version the app itself reports.
-      - run: node scripts/version.mjs --check "${GITHUB_REF_NAME#v}"
-
-  check:
-    needs: version
-    uses: ./.github/workflows/check.yml
-
   publish:
     name: Publish
-    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       # --notes-from-tag reads the annotated tag, which a shallow checkout of a tag leaves out.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - run: git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: '*-app'
-          path: apps
-          merge-multiple: true
+      # The tag names the version the app itself reports.
+      - run: node scripts/version.mjs --check "${GITHUB_REF_NAME#v}"
+      # Only runs of a push: those of a pull request build a merge, not this commit.
+      - name: Get the apps that passed
+        run: |
+          commit=$(git rev-parse "$GITHUB_REF_NAME^{commit}")
+          run=$(gh run list --workflow check.yml --event push --commit "$commit" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$run" ]; then
+            echo "::error::The checks of $commit have not passed yet. Run this again when they have."
+            exit 1
+          fi
+          echo "from the checks: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+          gh run download "$run" --pattern '*-app' --dir built
+          mkdir apps
+          mv "built/mac-app/JFox-${GITHUB_REF_NAME#v}-arm64.dmg" "built/windows-app/JFox-${GITHUB_REF_NAME#v}-x64-setup.exe" apps/
       - run: cd apps && sha256sum * | tee SHA256SUMS.txt
       - run: gh release create "$GITHUB_REF_NAME" apps/* --verify-tag --notes-from-tag --title "JFox ${GITHUB_REF_NAME#v}"
-        env:
-          GH_TOKEN: ${{ github.token }}
