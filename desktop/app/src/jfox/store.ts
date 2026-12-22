@@ -10,7 +10,8 @@
 //   changes        which titles changed in which revision (the features deltas, R2)
 //   source_health  the last observed health of each source
 //   app_lock       the passcode hash and the wrong-passcode count and wait
-//   devices        the phones allowed on this computer, by the hash of their token
+//   devices        the phones allowed on this computer, and the address each was last used from
+//   device_keys    the tokens a phone is known by, hashed: one for each browser it uses
 //   user_state     favourites, follows, progress …, shared by the computer and its phones
 //
 // This module does not import 'electron'.
@@ -18,7 +19,28 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
+
+// One phone may hold several tokens: its browser's, its Home Screen's.
+const SCHEMA_V4 = `
+ALTER TABLE devices RENAME TO devices_v3;
+CREATE TABLE devices (
+  id        TEXT PRIMARY KEY,
+  name      TEXT NOT NULL,
+  kind      TEXT NOT NULL CHECK (kind IN ('phone', 'tablet', 'computer')),
+  paired_at INTEGER NOT NULL,
+  seen_at   INTEGER,
+  address   TEXT
+);
+CREATE TABLE device_keys (
+  token_hash TEXT PRIMARY KEY,
+  device_id  TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  used_at    INTEGER NOT NULL
+);
+INSERT INTO devices (id, name, kind, paired_at, seen_at) SELECT id, name, kind, paired_at, seen_at FROM devices_v3;
+INSERT INTO device_keys (token_hash, device_id, used_at) SELECT token_hash, id, COALESCE(seen_at, paired_at) FROM devices_v3;
+DROP TABLE devices_v3;
+`;
 
 const SCHEMA_V3 = `
 CREATE TABLE devices (
@@ -100,6 +122,7 @@ const MIGRATIONS: ReadonlyArray<readonly [number, string]> = [
   [1, SCHEMA_V1],
   [2, SCHEMA_V2],
   [3, SCHEMA_V3],
+  [4, SCHEMA_V4],
 ];
 
 export class StoreError extends Error {

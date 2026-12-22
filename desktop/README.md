@@ -330,12 +330,22 @@ itself never listens anywhere else, and there is one of it, with one set of hook
 | the peer is in a private IPv4 network (`network.ts`) | the connection is closed |
 | `Host` is exactly the address listened on (a web page that rebinds its name) | 403 |
 | `Origin` of anything that changes something is that address | 403 |
-| the `jfox_device` cookie is a paired device (its SHA-256 is in the `devices` table) | the pairing page, or 401 with `x-jfox-unpaired` |
+| the `jfox_device` cookie is a paired device's (its SHA-256 is in the `device_keys` table) | the pairing page, or 401 with `x-jfox-unpaired` |
 | the route is on the allow-list and not one of the `computer` audience | 404 |
 
 - **Pairing**: the QR code holds the address and a 6-character code (one use, 10 minutes); the
   phone then waits until somebody at the computer presses 允许. 20 wrong codes a minute close
   pairing for that minute.
+- **The same phone again**: 允许 is asked for once for each phone. A scanner opens the page in a
+  view of its own, whose cookies go with it, and a Home Screen icon keeps its cookies apart
+  from the browser's, so one phone may hold several tokens. Without one it is known by its
+  sort (iPhone, Android ...) and the address it was last used from (30 days at most): it is let
+  in with the code on the screen, or without a code for ten minutes after it was last let in
+  at the computer, which is when the page moves from the scanner to the browser. The address
+  alone lets nobody in after that: the router may have given it to another phone.
+- **On the Home Screen**: both pages name a manifest and an icon (`app/static/pair/`), served to
+  anyone, because a phone fetches them without its cookie. The start page opens without the
+  browser's bars.
 - **A phone never gets** the gate cookie, the per-launch secrets or its upstream session: the
   listener adds them on the way in and takes them off on the way out. The application learns
   which device asks from a header only the listener can write, and refuses the `computer`

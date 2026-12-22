@@ -7,7 +7,7 @@ import { PREVIEWS_ENABLED } from './preview';
  * Which `Api` the interface runs on, and where it keeps the user's profile.
  * Decided once, by main.tsx, before anything renders.
  *
- *   http   the desktop backend: the app's own window, or a page JFox served
+ *   http   the desktop backend: a release build, the app's own window, or a page JFox served
  *   demo   the demo data in the app's window (development builds only)
  *   mock   MockApi: Vite's dev server, `pnpm shots`, a file:// build, a `?shell=` preview
  */
@@ -17,7 +17,7 @@ export type ApiMode = 'http' | 'demo' | 'mock';
 export interface ApiModeInput {
   /** `window.jfoxDesktop` as read by `desktopShell()`; a `?shell=` preview reads `shell: 'preview'`. */
   readonly bridge: DesktopBridge | null;
-  /** `/__jfox/env.json` answered `{ backend: 'jfox', version: 1 }` (asked only without the electron bridge). */
+  /** `/__jfox/env.json` answered `{ backend: 'jfox', version: 1 }` (asked only in a development build, without the electron bridge). */
   readonly servedByJfox: boolean;
   /** `localStorage['jfox.demo']`. */
   readonly demoFlag: string | null;
@@ -28,7 +28,9 @@ export interface ApiModeInput {
 }
 
 export function selectApiMode(input: ApiModeInput): ApiMode {
-  if (input.bridge?.shell === 'electron') return input.development && input.demoFlag === '1' ? 'demo' : 'http';
+  // What ships is only ever served by JFox. A phone whose Wi-Fi is slow to come back must not end up in the demo data.
+  if (!input.development) return 'http';
+  if (input.bridge?.shell === 'electron') return input.demoFlag === '1' ? 'demo' : 'http';
   if (input.servedByJfox && !input.preview) return 'http';
   return 'mock';
 }

@@ -10,16 +10,25 @@
 // ten minutes; a new one then takes its place, and the one before stays good for ten more,
 // so that one being typed does not run out under the user's hands.
 //
+// The same phone again. 允许 is asked for once for each phone, not once for each browser on it
+// (phone/devices.ts knows a phone by its sort and address). A phone that is allowed already is
+// let in at once when it shows the code on the screen; and, for ten minutes after it was let
+// in, without one, because that is when the page moves on: from a scanner's own view to the
+// browser, from the browser to the Home Screen. A used code goes on standing for the phone
+// that used it, for the same reason. The address alone never lets anybody in after that: the
+// router may have given it to another phone.
+//
 // The computer's address may change (another Wi-Fi, a new lease): it is looked at every few
 // seconds while access is on, and the listener moves along. A phone then has to scan again:
 // its cookie belongs to the old address.
 //
 // This module does not import 'electron'.
 import { randomInt } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
 import type { Store } from '../jfox/store.js';
 import type { PhoneAccess as PhoneAccessState } from '../jfox/types.js';
 import { Devices, type DeviceLook } from './devices.js';
-import { PhoneListener, type ListenerTarget } from './listener.js';
+import { PhoneListener, type Asked, type ListenerTarget } from './listener.js';
 import { homeAddresses } from './network.js';
 
 export const CODE_MS = 10 * 60_000;
@@ -35,6 +44,8 @@ export interface PhoneOptions {
   readonly addresses?: () => readonly string[];
   readonly ports?: readonly number[];
   readonly lookEveryMs?: number;
+  /** The address a request comes from; the socket's. Tests, which are all on one, say another. */
+  readonly peer?: (request: IncomingMessage) => string;
 }
 
 export class PhoneAccessError extends Error {
@@ -49,12 +60,20 @@ interface Code {
   readonly at: number;
 }
 
+/** A code that was used, and the address it was used from. */
+interface UsedCode extends Code {
+  readonly address: string;
+}
+
 export class PhoneAccess {
   readonly devices: Devices;
   private target: ListenerTarget | undefined;
   private listener: PhoneListener | undefined;
   private address: string | null = null;
   private codes: Code[] = [];
+  private used: UsedCode[] = [];
+  /** When each device was last let in at the computer: by 允许, or with the code on the screen. */
+  private readonly letIn = new Map<string, number>();
   private timer: NodeJS.Timeout | undefined;
   /** Turning on, turning off and moving to another address, one at a time. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -97,6 +116,8 @@ export class PhoneAccess {
       if (enabled === this.enabled) return;
       this.store.setMeta(ENABLED, enabled ? '1' : '0');
       this.codes = [];
+      this.used = [];
+      this.letIn.clear();
       this.devices.forgetAsking();
       try {
         await this.settle();
@@ -112,6 +133,7 @@ export class PhoneAccess {
 
   approve(id: string): void {
     if (!this.devices.approve(id)) throw new PhoneAccessError('not-found');
+    this.letIn.set(id, this.now());
   }
 
   decline(id: string): void {
@@ -121,6 +143,7 @@ export class PhoneAccess {
   /** Forgets a device and ends what it has open, its media addresses included. */
   async remove(id: string): Promise<void> {
     if (!this.devices.remove(id)) throw new PhoneAccessError('not-found');
+    this.letIn.delete(id);
     await this.listener?.drop(id);
   }
 
@@ -174,9 +197,10 @@ export class PhoneAccess {
     if (address === null || !this.target) return;
     const listener = new PhoneListener(this.target, {
       find: (token) => this.devices.find(token),
-      seen: (id) => this.devices.seen(id),
-      ask: (code, look) => this.ask(code, look),
+      seen: (id, token, from) => this.devices.seen(id, token, from),
+      ask: (code, look, from) => this.ask(code, look, from),
       now: this.now,
+      peer: this.options.peer ?? ((request) => request.socket.remoteAddress ?? ''),
     });
     const kept = Number(this.store.meta(PORT) ?? 0);
     const ports = this.options.ports ?? PORTS;
@@ -186,8 +210,8 @@ export class PhoneAccess {
     this.address = address;
   }
 
-  private valid(): Code[] {
-    return this.codes.filter((code) => this.now() - code.at < 2 * CODE_MS);
+  private valid<T extends Code>(codes: readonly T[]): T[] {
+    return codes.filter((code) => this.now() - code.at < 2 * CODE_MS);
   }
 
   /** The code on the screen: a new one when the last ran out or was used. */
@@ -196,16 +220,35 @@ export class PhoneAccess {
     if (current && this.now() - current.at < CODE_MS) return current;
     const value = Array.from({ length: 6 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
     const next = { value, at: this.now() };
-    this.codes = [next, ...this.valid()].slice(0, 2);
+    this.codes = [next, ...this.valid(this.codes)].slice(0, 2);
     return next;
   }
 
-  private ask(value: string, look: DeviceLook): { token: string; name: string } | 'wrong' | 'full' {
-    const code = this.valid().find((one) => one.value === value);
-    if (!code) return 'wrong';
-    const asked = this.devices.ask(look);
+  /** `value` is '' for a phone that opened the page without a code. */
+  private ask(value: string, look: DeviceLook, address: string): Asked {
+    const code = this.valid(this.codes).find((one) => one.value === value);
+    const known = this.devices.knownAt(look, address);
+    if (known) {
+      const again = this.valid(this.used).some((one) => one.value === value && one.address === address);
+      const lately = this.now() - (this.letIn.get(known.id) ?? -Infinity) < CODE_MS;
+      const token = code || again || (known.state === 'paired' && lately) ? this.devices.join(known.id) : null;
+      if (token) {
+        if (code) {
+          this.use(code, address);
+          if (known.state === 'paired') this.letIn.set(known.id, this.now());
+        }
+        return { token, state: known.state, name: known.name };
+      }
+    }
+    if (!code) return value === '' ? 'none' : 'wrong';
+    const asked = this.devices.ask(look, address);
     if (!asked) return 'full';
+    this.use(code, address);
+    return { ...asked, state: 'pending' };
+  }
+
+  private use(code: Code, address: string): void {
     this.codes = this.codes.filter((one) => one !== code);
-    return asked;
+    this.used = [...this.valid(this.used), { ...code, address }];
   }
 }

@@ -8,3 +8,8 @@ import { ApiError } from '../data/api';
 export function needsVerification(error: unknown): boolean {
   return error instanceof ApiError && error.code === 'needs-verification';
 }
+
+/** Whether a request got no usable answer: the same request may do once the computer can be reached again. */
+export function isUnavailable(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'unavailable';
+}

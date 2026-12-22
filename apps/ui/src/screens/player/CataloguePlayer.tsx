@@ -10,6 +10,7 @@ import { t } from '../../i18n';
 import { editionLabel, qualityLabel } from '../../i18n/content';
 import { formatEpisode, formatOffset, localized, titleName } from '../../i18n/format';
 import { needsVerification } from '../../lib/apiErrors';
+import { connection } from '../../lib/connection';
 import { useAsync, useStable } from '../../lib/hooks';
 import { navigate } from '../../lib/navigation';
 import { config } from '../../lib/platform';
@@ -375,11 +376,14 @@ function Playback({
    * viewer stopped, playing. A stream that fails while it plays is opened
    * again from the same address, where it was and as it was (the backend
    * resolves it anew: its address at the site may have expired), within its
-   * budget (recovery.ts); after that the failure is shown.
+   * budget (recovery.ts); after that the failure is shown. A phone that was
+   * put away has lost the computer, not the stream: it goes on once the line
+   * is back (lib/connection.ts), which costs the stream nothing.
    */
   const media = stream.playback;
   const [element, setElement] = useState<HTMLVideoElement | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [cutOff, setCutOff] = useState(false);
   const [clock, setClock] = useState<MediaClock | null>(null);
   const budgets = useRef(new Map<string, RecoveryBudget>());
   const failedStreamsRef = useRef(new Set<string>());
@@ -441,13 +445,20 @@ function Playback({
       const budget = budgets.current.get(stream.id) ?? new RecoveryBudget();
       budgets.current.set(stream.id, budget);
       let retrying = false;
+      let stopWaiting = () => {};
       const unsubscribe = video.subscribe(() => {
         const snapshot = video.getSnapshot();
         budget.observe(snapshot.playing, Date.now());
         if (snapshot.status !== 'error') {
           wanted = !snapshot.paused;
-        } else if (!retrying && !unplayable) {
-          if (budget.take(Date.now())) {
+        } else if (!retrying) {
+          const early = !unplayable && connection.unsettled;
+          setCutOff(early);
+          if (unplayable) return;
+          if (early) {
+            retrying = true;
+            stopWaiting = connection.whenSettled(() => setAttempt((n) => n + 1));
+          } else if (budget.take(Date.now())) {
             retrying = true;
             setAttempt((n) => n + 1);
           } else {
@@ -468,6 +479,7 @@ function Playback({
       next = video;
       release = () => {
         unsubscribe();
+        stopWaiting();
         element.pause();
         detach();
       };
@@ -583,7 +595,13 @@ function Playback({
     </p>
   );
 
-  const failure = error && (
+  // A failure on the screen is tried again as well, once a line that was gone is back.
+  useEffect(
+    () => (error && error !== 'unsupported' ? connection.onOpen(() => setAttempt((n) => n + 1)) : undefined),
+    [error],
+  );
+
+  const failure = error && !cutOff && (
     <EmptyState
       size="inline"
       icon="warning"

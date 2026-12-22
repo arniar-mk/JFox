@@ -1,4 +1,5 @@
 import type { EventStreamFactory } from '../data/http';
+import type { Connection } from './connection';
 
 /*
  * The browser's side of HttpApi's platform services (HttpApi takes them as
@@ -14,9 +15,25 @@ export interface EventSourceLike {
   close(): void;
 }
 
+const OPEN = 1;
 const CLOSED = 2;
 /** How long to wait before opening the stream again after the browser gave up on it. */
 export const REOPEN_AFTER_MS = 5000;
+/** The same just after a phone was taken out again: it is on the Wi-Fi in a moment, and somebody waits. */
+export const REOPEN_SOON_MS = 1000;
+const SOON_FOR_MS = 20_000;
+/** Away for less than this the stream is still the one it was. */
+export const AWAY_MS = 3000;
+
+export interface EventSourceOptions {
+  readonly timers?: Pick<typeof globalThis, 'setTimeout' | 'clearTimeout'>;
+  /** The browser gave up on the stream: an answer that is not one. */
+  readonly onRefused?: () => void;
+  /** Told whether the computer can be reached. */
+  readonly connection?: Pick<Connection, 'returned' | 'lost' | 'open'>;
+  /** Says when the page is used again after it was put away (`watchReturn`). A phone cuts the stream meanwhile. */
+  readonly watchReturn?: (listener: (awayMs: number) => void) => () => void;
+}
 
 /**
  * HttpApi's event stream over `EventSource` (pass `window.EventSource`).
@@ -26,16 +43,19 @@ export const REOPEN_AFTER_MS = 5000;
  * not the stream: the backend restarting, refusing for a moment), the
  * adapter opens a new one a little later, so the stream keeps reconnecting
  * by itself, as HttpApi expects, until it is closed.
+ *
+ * With `watchReturn` a page that comes back opens a new stream at once: the
+ * one it had is cut, whatever it says of itself, and the browser may take its
+ * time to notice. Opening tells every screen to read again.
  */
 export function eventSourceStream(
   EventSourceImpl: new (url: string) => EventSourceLike,
-  timers: Pick<typeof globalThis, 'setTimeout' | 'clearTimeout'> = globalThis,
-  /** The browser gave up on the stream: an answer that is not one. */
-  onRefused: () => void = () => undefined,
+  { timers = globalThis, onRefused = () => undefined, connection, watchReturn }: EventSourceOptions = {},
 ): EventStreamFactory {
   return (url, handlers) => {
     let source: EventSourceLike | null = null;
     let reopen: ReturnType<typeof setTimeout> | null = null;
+    let backAt = -Infinity;
     const open = () => {
       reopen = null;
       const current = new EventSourceImpl(url);
@@ -43,24 +63,43 @@ export function eventSourceStream(
       current.addEventListener('change', (event) => {
         if (typeof event.data === 'string') handlers.onMessage(event.data);
       });
-      current.addEventListener('open', () => handlers.onOpen());
+      current.addEventListener('open', () => {
+        if (source !== current) return;
+        connection?.open();
+        handlers.onOpen();
+      });
       current.addEventListener('error', () => {
         if (source !== current) return;
+        connection?.lost();
         handlers.onError();
-        if (current.readyState === CLOSED) {
-          source = null;
-          reopen = timers.setTimeout(open, REOPEN_AFTER_MS);
-          onRefused();
-        }
+        const refused = current.readyState === CLOSED;
+        const soon = Date.now() - backAt < SOON_FOR_MS;
+        if (!refused && !soon) return;
+        current.close();
+        source = null;
+        reopen = timers.setTimeout(open, soon ? REOPEN_SOON_MS : REOPEN_AFTER_MS);
+        if (refused) onRefused();
       });
     };
+    const drop = () => {
+      if (reopen !== null) timers.clearTimeout(reopen);
+      reopen = null;
+      source?.close();
+      source = null;
+    };
     open();
+    const stopWatching = watchReturn?.((awayMs) => {
+      if (awayMs < AWAY_MS && source?.readyState === OPEN) return;
+      backAt = Date.now();
+      connection?.returned();
+      connection?.lost();
+      drop();
+      open();
+    });
     return {
       close() {
-        if (reopen !== null) timers.clearTimeout(reopen);
-        reopen = null;
-        source?.close();
-        source = null;
+        stopWatching?.();
+        drop();
       },
     };
   };

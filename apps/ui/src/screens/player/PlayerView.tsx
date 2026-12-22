@@ -127,7 +127,9 @@ export function PlayerView({
 
   const paused = useClockValue(clock, (snapshot) => snapshot.paused);
   const status = useClockValue(clock, (snapshot) => snapshot.status);
-  const waiting = useLingering((status === 'loading' || status === 'buffering') && !failure, 400);
+  // An error without its message is about to be tried again.
+  const busy = status === 'loading' || status === 'buffering' || status === 'error';
+  const waiting = useLingering(busy && !failure, 400);
   const chrome = useAutoHide(!paused && status !== 'error' && !failure);
   const [said, say] = useBriefNote();
   const [skipped, saySkipped] = useBriefNote(700);

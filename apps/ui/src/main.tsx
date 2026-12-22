@@ -22,6 +22,7 @@ import {
   type Profile,
 } from './lib/apiMode';
 import { CSRF_COOKIE, eventSourceStream, pairedFetch, readCookie } from './lib/browserBackend';
+import { connection, watchReturn } from './lib/connection';
 import { createDemoApi } from './lib/demoApi';
 import { mockOptions } from './lib/mockSetup';
 import { config, desktopShell, installDesktopShell, type DesktopBridge } from './lib/platform';
@@ -41,9 +42,10 @@ import { syncUserStore } from './state/userSync';
  * Which Api the app runs on is decided here, once, before anything renders
  * (lib/apiMode.ts):
  *
- *   http   the app's own window (the preload's bridge says `electron`), or a
- *          page JFox served (/__jfox/env.json): HttpApi on the page's origin,
- *          the profile under `jfox.profile`, starting from nobody
+ *   http   a release build, always; the app's own window (the preload's bridge
+ *          says `electron`), or a page JFox served (/__jfox/env.json): HttpApi
+ *          on the page's origin, the profile under `jfox.profile`, starting
+ *          from nobody
  *   demo   the app's window with 演示数据 on (Settings › 关于, development
  *          builds only): MockApi with the demo sources and viewer on keys of
  *          its own; the app lock stays the backend's
@@ -83,14 +85,19 @@ function safeStorage(): StorageLike | null {
 }
 
 /** The desktop backend, on this page's own origin. */
-function httpApi(): HttpApi {
+function httpApi(phone: boolean): HttpApi {
   // A phone removed on the computer: its page becomes the one that says how to pair.
   const fetch = pairedFetch(window.fetch.bind(window), () => window.location.reload());
   return new HttpApi({
     fetch,
-    // The stream itself does not say why it was refused: another request does.
-    events: eventSourceStream(window.EventSource, undefined, () => {
-      fetch(BACKEND_ENV_PATH, { cache: 'no-store' }).catch(() => undefined);
+    events: eventSourceStream(window.EventSource, {
+      // The stream itself does not say why it was refused: another request does.
+      onRefused: () => {
+        fetch(BACKEND_ENV_PATH, { cache: 'no-store' }).catch(() => undefined);
+      },
+      connection,
+      // The app's own window keeps its stream while it is hidden.
+      ...(phone ? { watchReturn } : {}),
     }),
     csrfToken: () => readCookie(document.cookie, CSRF_COOKIE),
   });
@@ -105,7 +112,7 @@ interface Setup {
 }
 
 function createApi({ mode, preview, bridge, storage, profile }: Setup): Api {
-  if (mode === 'http') return httpApi();
+  if (mode === 'http') return httpApi(bridge === null);
   const mock = new MockApi(
     mockOptions(preview, {
       client: isLocalClient(window.location, bridge !== null) ? 'computer' : 'phone',
@@ -116,7 +123,7 @@ function createApi({ mode, preview, bridge, storage, profile }: Setup): Api {
     }),
   );
   // Compiled out of a release build, which never runs the demo.
-  if (PREVIEWS_ENABLED && mode === 'demo') return createDemoApi(mock, httpApi());
+  if (PREVIEWS_ENABLED && mode === 'demo') return createDemoApi(mock, httpApi(false));
   return mock;
 }
 
@@ -135,6 +142,7 @@ async function start() {
 
   const storage = safeStorage();
   const servedByJfox =
+    PREVIEWS_ENABLED &&
     shouldProbeBackend({ bridge, protocol: window.location.protocol, preview: isPreview }) &&
     (await probeBackend(window.fetch.bind(window)));
   const mode = selectApiMode({

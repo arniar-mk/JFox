@@ -238,25 +238,42 @@ describe('revisions, the change log and orphans (spec M8 3.4, 3.5)', () => {
     store.close();
   });
 
-  test('schema 3 is created once; a newer schema is refused', () => {
+  test('schema 4 is created once; a newer schema is refused', () => {
     const { store, file } = open();
     assert.deepEqual(
       store.all("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map((row) => row.name),
-      ['app_lock', 'changes', 'devices', 'meta', 'source_health', 'source_verifications', 'titles', 'user_state', 'works'],
+      ['app_lock', 'changes', 'device_keys', 'devices', 'meta', 'source_health', 'source_verifications', 'titles', 'user_state', 'works'],
     );
-    assert.equal(store.meta('schema'), '3');
+    const layout = () => store.all("SELECT name, sql FROM sqlite_master WHERE tbl_name IN ('devices', 'device_keys') ORDER BY name").map((row) => ({ ...row }));
+    const fresh = layout();
+    assert.equal(store.meta('schema'), '4');
     assert.equal(store.get('PRAGMA journal_mode').journal_mode, 'wal');
     assert.equal(store.get('PRAGMA foreign_keys').foreign_keys, 1);
-    // A database of the version before (schema 2): the new tables arrive, the rest stays.
+    // A database of an earlier version (schema 2): the new tables arrive, the rest stays.
     store.setMeta('revision', '7');
-    store.db.exec('DROP TABLE devices; DROP TABLE user_state');
+    store.db.exec('DROP TABLE device_keys; DROP TABLE devices; DROP TABLE user_state');
     store.setMeta('schema', '2');
     store.close();
     const upgraded = new Store(file);
-    assert.deepEqual([upgraded.meta('schema'), upgraded.meta('revision')], ['3', '7']);
+    assert.deepEqual([upgraded.meta('schema'), upgraded.meta('revision')], ['4', '7']);
     assert.deepEqual([upgraded.all('SELECT * FROM devices'), upgraded.all('SELECT * FROM user_state')], [[], []]);
-    upgraded.setMeta('schema', '4');
+    // Schema 3 kept a phone's one token with the phone: it is still let in.
+    upgraded.db.exec(`
+      DROP TABLE device_keys; DROP TABLE devices;
+      CREATE TABLE devices (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('phone', 'tablet', 'computer')), paired_at INTEGER NOT NULL, seen_at INTEGER);
+      INSERT INTO devices VALUES ('a', 'hash-a', 'iPhone', 'phone', 10, 20), ('b', 'hash-b', 'iPhone (2)', 'phone', 30, NULL);
+    `);
+    upgraded.setMeta('schema', '3');
     upgraded.close();
+    const moved = new Store(file);
+    const rows = (sql) => moved.all(sql).map((row) => Object.values(row));
+    assert.deepEqual(rows('SELECT id, name, kind, paired_at, seen_at, address FROM devices ORDER BY id'), [['a', 'iPhone', 'phone', 10, 20, null], ['b', 'iPhone (2)', 'phone', 30, null, null]]);
+    assert.deepEqual(rows('SELECT device_id, token_hash, used_at FROM device_keys ORDER BY device_id'), [['a', 'hash-a', 20], ['b', 'hash-b', 30]]);
+    assert.deepEqual(moved.all("SELECT name, sql FROM sqlite_master WHERE tbl_name IN ('devices', 'device_keys') ORDER BY name").map((row) => ({ ...row })), fresh);
+    moved.db.exec("DELETE FROM devices WHERE id = 'a'");
+    assert.deepEqual(rows('SELECT device_id FROM device_keys'), [['b']], 'the tokens go with the phone');
+    moved.setMeta('schema', '5');
+    moved.close();
     assert.throws(() => new Store(file), { code: 'JFOX_DB_NEWER' });
   });
 });

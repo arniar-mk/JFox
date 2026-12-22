@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { isUnavailable } from './apiErrors';
+import { connection } from './connection';
 
 /** Below this width the layout is compact: tab bar instead of sidebar. Mirrors tokens.css. */
 export const COMPACT_QUERY = '(max-width: 859.98px)';
@@ -161,7 +163,8 @@ const LOADING = { status: 'loading', data: undefined, error: undefined, refreshi
  * Runs an async function and tracks its state. Re-runs when `deps` change and
  * keeps showing the previous result meanwhile (`refreshing` is true), so a
  * list does not flash empty on every change. A stale result never overwrites
- * a newer one. `reload` runs it again.
+ * a newer one. `reload` runs it again. What failed because the computer could
+ * not be reached runs again by itself once it can (a phone that comes back).
  */
 export function useAsync<T>(run: () => Promise<T>, deps: readonly unknown[]): AsyncState<T> & { reload: () => void } {
   const [state, setState] = useState<AsyncState<T>>(LOADING);
@@ -170,13 +173,17 @@ export function useAsync<T>(run: () => Promise<T>, deps: readonly unknown[]): As
   latest.current = run;
   useEffect(() => {
     let cancelled = false;
+    const before = connection.count;
     setState((previous) => (previous.status === 'ready' ? { ...previous, refreshing: true } : LOADING));
     latest.current().then(
       (data) => {
         if (!cancelled) setState({ status: 'ready', data, error: undefined, refreshing: false });
       },
       (error: unknown) => {
-        if (!cancelled) setState({ status: 'error', data: undefined, error, refreshing: false });
+        if (cancelled) return;
+        // The line came up while this was failing on the old one.
+        if (isUnavailable(error) && connection.count !== before) setTick((n) => n + 1);
+        else setState({ status: 'error', data: undefined, error, refreshing: false });
       },
     );
     return () => {
@@ -186,5 +193,7 @@ export function useAsync<T>(run: () => Promise<T>, deps: readonly unknown[]): As
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick]);
   const reload = useCallback(() => setTick((n) => n + 1), []);
+  const cutOff = state.status === 'error' && isUnavailable(state.error);
+  useEffect(() => (cutOff ? connection.onOpen(reload) : undefined), [cutOff, reload]);
   return { ...state, reload };
 }

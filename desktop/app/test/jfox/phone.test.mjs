@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { after, before, describe, test } from 'node:test';
 import { CODE_MS } from '../../dist/phone/access.js';
-import { lookOf, MAX_ASKING } from '../../dist/phone/devices.js';
+import { KNOWN_MS, lookOf, MAX_ASKING } from '../../dist/phone/devices.js';
 import { WRONG_CODES } from '../../dist/phone/listener.js';
 import { homeAddresses, isHomePeer } from '../../dist/phone/network.js';
 import { installFromMock, jfoxClient, refused } from './client.mjs';
@@ -14,17 +14,23 @@ import { startTestBackend } from './harness.mjs';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 
-/** A phone: sends exactly the headers it is told to, and keeps the cookie it is given. */
-function phoneAt(address) {
+/** Every phone of these tests is on the loopback address; the listener is told another one by this header. */
+const FROM = 'x-test-from';
+const peer = (request) => String(request.headers[FROM] ?? '192.168.7.1');
+let nextHost = 10;
+
+/** A phone: sends exactly the headers it is told to, and keeps the cookie it is given. Each has an address of its own. */
+function phoneAt(address, from = '192.168.7.' + nextHost++) {
   const origin = new URL(address).origin;
   const { hostname, port, host } = new URL(address);
   const phone = {
     origin,
     code: new URL(address).pathname.slice(1),
     cookie: null,
+    from,
     raw(method, path, { headers = {}, body, onAnswer } = {}) {
       return new Promise((resolve, reject) => {
-        const all = { host, 'user-agent': IPHONE, ...(phone.cookie ? { cookie: phone.cookie } : {}), ...(method === 'GET' || method === 'HEAD' ? {} : { origin, 'content-type': 'application/json' }), ...headers };
+        const all = { host, 'user-agent': IPHONE, [FROM]: phone.from, ...(phone.cookie ? { cookie: phone.cookie } : {}), ...(method === 'GET' || method === 'HEAD' ? {} : { origin, 'content-type': 'application/json' }), ...headers };
         for (const name of Object.keys(all)) if (all[name] === null) delete all[name];
         const outgoing = httpRequest({ hostname, port, method, path, headers: all, setHost: false, agent: false }, (answer) => {
           onAnswer?.(answer);
@@ -69,7 +75,7 @@ describe('phone access', () => {
   };
 
   before(async () => {
-    t = await startTestBackend({ jfox: { now: () => clock, phone: { addresses: () => addresses, ports: [0], lookEveryMs: 3_600_000 } } });
+    t = await startTestBackend({ jfox: { now: () => clock, phone: { addresses: () => addresses, ports: [0], lookEveryMs: 3_600_000, peer } } });
     api = jfoxClient(t.origin, t.gate);
     await installFromMock(api, t.mock, ['jfoxmock', 'jfoxmock-meta']);
     await api.get('/api/v1/jfox/home?kind=live-action');
@@ -100,6 +106,13 @@ describe('phone access', () => {
       assert.equal(page.headers['content-security-policy'], (await api.get('/')).headers.get('content-security-policy'));
     }
     for (const file of ['pair.js', 'pair.css']) assert.equal((await phone.get('/__jfox/pair/' + file)).status, 200);
+    // What it puts on its Home Screen, named by both pages.
+    const manifest = await phone.get('/__jfox/pair/app.webmanifest');
+    assert.deepEqual([manifest.headers['content-type'], manifest.json.display, manifest.json.start_url], ['application/manifest+json; charset=utf-8', 'standalone', '/']);
+    const icon = await phone.get(manifest.json.icons[0].src);
+    assert.deepEqual([icon.status, icon.headers['content-type'], icon.bytes.readUInt32BE(16)], [200, 'image/png', 512]);
+    const page = (await phone.get('/')).text;
+    for (const link of ['rel="manifest" href="/__jfox/pair/app.webmanifest"', 'rel="apple-touch-icon" href="/__jfox/pair/icon.png"']) assert.ok(page.includes(link), link);
     for (const path of ['/assets/index.js', '/__jfox/env.json', '/__jfox/pair/../env.json', '/__jfox/vendor/hls/hls.min.js', '/api/v1/session', '/api/v1/jfox/catalog', '/api/v1/jfox/phone-access', '/api/v1/jfox/user-state']) {
       const answer = await phone.get(path);
       assert.ok([401, 404].includes(answer.status), path + ' ' + answer.status);
@@ -254,6 +267,94 @@ describe('phone access', () => {
     await api.post('/api/v1/jfox/lock/passcode', { passcode: null, current: '2580' });
     assert.equal(await locked(phone), false);
   });
+  test('the same phone without its cookie: allowed once is allowed, with the code or just after', async () => {
+    const phone = await paired();
+    const count = (await access()).devices.length;
+    /** The same phone in a view that has no cookie of the others: a scanner's, the browser, the Home Screen. */
+    const view = (address) => phoneAt(address, phone.from);
+    const works = async (one) => (await one.get('/api/v1/jfox/catalog')).status === 200;
+
+    // Just let in: the page moves on to the browser, without a code or with the one it was opened with.
+    const browser = view(phone.origin + '/' + phone.code);
+    const moved = await browser.ask('');
+    assert.deepEqual([moved.status, moved.json], [200, { state: 'paired', name: (await access()).devices.find((device) => device.id === phone.id).name }]);
+    assert.match(moved.headers['set-cookie'][0], /^jfox_device=[\w-]{43}; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Strict$/);
+    const typed = view(phone.origin + '/' + phone.code);
+    assert.equal((await typed.ask()).json.state, 'paired');
+    assert.deepEqual([await works(phone), await works(browser), await works(typed)], [true, true, true]);
+
+    // Later the address says nothing any more: the code on the screen does, and is used up.
+    clock += 2 * CODE_MS;
+    const later = view(phone.origin + '/' + phone.code);
+    assert.deepEqual((await later.ask('')).json, { state: 'none', name: null });
+    assert.equal((await later.ask()).json.state, 'expired');
+    assert.equal(later.cookie, null);
+    const { address } = await access();
+    later.code = new URL(address).pathname.slice(1);
+    assert.equal((await later.ask()).json.state, 'paired');
+    assert.notEqual((await access()).address, address);
+    assert.deepEqual([await works(later), await works(phone)], [true, true]);
+
+    // Still one device on the computer; another sort of device, or another address, has to be allowed.
+    assert.equal((await access()).devices.length, count);
+    for (const other of [Object.assign(view((await access()).address), { agent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140 Mobile Safari/537.36' }), phoneAt((await access()).address)]) {
+      other.code = new URL((await access()).address).pathname.slice(1);
+      const asked = await other.post('/__jfox/pair/ask', { code: other.code }, other.agent ? { 'user-agent': other.agent } : {});
+      assert.equal(asked.json.state, 'pending');
+      const waiting = (await access()).devices.find((device) => device.state === 'pending');
+      await api.post('/api/v1/jfox/phone-access/devices/' + waiting.id + '/decline');
+    }
+
+    // Removed: all of its views at once, and it has to ask again.
+    await api.post('/api/v1/jfox/phone-access/devices/' + phone.id + '/remove');
+    assert.deepEqual([await works(phone), await works(browser), await works(typed), await works(later)], [false, false, false, false]);
+    assert.equal((await view(phone.origin + '/').ask('')).json.state, 'none');
+    const again = view((await access()).address);
+    assert.equal((await again.ask()).json.state, 'pending');
+    // The scanner's page asked, the browser goes on with it: one request, and one 允许 for both.
+    const second = view(phone.origin + '/' + again.code);
+    assert.equal((await second.ask()).json.state, 'pending');
+    const pending = (await access()).devices.filter((device) => device.state === 'pending');
+    assert.equal(pending.length, 1);
+    await api.post('/api/v1/jfox/phone-access/devices/' + pending[0].id + '/approve');
+    assert.deepEqual([await again.state(), await second.state()], ['paired', 'paired']);
+    await api.post('/api/v1/jfox/phone-access/devices/' + pending[0].id + '/remove');
+  });
+
+  test('an address that went to another phone, or was not used for long, says nothing', async () => {
+    const first = await paired();
+    const second = await paired();
+    // The router gave the first one's address to the second; the first is elsewhere now.
+    second.from = first.from;
+    assert.equal((await second.get('/api/v1/jfox/catalog')).status, 200);
+    const names = Object.fromEntries((await access()).devices.map((device) => [device.id, device.name]));
+    const scan = async (from) => {
+      const view = phoneAt((await access()).address, from);
+      return (await view.ask()).json;
+    };
+    assert.deepEqual(await scan(first.from), { state: 'paired', name: names[second.id] });
+    clock += KNOWN_MS + 1;
+    assert.equal((await scan(first.from)).state, 'pending');
+    for (const device of (await access()).devices.filter((one) => one.state === 'pending')) await api.post('/api/v1/jfox/phone-access/devices/' + device.id + '/decline');
+    // Its cookie is as good as before.
+    assert.equal((await second.get('/api/v1/jfox/catalog')).status, 200);
+  });
+
+  test('a phone scanned over and over keeps its other views, up to twenty', async () => {
+    const phone = await paired();
+    const views = [];
+    for (let n = 0; n < 22; n++) {
+      clock += 61_000;
+      // The browser is used now and then, the scanner's views never again.
+      assert.equal((await phone.get('/api/v1/jfox/catalog')).status, 200, 'view ' + n);
+      const view = phoneAt((await access()).address, phone.from);
+      assert.equal((await view.ask()).json.state, 'paired');
+      views.push(view);
+    }
+    const states = [];
+    for (const view of views) states.push(await view.state());
+    assert.deepEqual(states, [...Array(3).fill('none'), ...Array(19).fill('paired')]);
+  });
 
   test('the list on a phone: the paired ones, itself marked, and no way to let another in', async () => {
     const phone = await paired();
@@ -326,7 +427,7 @@ describe('phone access', () => {
     const { tmpdir } = await import('node:os');
     const { join } = await import('node:path');
     const userData = realpathSync(mkdtempSync(join(tmpdir(), 'jfox-backend-')));
-    const options = { userData, jfox: { now: () => clock, phone: { addresses: () => ['127.0.0.1'], ports: [0], lookEveryMs: 3_600_000 } } };
+    const options = { userData, jfox: { now: () => clock, phone: { addresses: () => ['127.0.0.1'], ports: [0], lookEveryMs: 3_600_000, peer } } };
     try {
       t = await startTestBackend(options);
       api = jfoxClient(t.origin, t.gate);

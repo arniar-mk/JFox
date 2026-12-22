@@ -196,7 +196,7 @@ function Pairing({ model, access }: { model: PhoneAccessModel; access: PhoneAcce
           {/* A device that waits has done the first two steps: the third is the one left. */}
           <Steps
             className={styles.steps}
-            steps={[t('phone.step.wifi'), t('phone.step.scan'), t('phone.step.allow')]}
+            steps={[t('phone.step.wifi'), t('phone.step.scan'), t('phone.step.allow'), t('phone.step.keep')]}
             done={pending.length > 0 ? 2 : 0}
           />
           {access.address && (
@@ -385,7 +385,7 @@ function PairingSkeleton() {
       <div className={styles.lead}>
         <Skeleton className={styles.code} width={size} height={size} radius="lg" />
         <div className={cx(styles.steps, styles.skeletonSteps)}>
-          {[230, 150, 170].map((width) => (
+          {[230, 150, 170, 210].map((width) => (
             <span key={width} className={styles.skeletonLine}>
               <Skeleton width={width} height={14} />
             </span>

@@ -47,7 +47,13 @@ const WITHHELD = new Set(['connection', 'keep-alive', 'proxy-connection', 'set-c
 /** The interface names its built files by their content, so a phone need not fetch them again. */
 const BUILT_FILE = /^\/assets\/[^/]+\.[a-z0-9]+$/i;
 /** The pairing page's own files, for anyone. */
-const PAIR_FILES: Readonly<Record<string, string>> = { 'pair.js': 'text/javascript; charset=utf-8', 'pair.css': 'text/css; charset=utf-8' };
+const PAIR_FILES: Readonly<Record<string, string>> = {
+  'pair.js': 'text/javascript; charset=utf-8',
+  'pair.css': 'text/css; charset=utf-8',
+  // Both pages name these two: what a phone puts on its Home Screen, fetched without a cookie.
+  'app.webmanifest': 'application/manifest+json; charset=utf-8',
+  'icon.png': 'image/png',
+};
 /** The code in an address the phone opened: `/K7M2QX`. */
 const CODE_PATH = /^\/([a-z0-9]{6})$/i;
 const MAX_PAIR_BODY = 1024;
@@ -71,11 +77,16 @@ export interface ListenerTarget {
 export interface ListenerRules {
   /** The device that holds the token of a cookie. */
   find(token: string | undefined): DeviceState | null;
-  seen(id: string): void;
-  /** A device shows a code and asks to be allowed. */
-  ask(code: string, look: ReturnType<typeof lookOf>): { token: string; name: string } | 'wrong' | 'full';
+  seen(id: string, token: string, address: string): void;
+  /** A device without a token asks to be let in, with the code it opened or '' for none. */
+  ask(code: string, look: ReturnType<typeof lookOf>, address: string): Asked;
   now(): number;
+  /** The address a request comes from. */
+  peer(request: IncomingMessage): string;
 }
+
+/** The token a device is to keep, and whether it is in already; `none`: it has no code and is not known. */
+export type Asked = { readonly token: string; readonly state: DeviceState['state']; readonly name: string } | 'none' | 'wrong' | 'full';
 
 interface Channel {
   session: string | undefined;
@@ -181,13 +192,13 @@ export class PhoneListener {
     const token = cookieValues(request.headers.cookie, DEVICE_COOKIE)[0];
     const device = this.rules.find(token);
     const api = path.startsWith('/api/') || path === '/api';
-    if (device?.state !== 'paired') {
+    if (!token || device?.state !== 'paired') {
       const page = reading && !api && !path.startsWith('/__jfox/') && !path.startsWith('/assets/');
       if (page) return this.page(request, response, 'index.html', 'text/html; charset=utf-8');
       response.setHeader(UNPAIRED_HEADER, '1');
       return this.refuse(request, response, 401, 'AUTH', 'auth');
     }
-    this.rules.seen(device.id);
+    this.rules.seen(device.id, token, this.rules.peer(request));
     // A paired phone that scans the code again is where it wanted to be.
     if (reading && CODE_PATH.test(path)) {
       response.writeHead(302, { location: '/', 'cache-control': 'no-store' }).end();
@@ -202,7 +213,7 @@ export class PhoneListener {
       return this.refuse(request, response, 404, 'NOT_FOUND', 'not_found');
     }
     // The cookie lasts as long as the phone is used now and then.
-    if (path === '/' && token) response.setHeader('set-cookie', this.cookie(token));
+    if (path === '/') response.setHeader('set-cookie', this.cookie(token));
     return this.forward(request, response, device.id, method, url, path);
   }
 
@@ -222,9 +233,6 @@ export class PhoneListener {
     // The same phone, still waiting or paired since: one request is enough.
     const known = this.rules.find(cookieValues(request.headers.cookie, DEVICE_COOKIE)[0]);
     if (known) return this.json(response, 200, { state: known.state, name: known.name });
-    const now = this.rules.now();
-    this.wrong = this.wrong.filter((at) => now - at < 60_000);
-    if (this.wrong.length >= WRONG_CODES) return this.json(response, 429, { state: 'later', name: null });
     let given: { code?: unknown; touch?: unknown };
     try {
       given = JSON.parse(await readBody(request, MAX_PAIR_BODY)) as typeof given;
@@ -232,14 +240,18 @@ export class PhoneListener {
       return this.refuse(request, response, 400, 'BAD_REQUEST', 'validation');
     }
     const code = typeof given?.code === 'string' ? given.code.toUpperCase() : '';
-    const asked = this.rules.ask(code, lookOf(request.headers['user-agent'], given?.touch === true));
+    const now = this.rules.now();
+    this.wrong = this.wrong.filter((at) => now - at < 60_000);
+    if (code && this.wrong.length >= WRONG_CODES) return this.json(response, 429, { state: 'later', name: null });
+    const asked = this.rules.ask(code, lookOf(request.headers['user-agent'], given?.touch === true), this.rules.peer(request));
+    if (asked === 'none') return this.json(response, 200, { state: 'none', name: null });
     if (asked === 'wrong') {
       this.wrong.push(now);
       return this.json(response, 403, { state: 'expired', name: null });
     }
     if (asked === 'full') return this.json(response, 429, { state: 'later', name: null });
     response.setHeader('set-cookie', this.cookie(asked.token));
-    return this.json(response, 200, { state: 'pending', name: asked.name });
+    return this.json(response, 200, { state: asked.state, name: asked.name });
   }
 
   private cookie(token: string): string {

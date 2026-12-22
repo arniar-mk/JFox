@@ -44,6 +44,12 @@ describe('selectApiMode', () => {
     expect(selectApiMode({ ...base, bridge: ELECTRON, preview: true })).toBe('http');
   });
 
+  it('runs a release build on the backend, whatever it could find out: a phone whose Wi-Fi is slow is not shown the demo', () => {
+    const release = { ...base, development: false };
+    for (const servedByJfox of [true, false])
+      for (const demoFlag of [null, '1']) expect(selectApiMode({ ...release, servedByJfox, demoFlag })).toBe('http');
+  });
+
   it('runs a page JFox served on the backend, unless a preview asks for the mock', () => {
     expect(selectApiMode({ ...base, servedByJfox: true })).toBe('http');
     expect(selectApiMode({ ...base, servedByJfox: true, preview: true })).toBe('mock');
