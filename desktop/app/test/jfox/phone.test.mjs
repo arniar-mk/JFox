@@ -9,6 +9,7 @@ import { lookOf, MAX_ASKING } from '../../dist/phone/devices.js';
 import { WRONG_CODES } from '../../dist/phone/listener.js';
 import { homeAddresses, isHomePeer } from '../../dist/phone/network.js';
 import { installFromMock, jfoxClient, refused } from './client.mjs';
+import { removeFolder } from './files.mjs';
 import { startTestBackend } from './harness.mjs';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
@@ -321,7 +322,7 @@ describe('phone access', () => {
     await t.stop.call({});
     await assert.rejects(phone.get('/'));
     // The data went with that backend: a fresh one, on a directory of its own.
-    const { mkdtempSync, realpathSync, rmSync } = await import('node:fs');
+    const { mkdtempSync, realpathSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const { join } = await import('node:path');
     const userData = realpathSync(mkdtempSync(join(tmpdir(), 'jfox-backend-')));
@@ -343,7 +344,7 @@ describe('phone access', () => {
       assert.equal((await api.get('/api/v1/jfox/catalog')).status, 200, 'the computer goes on');
     } finally {
       await t.stop();
-      rmSync(userData, { recursive: true, force: true, maxRetries: 3 });
+      await removeFolder(userData);
     }
   });
 });

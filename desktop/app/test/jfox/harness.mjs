@@ -9,7 +9,7 @@
 // mock source (tools/mock-source) is the only network: its CONNECT router is the backend's
 // proxy, and this process trusts its throw-away certificate authority and nothing else.
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -20,6 +20,7 @@ import { EventLoopMonitor } from '../../dist/debug-routes.js';
 import { choosePort } from '../../dist/settings.js';
 import { GATE_COOKIE } from '../../dist/shell-hooks.js';
 import { startMockSource } from '../../../tools/mock-source/src/index.mjs';
+import { removeFolder } from './files.mjs';
 
 export const appRoot = fileURLToPath(new URL('../../', import.meta.url)).replace(/[\\/]$/, '');
 export const desktopRoot = dirname(appRoot);
@@ -65,7 +66,7 @@ export async function startTestBackend(options = {}) {
   } catch (error) {
     eventLoop.stop();
     if (ownMock) await mock.close();
-    if (ownData) rmSync(userData, { recursive: true, force: true, maxRetries: 3 });
+    if (ownData) await removeFolder(userData);
     throw error;
   }
   let stopped;
@@ -82,7 +83,7 @@ export async function startTestBackend(options = {}) {
         } finally {
           eventLoop.stop();
           if (ownMock) await mock.close();
-          if (ownData) rmSync(userData, { recursive: true, force: true, maxRetries: 3 });
+          if (ownData) await removeFolder(userData);
         }
       })();
       return stopped;

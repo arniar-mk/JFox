@@ -1,10 +1,11 @@
 // Persistent EntityStore, CJK variant folding, cross-source alias linking and taxonomy resolution.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { EntityStore, extractNameVariants, foldEntityName } from '../../dist/jfox/entities.js';
+import { removeFolder } from './files.mjs';
 
 const source = (key) => ({ key });
 
@@ -25,7 +26,7 @@ describe('entity name folding and variant extraction', () => {
 });
 
 describe('EntityStore persistence and cross-source linking', () => {
-  test('extracts v1.1.0 namespace tags and legacy tag URLs, links solo-actor aliases, and persists to disk', () => {
+  test('extracts v1.1.0 namespace tags and legacy tag URLs, links solo-actor aliases, and persists to disk', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jfox-entities-'));
     const file = join(dir, 'entities.json');
     try {
@@ -76,7 +77,7 @@ describe('EntityStore persistence and cross-source linking', () => {
         '/cn/series/abc',
       );
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      await removeFolder(dir);
     }
   });
 });

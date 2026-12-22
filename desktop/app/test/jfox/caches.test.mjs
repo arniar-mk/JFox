@@ -3,13 +3,14 @@
 // candidates and the inspections drop what has expired when something new is kept. Media
 // failures mark a stream stale only for the session that owns it.
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { holdCandidate, INSPECTION_TTL_MS, recordInspection } from '../../dist/jfox/repositories.js';
 import { Jfox, WORD_TTL_MS } from '../../dist/jfox/service.js';
 import { IMAGES_TTL_MS, MAX_ENTRIES, MAX_SESSIONS, SESSION_IDLE_MS, Sessions, STREAMS_TTL_MS } from '../../dist/jfox/sessions.js';
+import { removeFolder } from './files.mjs';
 
 const play = (token) => ({ source: 's', authorization: null, issuedAt: 0, tokensIssued: 1, token, stale: false });
 
@@ -81,7 +82,7 @@ describe('per-session state', () => {
 });
 
 describe('words, candidates and inspections', () => {
-  test('a word kept drops the words older than their 10 minutes', () => {
+  test('a word kept drops the words older than their 10 minutes', async () => {
     const directory = realpathSync(mkdtempSync(join(tmpdir(), 'jfox-caches-')));
     let now = 1_000_000;
     const jfox = new Jfox({ database: join(directory, 'jfox.sqlite'), codesHash: 'test', now: () => now });
@@ -94,7 +95,7 @@ describe('words, candidates and inspections', () => {
       assert.deepEqual([...jfox.words.keys()], ['all\ns@1\nyounger', 'all\ns@1\nnew']);
     } finally {
       jfox.close();
-      rmSync(directory, { recursive: true, force: true });
+      await removeFolder(directory);
     }
   });
 

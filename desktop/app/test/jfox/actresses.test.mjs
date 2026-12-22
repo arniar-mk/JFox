@@ -1,12 +1,13 @@
 // Filter facets deduplication/search and AV actress directory fallback routes (R3b, R3c, R3d).
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { mergeActressRankingAnswers } from '../../dist/jfox/catalog.js';
 import { cleanEntityDisplay, EntityStore, foldEntityName } from '../../dist/jfox/entities.js';
 import { installFromMock, jfoxClient } from './client.mjs';
+import { removeFolder } from './files.mjs';
 import { startTestBackend } from './harness.mjs';
 
 describe('EntityStore directory helpers', () => {
@@ -16,7 +17,7 @@ describe('EntityStore directory helpers', () => {
     assert.equal(cleanEntityDisplay('  S1  NO.1 STYLE  '), 'S1 NO.1 STYLE');
   });
 
-  test('recordTaxonomyBatch stores directory entries and resolves paths', () => {
+  test('recordTaxonomyBatch stores directory entries and resolves paths', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jfox-tax-'));
     try {
       const store = new EntityStore(join(dir, 'entities.json'));
@@ -32,7 +33,7 @@ describe('EntityStore directory helpers', () => {
         ['/cn/actresses/shinoda-yu'],
       );
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      await removeFolder(dir);
     }
   });
 
@@ -43,7 +44,7 @@ describe('EntityStore directory helpers', () => {
     assert.equal(foldEntityName('蓮実クレア'), foldEntityName('莲实くれあ'));
   });
 
-  test('mergeActressRankingAnswers merges cross-script slugs, romanization, links aliases, and sorts by count', () => {
+  test('mergeActressRankingAnswers merges cross-script slugs, romanization, links aliases, and sorts by count', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jfox-merge-'));
     try {
       const store = new EntityStore(join(dir, 'entities.json'));
@@ -118,7 +119,7 @@ describe('EntityStore directory helpers', () => {
       );
       assert.deepEqual(page2.items, []);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      await removeFolder(dir);
     }
   });
 });

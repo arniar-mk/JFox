@@ -535,7 +535,8 @@ for (const item of created) {
   if (item.name === 'Preferences') spawnSync('defaults', ['delete', BUNDLE_ID], { stdio: 'ignore' });
   rmSync(item.path, { recursive: true, force: true });
 }
-if (!keep) rmSync(userData, { recursive: true, force: true });
+// Windows keeps a file of a program that has just ended for a moment longer.
+if (!keep) rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 check('the throw-away data directory is removed', keep || !existsSync(userData), keep ? 'kept: ' + userData : userData);
 
 const failed = results.filter((item) => !item.ok);

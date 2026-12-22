@@ -2,16 +2,17 @@
 // revisions and the change log, orphans and the codes re-key. Works are given as upstream
 // presents them; no core and no mock are needed.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { sourceInfo } from '../../dist/jfox/permissions.js';
 import { Store } from '../../dist/jfox/store.js';
 import { b64u, detectTitleLang, TitleStore, uncodedId } from '../../dist/jfox/titles.js';
+import { removeFolder } from './files.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'jfox-titles-'));
-after(() => rmSync(root, { recursive: true, force: true }));
+after(() => removeFolder(root));
 let counter = 0;
 
 const manifest = (key, extra = {}) => ({ key, name: key, version: '0.0.1', type: 'video', category: 'jav', language: 'ja', capabilities: { search: true, detail: true, videos: true }, ...extra });
