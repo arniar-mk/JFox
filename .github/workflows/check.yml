@@ -46,10 +46,8 @@ jobs:
 
   backend:
     name: Desktop backend
-    # An Intel Mac, as for the window below: only the app itself needs Apple silicon, and GitHub
-    # is short of those (a job that gets none in 15 minutes is cancelled).
-    runs-on: macos-15-intel
-    timeout-minutes: 40
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -78,9 +76,12 @@ jobs:
       - run: pnpm test:conformance
         working-directory: desktop
 
-  window:
-    name: App window
-    runs-on: macos-15-intel
+  mac:
+    name: Mac app
+    # All that needs a Mac is in this one job: GitHub is short of them, and cancels a job that
+    # gets none within 15 minutes (gh run rerun <run> --failed asks again). macos-latest is the
+    # one most others wait for.
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,31 +95,6 @@ jobs:
       - run: pnpm build:backend && pnpm build:shared && pnpm build:packages
         working-directory: desktop
       - run: pnpm test:app --only shell,debug,window,browser,m8 --soak 0
-        working-directory: desktop
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: window-checks
-          path: |
-            desktop/.tmp/shots
-            desktop/.tmp/m5
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 7
-
-  mac:
-    name: Mac app
-    # Not macos-latest, which more people wait for.
-    runs-on: macos-15
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - run: npm install --global pnpm@$PNPM_VERSION
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm install --frozen-lockfile
         working-directory: desktop
       - run: pnpm release:mac
         working-directory: desktop
@@ -134,7 +110,10 @@ jobs:
         if: failure()
         with:
           name: mac-app-checks
-          path: desktop/.tmp/release-check
+          path: |
+            desktop/.tmp/release-check
+            desktop/.tmp/shots
+            desktop/.tmp/m5
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
