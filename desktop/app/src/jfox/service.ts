@@ -25,6 +25,7 @@ import { Store } from './store.js';
 import { SubtitleStore } from './subtitles.js';
 import { TitleStore } from './titles.js';
 import type { ContentKind, PluginPreview, TitleSummary } from './types.js';
+import { UpdateChecker, type UpdateOptions } from './update.js';
 
 /** How long a route waits for its inner calls before it answers with what it has (spec M8 2.3). */
 export interface Deadlines {
@@ -61,6 +62,8 @@ export interface JfoxOptions {
   readonly capabilities?: { readonly browserSources?: boolean; readonly verificationWindow?: boolean; readonly subtitles?: boolean };
   readonly verifier?: VerificationCoordinator;
   readonly networkControl?: NetworkControl;
+  /** The version running and whether newer ones are looked for. Default: version 0.0.0, asked by hand only. */
+  readonly update?: UpdateOptions;
 }
 
 /** Continuation cursors for a live search word across aggregate and per-source calls. */
@@ -217,6 +220,7 @@ export class Jfox {
   readonly titles: TitleStore;
   readonly health: HealthStore;
   readonly lock: LockStore;
+  readonly update: UpdateChecker;
   readonly events = new EventBus();
   readonly sessions: Sessions;
   /** (scope, fingerprint, word) → what the word found; 10 minutes (rememberWord). */
@@ -305,6 +309,7 @@ export class Jfox {
         turnedGood: (source) => this.recovered(source),
       });
       this.lock = new LockStore(this.store, this.now, () => this.events.emit('app-lock'));
+      this.update = new UpdateChecker(this.store, options.update ?? { current: '0.0.0' }, this.now, () => this.events.emit('update'));
     } catch (error) {
       this.store.close();
       throw error;
@@ -586,6 +591,7 @@ export class Jfox {
   }
 
   close(): void {
+    this.update.close();
     this.events.closeAll();
     this.store.close();
   }

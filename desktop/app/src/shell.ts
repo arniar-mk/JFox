@@ -13,7 +13,8 @@
 //                    at the remembered size and place (<userData>/window-state.json)
 //
 // Nothing here contacts any site. The first network request of a launch is the first
-// source request the user causes.
+// source request the user causes, or, in a packaged app and at most once a day, the look
+// for a newer version of JFox (jfox/update.ts), which the user can turn off.
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -268,6 +269,8 @@ export class Shell {
             }, 150);
           },
         },
+        // Only the app as it is given to people looks for a newer version by itself.
+        update: { current: app.getVersion(), scheduled: this.options.packaged && !this.background && !this.options.test },
         attachBrowserExecutor: (core, jfox) => {
           const inner = new BrowserNetworkExecutor({
             adultConfirmed: () => {

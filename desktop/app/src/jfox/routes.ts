@@ -11,13 +11,15 @@
 //   R17-R18  repositories.ts inspect and install
 //   R19-R23  here            the app lock
 //   R24      here            change events
+//   R25-R27  here            the network proxy and the restart it needs
+//   R34-R36  here            a newer version of the app (update.ts)
 //
 // This module does not import 'electron'.
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ShellHooks } from '../shell-hooks.js';
 import { body } from './calls.js';
 import { registerCatalogRoutes } from './catalog.js';
-import { badRequest, jfoxError } from './errors.js';
+import { badRequest, jfoxError, unavailable } from './errors.js';
 import { registerImageRoutes } from './images.js';
 import { LockError } from './lock.js';
 import { registerRepositoryRoutes } from './repositories.js';
@@ -25,7 +27,7 @@ import type { Jfox } from './service.js';
 import { registerSourceRoutes } from './sources.js';
 import { registerStreamRoutes } from './streams.js';
 import { registerSubtitleRoutes } from './subtitles.js';
-import type { LockResponse, NetworkConfigResponse, RestartResponse, VerifyResponse } from './types.js';
+import type { LockResponse, NetworkConfigResponse, RestartResponse, UpdateResponse, VerifyResponse } from './types.js';
 
 function parseProxyUrl(value: unknown): string | null {
   if (value === null) return null;
@@ -133,6 +135,31 @@ export function registerJfoxRoutes(app: FastifyInstance, hooks: ShellHooks, jfox
       return { restarting: true };
     }
     return { restarting: false };
+  }, { audience: 'computer' });
+
+  // R34
+  hooks.route(app, 'GET', base + '/update', async (_request, reply): Promise<UpdateResponse> => {
+    noStore(reply);
+    return jfox.update.status();
+  }, { audience: 'computer' });
+
+  // R35
+  hooks.route(app, 'POST', base + '/update/check', async (request, reply): Promise<UpdateResponse> => {
+    body(request);
+    noStore(reply);
+    try {
+      return await jfox.update.check();
+    } catch {
+      throw unavailable('the releases could not be read');
+    }
+  }, { audience: 'computer' });
+
+  // R36
+  hooks.route(app, 'POST', base + '/update/automatic', async (request, reply): Promise<UpdateResponse> => {
+    const { automatic } = body(request);
+    if (typeof automatic !== 'boolean') throw badRequest('automatic must be true or false');
+    noStore(reply);
+    return jfox.update.setAutomatic(automatic);
   }, { audience: 'computer' });
 
   // R22

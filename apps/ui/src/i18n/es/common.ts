@@ -15,6 +15,7 @@ export const common: Readonly<Record<keyof typeof zh, string>> = {
   'nav.more': 'Más',
   'nav.follows': 'Siguiendo',
   'nav.phoneWaiting': 'Un dispositivo espera aprobación',
+  'nav.updateReady': 'Hay una versión nueva',
   'nav.demo': 'Datos de prueba',
   'nav.skip': 'Ir al contenido',
 

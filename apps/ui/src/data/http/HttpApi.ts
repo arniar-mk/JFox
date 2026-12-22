@@ -18,6 +18,7 @@ import type {
   ActressListRequest,
   ApiTopic,
   AppLockStatus,
+  AppUpdate,
   Catalog,
   CategoryOption,
   ContentKind,
@@ -169,6 +170,18 @@ function asNetworkConfig(body: unknown): NetworkConfig {
     typeof body.canRestart === 'boolean';
   if (!ok) throw transportError('BAD_RESPONSE');
   return body as unknown as NetworkConfig;
+}
+
+function asUpdate(body: unknown): AppUpdate {
+  const latest = isRecord(body) ? body.latest : undefined;
+  const ok =
+    isRecord(body) &&
+    typeof body.current === 'string' &&
+    (latest === null || (isRecord(latest) && typeof latest.version === 'string' && typeof latest.url === 'string')) &&
+    (body.checkedAt === null || typeof body.checkedAt === 'string') &&
+    typeof body.automatic === 'boolean';
+  if (!ok) throw transportError('BAD_RESPONSE');
+  return body as unknown as AppUpdate;
 }
 
 function asRepositoryCheck(body: unknown): RepositoryCheck {
@@ -760,6 +773,20 @@ export class HttpApi implements Api {
 
   async restartApp(): Promise<boolean> {
     return member(await this.#post('/app/restart', {}), 'restarting', (v): v is boolean => typeof v === 'boolean');
+  }
+
+  /* Updates (computer only) */
+
+  async getUpdate(): Promise<AppUpdate> {
+    return asUpdate(await this.#get('/update'));
+  }
+
+  async checkUpdate(): Promise<AppUpdate> {
+    return asUpdate(await this.#post('/update/check', {}));
+  }
+
+  async setUpdateChecks(automatic: boolean): Promise<AppUpdate> {
+    return asUpdate(await this.#post('/update/automatic', { automatic }));
   }
 
   /* Changes */

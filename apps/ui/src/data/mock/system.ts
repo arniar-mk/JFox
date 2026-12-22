@@ -1,6 +1,6 @@
 import type { Api } from '../api';
 import { PHONE_ADDRESS, REPOSITORIES, type PluginFixture } from '../fixtures/system';
-import type { AppLockStatus, NetworkConfig, PhoneAccess, PluginPreview, PluginState, Source } from '../types';
+import type { AppLockStatus, AppUpdate, NetworkConfig, PhoneAccess, PluginPreview, PluginState, Source } from '../types';
 import type { MockContext } from './context';
 
 type SourcesApi = Pick<
@@ -19,6 +19,7 @@ type PhoneApi = Pick<
 >;
 type LockApi = Pick<Api, 'getAppLock' | 'verifyAppLock' | 'setAppLock' | 'unlockApp' | 'lockApp'>;
 type NetworkApi = Pick<Api, 'getNetworkConfig' | 'setNetworkConfig' | 'restartApp'>;
+type UpdateApi = Pick<Api, 'getUpdate' | 'checkUpdate' | 'setUpdateChecks'>;
 
 /** `1.10.0` > `1.9.2`. Missing parts count as 0. */
 export function compareVersions(a: string, b: string): number {
@@ -424,5 +425,34 @@ export function createNetworkMock(ctx: MockContext): NetworkApi {
       return ctx.replyNow(snapshot());
     },
     restartApp: () => ctx.replyNow(false),
+  };
+}
+
+export function createUpdateMock(ctx: MockContext): UpdateApi {
+  const { newerVersion, appVersion } = ctx.options;
+  let automatic = true;
+  let checkedAt: string | null = newerVersion ? new Date(ctx.now()).toISOString() : null;
+  const snapshot = (): AppUpdate => ({
+    current: appVersion ?? '0.1.0',
+    latest: newerVersion
+      ? {
+          version: newerVersion,
+          url: `https://github.com/arniar-mk/JFox/releases/tag/v${newerVersion}`,
+          publishedAt: new Date(ctx.now()).toISOString(),
+        }
+      : null,
+    checkedAt,
+    automatic,
+  });
+  return {
+    getUpdate: () => ctx.replyNow(snapshot()),
+    checkUpdate: () => {
+      checkedAt = new Date(ctx.now()).toISOString();
+      return ctx.reply(snapshot());
+    },
+    setUpdateChecks: (next) => {
+      automatic = next;
+      return ctx.replyNow(snapshot());
+    },
   };
 }

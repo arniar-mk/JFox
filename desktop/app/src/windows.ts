@@ -22,12 +22,14 @@
 //   debug window  the developer debug page, on the same partition (development only).
 //
 // Rules for every webContents: navigation stays on the application's own origin, no new
-// windows, no <webview>, permissions denied except fullscreen for the UI origin, and a
+// windows (a link of the UI window to a page of JFox's own repository opens in the system
+// browser instead: external-links.ts), no <webview>, permissions denied except fullscreen for the UI origin, and a
 // webContents that is not one of the windows created here is closed at once.
 //
 // Source pages, verification and login windows are not here; they arrive with the
 // browser transport (milestones M6 and M7) on partitions of their own.
-import { app, BrowserWindow, screen, session, webContents, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, screen, session, shell, webContents, type Session, type WebContents } from 'electron';
+import { projectAddress } from './external-links.js';
 import { GATE_COOKIE } from './shell-hooks.js';
 import { readWindowState, restoreWindowState, writeWindowState, type SizeLimits, type WindowState } from './window-state.js';
 
@@ -70,13 +72,25 @@ export function registerWebContentsRole(contents: WebContents, role: WindowRole)
   roles.set(contents, role);
 }
 
+let openInBrowser: (address: string) => void = (address) => {
+  void shell.openExternal(address).catch((error: unknown) => console.error('link not opened:', (error as Error).message));
+};
+/** Tests only: receives the addresses instead of the system browser. */
+export function setLinkOpener(opener: (address: string) => void): void {
+  openInBrowser = opener;
+}
+
 /** Installs the process-wide rules. Call once, before the first window. */
 export function installGuards(): void {
   if (guardsInstalled) return;
   guardsInstalled = true;
   app.on('web-contents-created', (_event, contents) => {
     contents.on('will-attach-webview', (event) => event.preventDefault());
-    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    contents.setWindowOpenHandler(({ url }) => {
+      const address = roles.get(contents) === 'ui' ? projectAddress(url) : null;
+      if (address) openInBrowser(address);
+      return { action: 'deny' };
+    });
     const lock = (event: Electron.Event, address: string) => {
       const role = roles.get(contents);
       // Only the shell's own UI and debug windows are locked to the loopback origin.

@@ -8,12 +8,13 @@ import { Panel } from '../../components/Panel';
 import { Row } from '../../components/Row';
 import { SectionHeader } from '../../components/SectionHeader';
 import { Segmented } from '../../components/Segmented';
+import { StatusDot } from '../../components/StatusDot';
 import { useToast } from '../../components/Toast';
 import { Toggle } from '../../components/Toggle';
 import { useApi, useApiMode, useWatched } from '../../data/ApiContext';
 import { Icon } from '../../design/icons';
 import { offeredLocales, t, type Locale } from '../../i18n';
-import { formatCount, languageName } from '../../i18n/format';
+import { formatCount, formatDate, languageName } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { writeDemoFlag } from '../../lib/apiMode';
 import { useAsync } from '../../lib/hooks';
@@ -550,6 +551,72 @@ function ProxyDialog({
   );
 }
 
+/**
+ * The version, and on the computer whether there is a newer one: its page
+ * opens in the system browser, where it is downloaded. Looked for once a day
+ * unless switched off, or at a press.
+ */
+function VersionRows() {
+  const api = useApi();
+  const toast = useToast();
+  const computer = useIsComputer();
+  const loaded = useWatched('update', async (client) => (client.getUpdate ? client.getUpdate() : null), []);
+  const [checking, setChecking] = useState(false);
+  const update = computer && loaded.status === 'ready' ? loaded.data : null;
+  const version = appVersion(desktopShell());
+
+  const check = async () => {
+    if (!api.checkUpdate || checking) return;
+    setChecking(true);
+    try {
+      const found = await api.checkUpdate();
+      if (!found.latest) toast(t('settings.about.newest'));
+      loaded.reload();
+    } catch {
+      toast(t('settings.about.checkFailed'));
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <>
+      {update?.latest ? (
+        <>
+          <Row
+            title={t('settings.about.newer', { version: update.latest.version })}
+            detail={update.latest.publishedAt ? formatDate(update.latest.publishedAt) : undefined}
+            href={update.latest.url}
+            external
+            leading={<StatusDot tone="attention" />}
+            trailing={<Icon name="external" size={16} />}
+          />
+          <ValueRow title={t('settings.about.version')} value={version} numeric />
+        </>
+      ) : (
+        <Row
+          title={t('settings.about.version')}
+          detail={<span className="num selectable">{version}</span>}
+          trailing={
+            update && (
+              <Button busy={checking} onClick={() => void check()}>
+                {t('settings.about.check')}
+              </Button>
+            )
+          }
+        />
+      )}
+      {update && api.setUpdateChecks && (
+        <ToggleRow
+          title={t('settings.about.automatic')}
+          checked={update.automatic}
+          onChange={(on) => void api.setUpdateChecks?.(on).then(loaded.reload, loaded.reload)}
+        />
+      )}
+    </>
+  );
+}
+
 function AboutGroup() {
   const [noticesOpen, setNoticesOpen] = useState(false);
   const build = buildLabel();
@@ -557,7 +624,7 @@ function AboutGroup() {
   return (
     <Group id="settings-about" title={t('settings.about')}>
       <Panel padding="none">
-        <ValueRow title={t('settings.about.version')} value={appVersion(desktopShell())} numeric />
+        <VersionRows />
         {build && <ValueRow title={t('settings.about.build')} value={build} numeric />}
         <ValueRow title={t('settings.about.licence')} value={LICENCE} />
         {/* Shown once the address is decided; the desktop shell opens it in the system browser. */}

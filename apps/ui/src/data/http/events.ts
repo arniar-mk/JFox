@@ -13,7 +13,13 @@ export interface EventStreamHandlers {
 /** Opens an event stream (an `EventSource` in the window, `fetch` streaming in Node). */
 export type EventStreamFactory = (url: string, handlers: EventStreamHandlers) => { close(): void };
 
-const TOPICS: ReadonlySet<string> = new Set<ApiTopic>(['subtitle-library', 'sources', 'phone-access', 'app-lock']);
+const TOPICS: ReadonlySet<string> = new Set<ApiTopic>([
+  'subtitle-library',
+  'sources',
+  'phone-access',
+  'app-lock',
+  'update',
+]);
 
 function topicOf(data: string): ApiTopic | null {
   try {

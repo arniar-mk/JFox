@@ -4,6 +4,7 @@ import type {
   ActressListRequest,
   ApiTopic,
   AppLockStatus,
+  AppUpdate,
   Catalog,
   ContentKind,
   HomeFeed,
@@ -207,6 +208,15 @@ export interface Api {
   getNetworkConfig?(): Promise<NetworkConfig>;
   setNetworkConfig?(proxyUrl: string | null): Promise<NetworkConfig>;
   restartApp?(): Promise<boolean>;
+
+  /* Updates (computer only) */
+
+  /** What is known about a newer version; asks nobody. Watch `update`: the daily check may find one. */
+  getUpdate?(): Promise<AppUpdate>;
+  /** Asks now. Rejects `unavailable` when the releases could not be read. */
+  checkUpdate?(): Promise<AppUpdate>;
+  /** Turns the daily check on or off. */
+  setUpdateChecks?(automatic: boolean): Promise<AppUpdate>;
 
   /* Changes */
 

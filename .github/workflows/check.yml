@@ -1,0 +1,139 @@
+# Every push to main and every pull request: the types, the lint rules and all tests of both
+# workspaces, the app's own window against the mock source, and a build of the app itself.
+# Nothing here contacts a source: the mock is the only site the tests know.
+name: Check
+
+on:
+  push:
+    branches: [main, next]
+  pull_request:
+  workflow_dispatch:
+  # A release runs the same checks before it is published (release.yml).
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NODE_VERSION: '24'
+  PNPM_VERSION: '10.30.1'
+
+jobs:
+  interface:
+    name: Interface and packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm install --global pnpm@$PNPM_VERSION
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/version.mjs --check
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+  backend:
+    name: Desktop backend
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm install --global pnpm@$PNPM_VERSION
+      - run: pnpm install --frozen-lockfile
+        working-directory: desktop
+      # The vendored files against upstream's own repository at the pinned commit.
+      - run: pnpm vendor:verify
+        working-directory: desktop
+        env:
+          JFOX_UPSTREAM_SOURCE: https://github.com/twobirdsfly/Hentai-Park.git
+      - run: pnpm lint && pnpm check:contract
+        working-directory: desktop
+      - run: pnpm build:backend && pnpm build:shared && pnpm build:packages && pnpm typecheck
+        working-directory: desktop
+      - run: pnpm check:runner-lock && pnpm check:runner
+        working-directory: desktop
+      - run: pnpm test
+        working-directory: desktop
+      - run: pnpm test:core
+        working-directory: desktop
+      - run: pnpm test:jfox
+        working-directory: desktop
+      - run: pnpm test:conformance
+        working-directory: desktop
+
+  window:
+    name: App window
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm install --global pnpm@$PNPM_VERSION
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
+        working-directory: desktop
+      - run: pnpm build:backend && pnpm build:shared && pnpm build:packages
+        working-directory: desktop
+      - run: pnpm test:app --only shell,debug,window,browser,m8 --soak 0
+        working-directory: desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: window-checks
+          path: |
+            desktop/.tmp/shots
+            desktop/.tmp/m5
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  mac:
+    name: Mac app
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm install --global pnpm@$PNPM_VERSION
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
+        working-directory: desktop
+      # ffmpeg makes the test video the built app plays.
+      - run: command -v ffmpeg || brew install --quiet ffmpeg
+      - run: pnpm release:mac
+        working-directory: desktop
+      - run: pnpm check:release
+        working-directory: desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-app
+          path: desktop/release/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: mac-app-checks
+          path: desktop/.tmp/release-check
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7

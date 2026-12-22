@@ -783,6 +783,35 @@ describe('watch (R24)', () => {
   });
 });
 
+describe('updates (R34-R36)', () => {
+  it('reads what is known, asks now and switches the daily check', async () => {
+    const known = { current: '0.1.0', latest: null, checkedAt: null, automatic: true };
+    const found = {
+      ...known,
+      latest: { version: '0.2.0', url: 'https://github.com/arniar-mk/JFox/releases/tag/v0.2.0', publishedAt: null },
+      checkedAt: '2026-12-22T00:00:00.000Z',
+    };
+    const { api, seen } = make({
+      'GET /update': () => json(known),
+      'POST /update/check': () => json(found),
+      'POST /update/automatic': ({ body }) => json({ ...known, ...(body as object) }),
+    });
+    expect(await api.getUpdate!()).toEqual(known);
+    expect(await api.checkUpdate!()).toEqual(found);
+    expect((await api.setUpdateChecks!(false)).automatic).toBe(false);
+    expect(seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /update',
+      'POST /update/check',
+      'POST /update/automatic',
+    ]);
+  });
+
+  it('refuses an answer that is not one', async () => {
+    const { api } = make({ 'GET /update': () => json({ current: '0.1.0', latest: {}, checkedAt: null, automatic: true }) });
+    await expect(api.getUpdate!()).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});
+
 describe('network proxy (R25-R27)', () => {
   it('reads, updates, clears proxy settings, and calls restartApp', async () => {
     const config = {

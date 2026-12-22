@@ -73,8 +73,10 @@ export interface MockApiOptions {
    * may manage phone access; `phone`, a paired device. Default `computer`.
    */
   readonly client?: 'computer' | 'phone';
-  /** Version of the app, for plugin compatibility. Default `0.1.0`. */
+  /** Version of the app, for plugin compatibility and updates. Default `0.1.0`. */
   readonly appVersion?: string;
+  /** A newer version of the app that a check has found. Default: none. */
+  readonly newerVersion?: string;
   /**
    * Where the mock keeps what the user changed (app lock, imported
    * subtitles, sources, phone access), so it survives a reload as it would

@@ -35,6 +35,14 @@ function PhoneWaiting({ current }: { current: boolean }) {
   return <NavLink destination={destination} current={current} mark={waiting ? t('nav.phoneWaiting') : undefined} />;
 }
 
+/** A newer version of the app is out: a mark on 设置, where it is offered. */
+function UpdateReady({ current }: { current: boolean }) {
+  const update = useWatched('update', async (api) => (api.getUpdate ? api.getUpdate() : null), []);
+  const destination = UTILITY_DESTINATIONS.find((d) => d.route === 'settings')!;
+  const ready = update.status === 'ready' && Boolean(update.data?.latest);
+  return <NavLink destination={destination} current={current} mark={ready ? t('nav.updateReady') : undefined} />;
+}
+
 function followRole(follow: FollowTarget, kind: ContentKind): string {
   const within = follow.contentKind ?? kind;
   switch (follow.kind) {
@@ -115,6 +123,8 @@ export function Sidebar({ current }: { current: RouteName | null }) {
         {utilities.map((destination) =>
           destination.route === 'phone' && computer ? (
             <PhoneWaiting key={destination.route} current={current === destination.route} />
+          ) : destination.route === 'settings' && computer ? (
+            <UpdateReady key={destination.route} current={current === destination.route} />
           ) : (
             <NavLink key={destination.route} destination={destination} current={current === destination.route} />
           ),

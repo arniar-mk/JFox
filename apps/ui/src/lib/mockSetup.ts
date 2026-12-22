@@ -58,6 +58,7 @@ export function mockOptions(preview: Partial<Record<PreviewSwitch, string>>, set
     phone: preview.phone as MockApiOptions['phone'],
     client: preview.client ? (preview.client as 'computer' | 'phone') : setup.client,
     appVersion: setup.appVersion || undefined,
+    newerVersion: preview.update === 'available' ? '9.0.0' : undefined,
     storage: setup.storage,
     storageKey: setup.storageKey,
   };

@@ -11,7 +11,7 @@ describe('route audiences', () => {
   });
   after(() => t?.stop());
 
-  test("the 'computer' audience is exactly R13-R18 and R21", () => {
+  test("the 'computer' audience is exactly R13-R18, R21, R25-R27, R29-R31 and R34-R36", () => {
     assert.deepEqual(t.backend.hooks.routesFor('computer'), [
       { method: 'POST', url: '/api/v1/jfox/sources/:id/enabled' },
       { method: 'POST', url: '/api/v1/jfox/sources/:id/check' },
@@ -26,6 +26,9 @@ describe('route audiences', () => {
       { method: 'GET', url: '/api/v1/jfox/network' },
       { method: 'POST', url: '/api/v1/jfox/network' },
       { method: 'POST', url: '/api/v1/jfox/app/restart' },
+      { method: 'GET', url: '/api/v1/jfox/update' },
+      { method: 'POST', url: '/api/v1/jfox/update/check' },
+      { method: 'POST', url: '/api/v1/jfox/update/automatic' },
     ]);
   });
 

@@ -10,6 +10,7 @@ import { describe, test } from 'node:test';
 import { INTERNAL_ROUTES, OUTSIDE_ROUTES, RouteTable, SOURCE_ROUTES } from '../../dist/routes.js';
 import { createShellHooks, GATE_COOKIE, JFOX_CSP, UPSTREAM_CSP, jfoxCsp } from '../../dist/shell-hooks.js';
 import { createStaticFiles } from '../../dist/static-files.js';
+import { setLinkOpener } from '../../dist/windows.js';
 import { backend, desktopRoot, electron, gateCookie, harness, inPage, raw, setsSession, shell, until } from './helpers.mjs';
 
 /**
@@ -366,6 +367,28 @@ describe('static files', () => {
       const response = await raw({ path, headers: { cookie: gateCookie() } });
       assert.equal(response.status, 200, path);
     }
+  });
+});
+
+describe('links out of the window', () => {
+  test("a page of JFox's own repository goes to the system browser, anything else nowhere, and no window opens", async () => {
+    const opened = [];
+    setLinkOpener((address) => opened.push(address));
+    const windows = electron.BrowserWindow.getAllWindows().length;
+    const project = 'https://github.com/arniar-mk/JFox/releases/tag/v0.2.0';
+    // A link as the interface draws it (Row, external), and a script's window.open.
+    await inPage(shell.ui, `(() => {
+      for (const href of ${JSON.stringify([project, 'https://elsewhere.example/', 'file:///etc/hosts'])}) {
+        const link = Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer' });
+        document.body.append(link);
+        link.click();
+        link.remove();
+      }
+      window.open('https://elsewhere.example/');
+    })()`);
+    await until(() => opened.length > 0, { label: 'the link to reach the opener' });
+    assert.deepEqual(opened, [project]);
+    assert.equal(electron.BrowserWindow.getAllWindows().length, windows);
   });
 });
 

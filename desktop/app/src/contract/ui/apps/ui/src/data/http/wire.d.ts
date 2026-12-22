@@ -1,5 +1,5 @@
 import type { SubtitlePackage } from '../../../../../packages/subtitle-core/src/index.js';
-import type { ActressListPage, ApiTopic, AppLockStatus, Catalog, ChartEntry, ContentKind, FacetSearchResult, HomeFeedChannel, HomeShelves, NetworkConfig, PlayableRef, RepositoryCheck, SearchFacets, Source, Stream, SubtitleImportResult, SubtitleLibraryStatus, SubtitleSearchResult, TitleDetail, TitleQuery, TitleSearchResult, TitleSummary } from '../types/index.js';
+import type { ActressListPage, ApiTopic, AppLockStatus, AppUpdate, Catalog, ChartEntry, ContentKind, FacetSearchResult, HomeFeedChannel, HomeShelves, NetworkConfig, PlayableRef, RepositoryCheck, SearchFacets, Source, Stream, SubtitleImportResult, SubtitleLibraryStatus, SubtitleSearchResult, TitleDetail, TitleQuery, TitleSearchResult, TitleSummary } from '../types/index.js';
 export interface ErrorEnvelope {
     readonly error: {
         readonly code: string;
@@ -149,6 +149,10 @@ export interface SetNetworkRequest {
 }
 export interface RestartResponse {
     readonly restarting: boolean;
+}
+export type UpdateResponse = AppUpdate;
+export interface SetUpdateChecksRequest {
+    readonly automatic: boolean;
 }
 export type { SubtitlePackage } from '../../../../../packages/subtitle-core/src/index.js';
 export type { SubtitleImportRequest, SubtitleImportResult, SubtitleLibraryStatus, SubtitleQuery, SubtitleSearchResult, } from '../types/index.js';

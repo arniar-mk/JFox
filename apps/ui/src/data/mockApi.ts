@@ -4,7 +4,13 @@ import { createCatalogMock } from './mock/catalog';
 import { createMockContext, type MockApiOptions } from './mock/context';
 import { createSearchMock } from './mock/search';
 import { createSubtitlesMock } from './mock/subtitles';
-import { createLockMock, createNetworkMock, createPhoneMock, createSourcesMock } from './mock/system';
+import {
+  createLockMock,
+  createNetworkMock,
+  createPhoneMock,
+  createSourcesMock,
+  createUpdateMock,
+} from './mock/system';
 
 export type { MockApiOptions };
 
@@ -36,6 +42,7 @@ export class MockApi {
       createPhoneMock(ctx),
       createLockMock(ctx),
       createNetworkMock(ctx),
+      createUpdateMock(ctx),
       { watch: ctx.watch } satisfies Pick<Api, 'watch'>,
       createUnavailableMock(ctx),
     );

@@ -16,6 +16,7 @@ import { EventLoopMonitor, registerDebugRoutes, type DebugInfo } from './debug-r
 import { codesHash } from './jfox/libs.js';
 import { registerJfoxRoutes } from './jfox/routes.js';
 import { Jfox, type Deadlines, type NetworkControl } from './jfox/service.js';
+import type { UpdateOptions } from './jfox/update.js';
 import { createShellHooks, type ShellHooks } from './shell-hooks.js';
 import { createStaticFiles, type StaticFiles, type StaticOptions } from './static-files.js';
 import type { VerificationCoordinator } from './verification.js';
@@ -40,10 +41,11 @@ export interface BackendOptions {
   debugInfo?: DebugInfo;
   eventLoop: EventLoopMonitor;
   /** Tests only: the clock and deadlines of JFox's rules. */
-  jfox?: { now?: () => number; deadlines?: Partial<Deadlines>; keepAliveMs?: number; changeLogRows?: number };
+  jfox?: { now?: () => number; deadlines?: Partial<Deadlines>; keepAliveMs?: number; changeLogRows?: number; update?: UpdateOptions };
   capabilities?: { readonly browserSources?: boolean; readonly verificationWindow?: boolean; readonly subtitles?: boolean };
   verifier?: VerificationCoordinator;
   networkControl?: NetworkControl;
+  update?: UpdateOptions;
   attachBrowserExecutor?: (core: Core, jfox: Jfox) => void;
 }
 
@@ -80,6 +82,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     capabilities: options.capabilities,
     verifier: options.verifier,
     networkControl: options.networkControl,
+    update: options.update,
     ...options.jfox,
   });
   let core: Awaited<ReturnType<typeof createCore>>;

@@ -62,6 +62,8 @@ export const PREVIEW_SWITCHES = {
   sync: ['none', 'never', 'syncing', 'failed', 'tampered'],
   /** Phone access at the start. */
   phone: ['off', 'empty', 'pending', 'several', 'offline'],
+  /** `available`: a newer version of the app is out. */
+  update: ['available'],
   /** Who this client is: the computer (may manage phone access) or a paired phone. */
   client: ['computer', 'phone'],
   /**

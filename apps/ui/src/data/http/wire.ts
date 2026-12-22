@@ -9,6 +9,7 @@ import type {
   ActressListPage,
   ApiTopic,
   AppLockStatus,
+  AppUpdate,
   Catalog,
   ChartEntry,
   ContentKind,
@@ -237,6 +238,13 @@ export interface SetNetworkRequest {
 /** R27 POST /api/v1/jfox/app/restart */
 export interface RestartResponse {
   readonly restarting: boolean;
+}
+
+/** R34 GET /api/v1/jfox/update, R35 POST /api/v1/jfox/update/check */
+export type UpdateResponse = AppUpdate;
+/** R36 POST /api/v1/jfox/update/automatic; answers `UpdateResponse`. */
+export interface SetUpdateChecksRequest {
+  readonly automatic: boolean;
 }
 
 export type { SubtitlePackage } from '@jfox/subtitle-core';

@@ -76,4 +76,14 @@ export interface NetworkConfig {
     readonly restartRequired: boolean;
     readonly canRestart: boolean;
 }
-export type ApiTopic = 'subtitle-library' | 'sources' | 'phone-access' | 'app-lock';
+export interface AppUpdate {
+    readonly current: string;
+    readonly latest: {
+        readonly version: string;
+        readonly url: string;
+        readonly publishedAt: string | null;
+    } | null;
+    readonly checkedAt: string | null;
+    readonly automatic: boolean;
+}
+export type ApiTopic = 'subtitle-library' | 'sources' | 'phone-access' | 'app-lock' | 'update';

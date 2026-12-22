@@ -4,6 +4,7 @@
   "settings-network": { "hash": "#/settings", "scrollTo": "#settings-network" },
   "settings-proxy": { "hash": "#/settings", "click": "#settings-network section button, #settings-network button" },
   "settings-about": { "hash": "#/settings", "scrollTo": "#settings-about" },
+  "settings-update": { "hash": "?update=available#/settings", "scrollTo": "#settings-about" },
   "settings-lock-set": {
     "hash": "#/settings",
     "focus": "#settings-privacy [role=switch]",

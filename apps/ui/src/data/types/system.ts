@@ -152,5 +152,23 @@ export interface NetworkConfig {
   readonly canRestart: boolean;
 }
 
+/** Whether there is a newer JFox than the one running (the computer only). */
+export interface AppUpdate {
+  /** The version running. */
+  readonly current: string;
+  /** The newest version when it is newer than `current`; `null` when there is none, or nobody has asked yet. */
+  readonly latest: {
+    readonly version: string;
+    /** Its page, where it is downloaded in the browser. */
+    readonly url: string;
+    /** ISO timestamp. */
+    readonly publishedAt: string | null;
+  } | null;
+  /** ISO timestamp of the last check that got an answer; `null` before the first. */
+  readonly checkedAt: string | null;
+  /** The app looks by itself, once a day. */
+  readonly automatic: boolean;
+}
+
 /** Things that change on their own, outside a request. See `Api.watch`. */
-export type ApiTopic = 'subtitle-library' | 'sources' | 'phone-access' | 'app-lock';
+export type ApiTopic = 'subtitle-library' | 'sources' | 'phone-access' | 'app-lock' | 'update';

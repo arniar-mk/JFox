@@ -21,6 +21,7 @@ export const common = {
   'nav.follows': '关注',
   'nav.skip': '跳到正文',
   'nav.phoneWaiting': '有设备等你允许',
+  'nav.updateReady': '有新版本',
   'nav.demo': '演示数据',
 
   'search.label': '搜索',
