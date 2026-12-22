@@ -19,10 +19,22 @@ import { markChallenged } from './system';
 
 /** Titles on the sources' own front pages: the newest of the catalogue. */
 const LATEST_LIMIT = 8;
+/** Titles of a Home shelf, and of each further page of one. */
+const PAGE_LIMIT = 12;
 
 export function createCatalogMock(
   ctx: MockContext,
-): Pick<Api, 'getCatalog' | 'getHomeFeed' | 'getHomeShelves' | 'getTitle' | 'getMoreSimilar' | 'getTitles' | 'getStreams'> {
+): Pick<
+  Api,
+  | 'getCatalog'
+  | 'getHomeFeed'
+  | 'getMoreLatest'
+  | 'getHomeShelves'
+  | 'getTitle'
+  | 'getMoreSimilar'
+  | 'getTitles'
+  | 'getStreams'
+> {
   // One recommender per content kind, built from the fixtures the first time it is needed.
   const recommenders = recommenderCache();
   const recommenderFor = (kind: ContentKind) => recommenders(kind, () => ctx.titles(kind));
@@ -38,6 +50,9 @@ export function createCatalogMock(
     if (code === null) return undefined;
     return [...ctx.records.values()].find((r) => r.code === code && ctx.known(r.id));
   };
+
+  /** The sources hold more than their front pages show. */
+  const paged = ctx.options.catalogue === 'large' || ctx.options.catalogue === 'broken';
 
   /** Whether the installed sources describe titles of `kind` at all: none installed, nothing to rank or list. */
   const pooled = (kind: ContentKind) => ctx.pool(kind).length > 0;
@@ -59,13 +74,18 @@ export function createCatalogMock(
    * once a video source is on. While the sites ask for their check, every
    * front page answers with it: nothing.
    */
-  const latestOf = (kind: ContentKind, hidden: readonly string[], category?: string): TitleSummary[] => {
+  const latestOf = (
+    kind: ContentKind,
+    hidden: readonly string[],
+    category?: string,
+    limit = LATEST_LIMIT,
+  ): TitleSummary[] => {
     if (videoSources().length === 0 || ctx.state.challenge) return [];
     return ctx
       .pool(kind)
       .filter((record) => !hidden.includes(record.id) && (!category || record.genres.includes(category)))
       .sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '') || a.id.localeCompare(b.id))
-      .slice(0, LATEST_LIMIT)
+      .slice(0, limit)
       .map(toSummary);
   };
 
@@ -102,7 +122,19 @@ export function createCatalogMock(
           : [];
       });
       const latest = latestOf(kind, signals.hidden ?? [], category);
-      return ctx.reply({ recommendations, fromFollows, chart, latest });
+      const nextCursor = paged && latest.length > 0 ? `${LATEST_LIMIT}:${category ?? ''}` : undefined;
+      return ctx.reply({ recommendations, fromFollows, chart, latest, ...(nextCursor ? { nextCursor } : {}) });
+    },
+
+    getMoreLatest({ kind, cursor, hidden = [] }) {
+      if (ctx.pageFails(cursor)) return ctx.wait(ctx.options.latencyMs ?? 0).then(() => ctx.fail('unavailable'));
+      const [, from = '', genre = ''] = /^(\d+):(.*)$/.exec(cursor) ?? [];
+      const all = latestOf(kind, hidden, genre || undefined, Infinity);
+      const end = Number(from) + PAGE_LIMIT;
+      return ctx.reply({
+        latest: all.slice(Number(from), end),
+        ...(end < all.length ? { nextCursor: `${end}:${genre}` } : {}),
+      });
     },
 
     getHomeShelves(kind) {
@@ -120,8 +152,9 @@ export function createCatalogMock(
           key: genre,
           titles: pool
             .filter((record) => record.genres.includes(genre))
-            .slice(0, 12)
+            .slice(0, PAGE_LIMIT)
             .map(toSummary),
+          ...(paged ? { nextCursor: `0:${genre}` } : {}),
         }))
         .filter((shelf) => shelf.titles.length > 0);
       const titlesOf = new Map<string, number>();

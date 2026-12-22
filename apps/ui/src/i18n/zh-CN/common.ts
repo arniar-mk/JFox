@@ -103,6 +103,7 @@ export const common = {
   'action.cancel': '取消',
   'action.confirm': '确定',
   'action.retry': '重试',
+  'action.showMore': '显示更多',
   'action.reload': '重新载入',
   'action.remove': '移除',
   'action.increase': '增加',

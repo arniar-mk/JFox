@@ -194,6 +194,7 @@ export function createSearchMock(
         const score = new Map(found.map((record) => [record.id, relevance(record, query.tokens)]));
         found = [...found].sort((a, b) => score.get(b.id)! - score.get(a.id)! || newest(a, b));
       }
+      if ((query.limit ?? 0) > 48 && ctx.pageFails(`find:${query.limit}`)) return ctx.fail('unavailable');
       const offset = Math.max(0, query.offset ?? 0);
       const page = found.slice(offset, offset + (query.limit ?? found.length));
       return ctx.reply({ titles: page.map(toSummary), total: found.length });
@@ -262,6 +263,7 @@ export function createSearchMock(
     },
 
     listActresses(request = {}) {
+      if (request.cursor && ctx.pageFails(`actresses:${request.cursor}`)) return ctx.fail('unavailable');
       const q = (request.q ?? '').trim().toLowerCase();
       const sort = request.sort === 'count' ? 'count' : 'popular';
       const limit = Math.max(1, Math.min(request.limit ?? 24, 60));

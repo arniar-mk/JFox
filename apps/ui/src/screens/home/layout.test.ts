@@ -94,4 +94,13 @@ describe('home layout', () => {
     });
     expect(next.curated[1]?.items.map((t) => t.id)).toEqual(['JFX-117']);
   });
+
+  it('keeps what was added to a shelf when the shelves are read again', () => {
+    const shelf = { ...category('paged', latest.slice(0, 4)), nextCursor: 'first' };
+    const paging = { paged: { ...firstPage(shelf), cursor: 'second', extra: [title('JFX-117')] } };
+    const again = { ...empty, shelves: [{ ...shelf, nextCursor: 'another' }] };
+    const [curated] = homeLayout({ ...feed, latest: [] }, again, null, paging).curated;
+    expect(curated?.items.map((t) => t.id)).toContain('JFX-117');
+    expect(curated?.page.cursor).toBe('second');
+  });
 });

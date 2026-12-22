@@ -471,6 +471,35 @@ describe('home the M8 way', () => {
     expect((await installed.getHomeFeed({ kind: 'live-action', signals: nobody })).latest).toHaveLength(8);
   });
 
+  it('goes on from its latest and from a shelf page by page, to the end', async () => {
+    const api = make({ catalogue: 'large' });
+    const feed = await api.getHomeFeed({ kind: 'live-action', signals: nobody });
+    const ids = feed.latest.map((t) => t.id);
+    let cursor = feed.nextCursor;
+    for (let pages = 0; cursor && pages < 40; pages++) {
+      const page = await api.getMoreLatest!({ kind: 'live-action', cursor });
+      ids.push(...page.latest.map((t) => t.id));
+      cursor = page.nextCursor;
+    }
+    expect(cursor).toBeUndefined();
+    expect(ids.length).toBeGreaterThan(120);
+    expect(new Set(ids).size).toBe(ids.length);
+    const shelf = (await api.getHomeShelves!('live-action')).shelves[0]!;
+    const next = await api.getMoreLatest!({ kind: 'live-action', cursor: shelf.nextCursor! });
+    expect(next.latest).toHaveLength(12);
+  });
+
+  it('can refuse each further page once', async () => {
+    const api = make({ catalogue: 'broken' });
+    const { nextCursor } = await api.getHomeFeed({ kind: 'live-action', signals: nobody });
+    await expect(api.getMoreLatest!({ kind: 'live-action', cursor: nextCursor! })).rejects.toMatchObject({
+      code: 'unavailable',
+    });
+    expect((await api.getMoreLatest!({ kind: 'live-action', cursor: nextCursor! })).latest).toHaveLength(12);
+    const { nextCursor: actresses } = await api.listActresses!({ limit: 24 });
+    await expect(api.listActresses!({ limit: 24, cursor: actresses })).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
   it('can leave the weekly chart out, as the M8 backend has none', async () => {
     const feed = await make({ chart: false }).getHomeFeed({ kind: 'live-action', signals: nobody });
     expect(feed.chart).toEqual([]);

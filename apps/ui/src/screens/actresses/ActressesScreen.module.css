@@ -135,16 +135,6 @@
   gap: var(--s-2);
 }
 
-.sentinel {
-  height: 1px;
-}
-
-.moreWrap {
-  display: flex;
-  justify-content: center;
-  padding-block: var(--s-8) var(--s-4);
-}
-
 @media (max-width: 680px) {
   .controls {
     width: 100%;

@@ -29,6 +29,18 @@
   "home-first-run-loading": "?seed=empty&sources=none&latency=hold#/",
   "home-latest": "?backend=m8&seed=empty#/",
   "home-m8": "?backend=m8#/",
+  "home-more-titles": {
+    "hash": "?catalogue=large&seed=empty#/",
+    "click": "section[aria-labelledby=home-latest] > div:last-child > button",
+    "scrollAfter": "section[aria-labelledby=home-latest]",
+    "wait": 400
+  },
+  "home-more-failed": {
+    "hash": "?catalogue=broken&seed=empty#/",
+    "click": "section[aria-labelledby=home-latest] > div:last-child > button",
+    "scrollAfter": "section[aria-labelledby=home-latest]",
+    "wait": 400
+  },
   "home-needs-verification": "?backend=m8&sources=verify&seed=empty#/",
   "home-sources-off": "?backend=m8&sources=off&seed=empty#/",
   "home-resume-sources-off": "?sources=off#/",

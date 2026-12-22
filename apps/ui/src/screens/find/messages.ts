@@ -66,7 +66,6 @@ export const zhCN = {
   'find.fact.dialogue': '对白占 {percent}%',
   'find.fact.released': '{y} 年 {m} 月',
   'find.fact.runtime': '片长 {n} 分钟',
-  'find.more': '显示更多',
 
   'find.filter.open': '筛选',
   'find.filter.quick': '快捷筛选',
@@ -191,7 +190,6 @@ export const en: ScreenMessages<typeof zhCN> = {
   'find.fact.dialogue': '{percent}% dialogue',
   'find.fact.released': '{m}/{y}',
   'find.fact.runtime': '{n} min',
-  'find.more': 'Show more',
 
   'find.filter.open': 'Filters',
   'find.filter.quick': 'Quick filters',
@@ -315,7 +313,6 @@ export const es: ScreenMessages<typeof zhCN> = {
   'find.fact.dialogue': '{percent}% de diálogo',
   'find.fact.released': '{m}/{y}',
   'find.fact.runtime': '{n} min',
-  'find.more': 'Mostrar más',
 
   'find.filter.open': 'Filtros',
   'find.filter.quick': 'Filtros rápidos',

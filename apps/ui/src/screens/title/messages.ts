@@ -71,7 +71,6 @@ export const zhCN = {
   'title.stream.leadShorter': '片头少 {n} 秒',
 
   'title.similar': '相似作品',
-  'title.similar.more': '显示更多',
 } as const;
 
 /** English. */
@@ -138,7 +137,6 @@ export const en: ScreenMessages<typeof zhCN> = {
   'title.stream.leadShorter': '−{n} s intro',
 
   'title.similar': 'Similar titles',
-  'title.similar.more': 'Show more',
 };
 
 export const es: ScreenMessages<typeof zhCN> = {
@@ -204,5 +202,4 @@ export const es: ScreenMessages<typeof zhCN> = {
   'title.stream.leadShorter': '−{n} s de inicio',
 
   'title.similar': 'Títulos similares',
-  'title.similar.more': 'Mostrar más',
 };

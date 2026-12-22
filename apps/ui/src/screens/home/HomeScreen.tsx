@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Cover, coverRatioFor, type CoverRatio } from '../../components/Cover';
 import { EmptyState } from '../../components/EmptyState';
 import { IconButton } from '../../components/IconButton';
+import { MoreButton, MoreCard } from '../../components/More';
 import { SectionHeader } from '../../components/SectionHeader';
 import { Grid, Shelf } from '../../components/Shelf';
 import { Skeleton } from '../../components/Skeleton';
@@ -18,7 +19,9 @@ import { Icon } from '../../design/icons';
 import { t, tKind } from '../../i18n';
 import { followLabel, localizeContentText, shelfTitle } from '../../i18n/content';
 import { describeReason, formatEpisode, formatMonthDay, formatRuntime, titleDisplayLang, titleName } from '../../i18n/format';
+import { nextBatch } from '../../lib/batch';
 import { useAsync, useStable } from '../../lib/hooks';
+import { useKept } from '../../lib/kept';
 import { Link } from '../../lib/navigation';
 import { href } from '../../lib/routes';
 import { sourceGap, wayToPlay } from '../../lib/sourceState';
@@ -28,7 +31,7 @@ import { useCanonicalTitle, useUserState, useUserStore } from '../../state/UserS
 import { isFavourite, selectSignals, selectUnfinished, selectWatched, type Progress } from '../../state/userStore';
 import { useLibraryTitles } from '../library/useLibraryTitles';
 import styles from './HomeScreen.module.css';
-import { firstPage, homeLayout, SHELF_FROM, type ShelfPage } from './layout';
+import { homeLayout, SHELF_FROM, type ShelfPage } from './layout';
 
 /** How many titles 接着看 lists after the one the page opens with. */
 const CONTINUE_LIMIT = 12;
@@ -36,13 +39,32 @@ const CONTINUE_LIMIT = 12;
 const EMPTY_FEED: HomeFeed = { recommendations: [], fromFollows: [], chart: [], latest: [] };
 const EMPTY_SHELVES: HomeShelves = { todayHot: [], shelves: [], studios: [] };
 
+/** 探索更多 once 显示更多 was pressed. */
+interface LatestPages {
+  /** The sources that were on: with others the list is another one. `null`: not known yet. */
+  readonly sources: string | null;
+  /** Everything shown so far; `null`: the feed's first page. */
+  readonly titles: readonly TitleSummary[] | null;
+  readonly cursor: string | undefined;
+  readonly loading: boolean;
+  readonly error: boolean;
+}
+const FIRST_PAGE: LatestPages = { sources: null, titles: null, cursor: undefined, loading: false, error: false };
+
+interface ShelfPages {
+  readonly sources: string | null;
+  readonly pages: Readonly<Record<string, ShelfPage>>;
+}
+const NO_SHELF_PAGES: ShelfPages = { sources: null, pages: {} };
+
 /** Continue watching and personal picks come before the source shelves. */
 export default function HomeScreen() {
   const api = useApi();
   const state = useUserState();
   const { kind } = useContentKind();
   const [resume = null, ...unfinished] = selectUnfinished(state, kind).slice(0, 1 + CONTINUE_LIMIT);
-  const signals = useStable(selectSignals(state));
+  // As the visit began, for Back too: a title kept or followed since does not turn the page over under the viewer.
+  const [signals] = useKept('home.signals', () => selectSignals(state));
   const coverRatio = coverRatioFor(kind);
 
   const sources = useWatched('sources', (api) => api.getSources(), []);
@@ -50,17 +72,45 @@ export default function HomeScreen() {
     () => (sources.status === 'ready' ? sources.data.filter((source) => source.role === 'video' && source.enabled) : []),
     [sources],
   );
-  const [sourceScope, setSourceScope] = useState<string | null>(null);
+  const [sourceScope, setSourceScope] = useKept<string | null>('home.scope', () => null);
   const activeSource =
-    sourceScope && enabledVideoSources.some((source) => source.id === sourceScope) ? sourceScope : null;
+    sourceScope && (sources.status !== 'ready' || enabledVideoSources.some((source) => source.id === sourceScope))
+      ? sourceScope
+      : null;
 
-  const feed = useWatched('sources', (api) => api.getHomeFeed({ kind, signals }), [kind, signals]);
+  // Back shows the page as it was left while it is read again: that takes the sources a while.
+  const [feedLeft, keepFeed] = useKept<HomeFeed | null>(`home.feed.${kind}`, () => null);
+  const feed = useWatched('sources', async (api) => ({ kind, feed: await api.getHomeFeed({ kind, signals }) }), [
+    kind,
+    signals,
+  ]);
+  useEffect(() => {
+    if (feed.data?.kind === kind && feed.data.feed.latest.length > 0) keepFeed(feed.data.feed);
+  }, [feed.data, keepFeed, kind]);
+  const feedData = (feed.data?.kind === kind ? feed.data.feed : feedLeft) ?? feed.data?.feed;
+
+  const shelvesOf = `${kind}.${activeSource ?? ''}`;
+  const [shelvesLeft, keepShelves] = useKept<HomeShelves | null>(`home.shelves.${shelvesOf}`, () => null);
   const shelvesQuery = useWatched(
     'sources',
-    (api) =>
-      api.getHomeShelves ? api.getHomeShelves(kind, activeSource ?? undefined) : Promise.resolve(EMPTY_SHELVES),
+    async (api) => ({
+      of: shelvesOf,
+      shelves: api.getHomeShelves ? await api.getHomeShelves(kind, activeSource ?? undefined) : EMPTY_SHELVES,
+    }),
     [kind, activeSource],
   );
+  useEffect(() => {
+    if (shelvesQuery.data?.of === shelvesOf && shelvesQuery.data.shelves.shelves.length > 0) {
+      keepShelves(shelvesQuery.data.shelves);
+    }
+  }, [keepShelves, shelvesOf, shelvesQuery.data]);
+  // While another source's shelves are read, those of the last one stay.
+  const shelvesShown =
+    shelvesQuery.data && (shelvesQuery.data.of === shelvesOf || !shelvesLeft)
+      ? shelvesQuery.data
+      : { of: shelvesOf, shelves: shelvesLeft ?? EMPTY_SHELVES };
+  const shelvesData = shelvesShown.shelves;
+  const shelvesLoading = shelvesQuery.status === 'loading' && !shelvesLeft;
 
   const resumeId = resume?.titleId ?? null;
   const lead = useAsync(async () => (resumeId ? api.getTitle(resumeId) : null), [api, resumeId]);
@@ -84,34 +134,19 @@ export default function HomeScreen() {
   const gap = sources.status === 'ready' ? sourceGap(sources.data) : null;
 
   const resuming = resume && !(lead.status === 'ready' && lead.data === null) ? resume : null;
-  const feedData = feed.status === 'ready' ? feed.data : undefined;
-  const shelvesData = shelvesQuery.status === 'ready' ? shelvesQuery.data : EMPTY_SHELVES;
 
-  const [shelfPaging, setShelfPaging] = useState<Record<string, ShelfPage>>({});
-
-  const [paging, setPaging] = useState<{
-    readonly seed: typeof feedData;
-    readonly extra: readonly TitleSummary[];
-    readonly cursor: string | undefined;
-    readonly loading: boolean;
-    readonly error: boolean;
-  }>({ seed: undefined, extra: [], cursor: undefined, loading: false, error: false });
-
-  const activePaging = useMemo(
-    () =>
-      paging.seed === feedData
-        ? paging
-        : { seed: feedData, extra: [], cursor: feedData?.nextCursor, loading: false, error: false },
-    [feedData, paging],
-  );
-
-  const inFlightCursor = useRef<string | null>(null);
-  const inFlightShelfCursors = useRef<Set<string>>(new Set());
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  const shelfWrapRefs = useRef<Map<string, HTMLElement>>(new Map());
-  const shownAboveRef = useRef<ReadonlySet<string>>(new Set());
-  const latestIdsRef = useRef<ReadonlySet<string>>(new Set());
-  const hiddenIds = signals.hidden;
+  /*
+   * What 显示更多 brought. It stays until the sources that are on change: the
+   * feed is read again whenever a source is checked, and must not take the
+   * list the viewer is looking at back to its first page.
+   */
+  const sourcesOn = sources.status === 'ready' ? enabledVideoSources.map((source) => source.id).join(' ') : null;
+  const sameSources = (then: string | null) => then === null || sourcesOn === null || then === sourcesOn;
+  const [keptLatest, setLatestPages] = useKept(`home.latest.${kind}`, () => FIRST_PAGE);
+  const latestPages = sameSources(keptLatest.sources) ? keptLatest : FIRST_PAGE;
+  const [keptShelfPages, setShelfPages] = useKept(`home.pages.${shelvesShown.of}`, () => NO_SHELF_PAGES);
+  const shelfPages = sameSources(keptShelfPages.sources) ? keptShelfPages.pages : NO_SHELF_PAGES.pages;
+  const { hidden } = state;
 
   const {
     spotlight: spotlightTitle,
@@ -122,189 +157,95 @@ export default function HomeScreen() {
     curated: curatedShelves,
     categories,
     discovery,
-    seen: shownAboveLatest,
+    seen: shownAbove,
   } = useMemo(
-    () => homeLayout(feedData ?? EMPTY_FEED, shelvesData, leadTitle, shelfPaging, hiddenIds, continuingIds),
-    [feedData, shelvesData, leadTitle, shelfPaging, hiddenIds, continuingIds],
+    () => homeLayout(feedData ?? EMPTY_FEED, shelvesData, leadTitle, shelfPages, hidden, continuingIds),
+    [feedData, shelvesData, leadTitle, shelfPages, hidden, continuingIds],
   );
 
-  useEffect(() => {
-    shownAboveRef.current = shownAboveLatest;
-  }, [shownAboveLatest]);
-
   const latest = useMemo(() => {
+    if (latestPages.titles) return latestPages.titles.filter((title) => !hidden.includes(title.id));
     const merged = [...discovery];
-    const seen = new Set<string>(shownAboveLatest);
-    for (const item of [...(feedData?.latest ?? []), ...activePaging.extra]) {
+    const seen = new Set<string>(shownAbove);
+    for (const item of feedData?.latest ?? []) {
       if (seen.has(item.id)) continue;
       seen.add(item.id);
       merged.push(item);
     }
     return merged;
-  }, [activePaging.extra, discovery, feedData, shownAboveLatest]);
+  }, [discovery, feedData, hidden, latestPages.titles, shownAbove]);
+  const latestCursor = api.getMoreLatest && (latestPages.titles ? latestPages.cursor : feedData?.nextCursor);
 
-  useEffect(() => {
-    const ids = new Set<string>(shownAboveLatest);
-    for (const item of latest) ids.add(item.id);
-    latestIdsRef.current = ids;
-  }, [latest, shownAboveLatest]);
+  const moreTitles = (cursor: string, shown: readonly TitleSummary[]) =>
+    nextBatch({
+      cursor,
+      read: async (from) => {
+        const page = await api.getMoreLatest!({ kind, cursor: from, hidden });
+        return { items: page.latest, cursor: page.nextCursor };
+      },
+      idOf: (title) => title.id,
+      known: [...shownAbove, ...shown.map((title) => title.id)],
+    });
 
-  const loadMoreShelf = useCallback(
-    (shelf: HomeShelfSection, startCursor: string | undefined) => {
-      if (!startCursor || !api.getMoreLatest || inFlightShelfCursors.current.has(startCursor)) return;
-      inFlightShelfCursors.current.add(startCursor);
-      const scroller = shelfWrapRefs.current.get(shelf.id)?.querySelector('ul[data-scroll-memory]');
-      setShelfPaging((current) => {
-        const prev = current[shelf.id]?.seed === shelf ? current[shelf.id]! : firstPage(shelf);
-        return { ...current, [shelf.id]: { ...prev, loading: true, error: false } };
-      });
-      const existingExtra =
-        shelfPaging[shelf.id]?.seed === shelf ? shelfPaging[shelf.id]!.extra : ([] as readonly TitleSummary[]);
-      const localSeen = new Set<string>([
-        ...shelf.titles.map((item) => item.id),
-        ...existingExtra.map((item) => item.id),
-      ]);
+  const loadMore = () => {
+    if (!latestCursor || latestPages.loading) return;
+    const from = sourcesOn;
+    // An answer for sources that are no longer the ones on is not wanted.
+    const update = (change: (pages: LatestPages) => LatestPages) =>
+      setLatestPages((pages) => (pages.sources === from ? change(pages) : pages));
+    setLatestPages({ sources: from, titles: latest, cursor: latestCursor, loading: true, error: false });
+    moreTitles(latestCursor, latest).then(
+      ({ items, cursor }) =>
+        update((pages) => ({ ...pages, titles: [...(pages.titles ?? latest), ...items], cursor, loading: false })),
+      () => update((pages) => ({ ...pages, loading: false, error: true })),
+    );
+  };
 
-      const fetchNext = async () => {
-        let cursor: string | undefined = startCursor;
-        const collected: TitleSummary[] = [];
-        for (let hop = 0; hop < 3 && cursor; hop++) {
-          const page = await api.getMoreLatest!({ kind, cursor, hidden: hiddenIds });
-          cursor = page.nextCursor;
-          for (const item of page.latest) {
-            if (localSeen.has(item.id) || shownAboveRef.current.has(item.id)) continue;
-            localSeen.add(item.id);
-            collected.push(item);
-          }
-          if (collected.length > 0) break;
-        }
-        return { collected, nextCursor: cursor };
-      };
-
-      void fetchNext().then(
-        ({ collected, nextCursor }) => {
-          inFlightShelfCursors.current.delete(startCursor);
-          setShelfPaging((current) => {
-            const prev = current[shelf.id]?.seed === shelf ? current[shelf.id]! : firstPage(shelf);
-            const seen = new Set([...shelf.titles.map((item) => item.id), ...prev.extra.map((item) => item.id)]);
-            const appended = collected.filter((item) => !seen.has(item.id));
-            return {
-              ...current,
-              [shelf.id]: {
-                seed: shelf,
-                extra: [...prev.extra, ...appended],
-                cursor: nextCursor,
-                loading: false,
-                error: false,
-              },
-            };
-          });
-          if (collected.length > 0 && scroller && typeof requestAnimationFrame !== 'undefined') {
-            requestAnimationFrame(() => {
-              if (scroller.isConnected && typeof scroller.scrollBy === 'function') {
-                const reduced =
-                  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-                scroller.scrollBy({
-                  left: Math.round(scroller.clientWidth * 0.75),
-                  behavior: reduced ? 'auto' : 'smooth',
-                });
-              }
-            });
-          }
-        },
-        () => {
-          inFlightShelfCursors.current.delete(startCursor);
-          setShelfPaging((current) => {
-            const prev = current[shelf.id];
-            return prev?.seed === shelf
-              ? { ...current, [shelf.id]: { ...prev, loading: false, error: true } }
-              : current;
-          });
-        },
+  const shelfElements = useRef(new Map<string, HTMLElement>());
+  /** The shelf that was just given more, and how many cards it had. */
+  const grown = useRef<{ readonly shelf: string; readonly from: number } | null>(null);
+  const loadMoreShelf = (shelf: HomeShelfSection, items: readonly TitleSummary[], page: ShelfPage) => {
+    if (!page.cursor || page.loading) return;
+    const from = sourcesOn;
+    const update = (next: ShelfPage) =>
+      setShelfPages((kept) =>
+        kept.sources === from ? { sources: from, pages: { ...kept.pages, [shelf.id]: next } } : kept,
       );
-    },
-    [api, hiddenIds, kind, shelfPaging],
-  );
-
-  const loadMore = useCallback(() => {
-    const startCursor = activePaging.cursor;
-    if (!feedData || !startCursor || !api.getMoreLatest || inFlightCursor.current === startCursor) return;
-    inFlightCursor.current = startCursor;
-    setPaging({ ...activePaging, loading: true, error: false });
-
-    const fetchNext = async () => {
-      let cursor: string | undefined = startCursor;
-      const collected: TitleSummary[] = [];
-      const seen = new Set<string>(latestIdsRef.current);
-      for (let hop = 0; hop < 3 && cursor; hop++) {
-        const page = await api.getMoreLatest!({ kind, cursor, hidden: hiddenIds });
-        cursor = page.nextCursor;
-        for (const item of page.latest) {
-          if (seen.has(item.id)) continue;
-          seen.add(item.id);
-          collected.push(item);
-        }
-        if (collected.length > 0) break;
-      }
-      return { collected, nextCursor: cursor };
-    };
-
-    void fetchNext().then(
-      ({ collected, nextCursor }) => {
-        if (inFlightCursor.current === startCursor) inFlightCursor.current = null;
-        setPaging((current) => {
-          const base =
-            current.seed === feedData
-              ? current
-              : { seed: feedData, extra: [], cursor: feedData.nextCursor, loading: false, error: false };
-          const seen = new Set(base.extra.map((item) => item.id));
-          const appended = collected.filter((item) => !seen.has(item.id));
-          return {
-            seed: feedData,
-            extra: [...base.extra, ...appended],
-            cursor: nextCursor,
-            loading: false,
-            error: false,
-          };
-        });
+    setShelfPages({ sources: from, pages: { ...shelfPages, [shelf.id]: { ...page, loading: true, error: false } } });
+    moreTitles(page.cursor, items).then(
+      ({ items: added, cursor }) => {
+        grown.current = added.length > 0 ? { shelf: shelf.id, from: items.length } : null;
+        update({ extra: [...page.extra, ...added], cursor, loading: false, error: false });
       },
-      () => {
-        if (inFlightCursor.current === startCursor) inFlightCursor.current = null;
-        setPaging((current) => (current.seed === feedData ? { ...current, loading: false, error: true } : current));
-      },
+      () => update({ ...page, loading: false, error: true }),
     );
-  }, [activePaging, api, feedData, hiddenIds, kind]);
-
+  };
+  // The first new card takes the place at the start of the shelf.
   useEffect(() => {
-    inFlightCursor.current = null;
-  }, [feedData]);
-
-  useEffect(() => {
-    const target = sentinelRef.current;
-    if (!target || !activePaging.cursor || activePaging.loading || activePaging.error || !api.getMoreLatest) return;
-    if (typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMore();
-      },
-      { rootMargin: '600px' },
-    );
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [activePaging.cursor, activePaging.error, activePaging.loading, api.getMoreLatest, loadMore]);
+    const { shelf, from } = grown.current ?? {};
+    grown.current = null;
+    const list = shelf && shelfElements.current.get(shelf)?.querySelector<HTMLElement>('ul[data-scroll-memory]');
+    const card = list && list.children[from ?? 0];
+    if (!card) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    list.scrollBy({
+      left: card.getBoundingClientRect().left - list.children[0]!.getBoundingClientRect().left - list.scrollLeft,
+      behavior: reduced ? 'instant' : 'smooth',
+    });
+  }, [shelfPages]);
 
   const chart = feedData?.chart ?? [];
   const studios = shelvesData.studios;
   const compactStudios = studios.length > 0 && studios.length < SHELF_FROM;
-  const initialLoading = feed.status === 'loading';
+  const initialLoading = feed.status === 'loading' && !feedData;
   const nothingToShow =
     feed.status === 'ready' &&
-    shelvesQuery.status !== 'loading' &&
+    !shelvesLoading &&
     !spotlightTitle &&
     topFive.length === 0 &&
     curatedShelves.length === 0 &&
     categories.length === 0 &&
-    !activePaging.cursor &&
+    !latestCursor &&
     latest.length === 0 &&
     recommendations.length === 0 &&
     fromFollows.length === 0 &&
@@ -319,10 +260,7 @@ export default function HomeScreen() {
             role="tab"
             aria-selected={activeSource === null}
             className={`${styles.sourcePill}${activeSource === null ? ` ${styles.sourcePillActive}` : ''}`}
-            onClick={() => {
-              setSourceScope(null);
-              setShelfPaging({});
-            }}
+            onClick={() => setSourceScope(null)}
           >
             {t('home.sources.all')}
           </button>
@@ -343,10 +281,7 @@ export default function HomeScreen() {
                 role="tab"
                 aria-selected={active}
                 className={`${styles.sourcePill}${active ? ` ${styles.sourcePillActive}` : ''}`}
-                onClick={() => {
-                  setSourceScope(source.id);
-                  setShelfPaging({});
-                }}
+                onClick={() => setSourceScope(source.id)}
               >
                 <span className={`${styles.sourceDot}${dotClass ? ` ${dotClass}` : ''}`} aria-hidden="true" />
                 <span>{source.name}</span>
@@ -363,7 +298,7 @@ export default function HomeScreen() {
         </>
       )}
 
-      {feed.status === 'error' && (
+      {feed.status === 'error' && !feedData && (
         <EmptyState
           icon="warning"
           title={t('state.error')}
@@ -376,7 +311,7 @@ export default function HomeScreen() {
         />
       )}
 
-      {feed.status === 'ready' && (
+      {feedData && (
         <>
           {spotlightTitle && (
             <div className={styles.bento}>
@@ -505,7 +440,7 @@ export default function HomeScreen() {
             </section>
           )}
 
-          {shelvesQuery.status === 'loading' && <ShelvesSkeleton ratio={coverRatio} />}
+          {shelvesLoading && <ShelvesSkeleton ratio={coverRatio} />}
 
           {(categories.length > 0 || compactStudios) && (
             <div className={styles.shortcuts}>
@@ -540,12 +475,12 @@ export default function HomeScreen() {
             </div>
           )}
 
-          {curatedShelves.map(({ shelf, items, page: { cursor, loading, error } }) => (
+          {curatedShelves.map(({ shelf, items, page }) => (
             <section
               key={shelf.id}
               ref={(el) => {
-                if (el) shelfWrapRefs.current.set(shelf.id, el);
-                else shelfWrapRefs.current.delete(shelf.id);
+                if (el) shelfElements.current.set(shelf.id, el);
+                else shelfElements.current.delete(shelf.id);
               }}
               className={styles.section}
               aria-labelledby={`shelf-${shelf.id}`}
@@ -574,14 +509,12 @@ export default function HomeScreen() {
                           ))}
                         </TitleList>
                       )}
-                      {cursor && api.getMoreLatest && (
-                        <Button
-                          icon={error ? 'refresh' : 'plus'}
-                          disabled={loading}
-                          onClick={() => loadMoreShelf(shelf, cursor)}
-                        >
-                          {error ? t('action.retry') : loading ? t('state.loading') : t('find.more')}
-                        </Button>
+                      {page.cursor && api.getMoreLatest && (
+                        <MoreButton
+                          loading={page.loading}
+                          failed={page.error}
+                          onMore={() => loadMoreShelf(shelf, items, page)}
+                        />
                       )}
                     </>
                   )
@@ -590,17 +523,13 @@ export default function HomeScreen() {
                 {items.map((title) => (
                   <TitleCard key={title.id} title={title} coverRatio={coverRatio} />
                 ))}
-                {cursor && api.getMoreLatest && (
-                  <button
-                    type="button"
-                    className={styles.loadMoreCard}
-                    style={{ aspectRatio: coverRatio }}
-                    disabled={loading}
-                    onClick={() => loadMoreShelf(shelf, cursor)}
-                  >
-                    <Icon name={error ? 'refresh' : 'plus'} size={20} />
-                    <span>{error ? t('action.retry') : loading ? t('state.loading') : t('find.more')}</span>
-                  </button>
+                {page.cursor && api.getMoreLatest && (
+                  <MoreCard
+                    ratio={coverRatio}
+                    loading={page.loading}
+                    failed={page.error}
+                    onMore={() => loadMoreShelf(shelf, items, page)}
+                  />
                 )}
               </HomeShelf>
             </section>
@@ -635,7 +564,7 @@ export default function HomeScreen() {
             </section>
           )}
 
-          {(latest.length > 0 || activePaging.cursor) && (
+          {(latest.length > 0 || latestCursor) && (
             <section className={styles.section} aria-labelledby="home-latest">
               <SectionHeader id="home-latest" title={t('home.exploreMore')} />
               <Grid labelledBy="home-latest">
@@ -643,18 +572,8 @@ export default function HomeScreen() {
                   <TitleCard key={title.id} title={title} coverRatio={coverRatio} />
                 ))}
               </Grid>
-              {(activePaging.cursor || activePaging.loading || activePaging.error) && (
-                <div ref={sentinelRef} className={styles.more}>
-                  {activePaging.error ? (
-                    <Button variant="quiet" onClick={loadMore}>
-                      {t('action.retry')}
-                    </Button>
-                  ) : (
-                    <Button variant="quiet" onClick={loadMore} disabled={activePaging.loading}>
-                      {activePaging.loading ? t('state.loading') : t('find.more')}
-                    </Button>
-                  )}
-                </div>
+              {latestCursor && (
+                <MoreButton loading={latestPages.loading} failed={latestPages.error} onMore={loadMore} />
               )}
             </section>
           )}

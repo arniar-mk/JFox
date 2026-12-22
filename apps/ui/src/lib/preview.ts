@@ -42,6 +42,12 @@ export const PREVIEW_SWITCHES = {
    */
   sources: ['demo', 'error', 'none', 'fresh', 'verify', 'unsupported', 'off', 'removed'],
   /**
+   * How much the sources hold. `large`: a hundred titles more, so that lists
+   * have further pages. `broken`: as `large`, and the first request for each
+   * further page fails.
+   */
+  catalogue: ['large', 'broken'],
+  /**
    * What the backend of a milestone can do. `m8`: every capability off
    * (no browser-mode sources, verification window, subtitle library or
    * phone access) and no weekly chart, as the desktop backend answers today.

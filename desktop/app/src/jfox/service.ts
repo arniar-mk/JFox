@@ -165,6 +165,12 @@ export interface HomeShelvesCacheEntry {
 }
 /** How long a word searched live is not searched again (spec M8 3.7). */
 export const WORD_TTL_MS = 10 * 60 * 1000;
+/**
+ * How long a page of Home or of the actresses can be continued: an evening,
+ * for a list left open while a film plays. Upstream's own cursors under it
+ * last ten minutes; a lost one is read again from the first page.
+ */
+export const CURSOR_TTL_MS = 6 * 60 * 60 * 1000;
 
 /** An install candidate upstream holds for one plugin of one repository (spec M8 5.1). */
 export interface Candidate {

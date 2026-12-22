@@ -102,6 +102,7 @@ export const common: Readonly<Record<keyof typeof zh, string>> = {
   'action.cancel': 'Cancel',
   'action.confirm': 'OK',
   'action.retry': 'Try again',
+  'action.showMore': 'Show more',
   'action.reload': 'Reload',
   'action.remove': 'Remove',
   'action.increase': 'Increase',

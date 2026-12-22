@@ -12,14 +12,14 @@
 //
 // This module does not import 'electron'.
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import type { InnerCall, ShellHooks } from '../shell-hooks.js';
+import type { InnerCall, InnerResponse, ShellHooks } from '../shell-hooks.js';
 import { body, inBatches, list, nothingSucceeded, params, query, record, searchCall, segment, sourceCall, textParam, until } from './calls.js';
 import { cleanEntityDisplay, extractNameVariants, foldEntityName, type EntityKind } from './entities.js';
-import { badRequest, outcomeOf, type Outcome } from './errors.js';
+import { badRequest, outcomeOf, upstreamFailure, type Outcome } from './errors.js';
 import { parseCode } from './libs.js';
 import { liveWords, readQuery, searchIndex, type Indexed, type SearchRanking } from './search.js';
 import { contentKey } from './sessions.js';
-import { WORD_TTL_MS, type ActressCursorSource, type CachedHomeShelf, type HomeCursorSource, type HomeShelvesCacheEntry, type Jfox, type LiveCategoryTarget, type ScopeCursors, type SimilarCursorEntry, type SimilarTask } from './service.js';
+import { CURSOR_TTL_MS, WORD_TTL_MS, type ActressCursorSource, type CachedHomeShelf, type HomeCursorSource, type HomeShelvesCacheEntry, type Jfox, type LiveCategoryTarget, type ScopeCursors, type SimilarCursorEntry, type SimilarTask } from './service.js';
 import type { Row } from './store.js';
 import { KNOWN_STUDIOS, studioSearchPrefixes } from './studios.js';
 import type { ActressEntry, ActressListPage, ActressSort, CatalogResponse, CategoryOption, ContentKind, FacetSearchResponse, FacetsResponse, FeaturesResponse, HomeFeedChannel, HomeResponse, HomeShelfSection, HomeShelvesResponse, MoreSimilarResponse, SimilarMatchHint, SimilarWireItem, SummariesResponse, TitleQuery, TitleResponse, TitleSummary, VocabularyResponse } from './types.js';
@@ -29,6 +29,10 @@ import type { SourceInfo } from './permissions.js';
 export const MAX_SUMMARY_IDS = 2000;
 export const HOME_LIMIT = 48;
 export const SEARCH_LIVE_LIMIT = 48;
+/** Pages of one source read again in one answer after its cursor was lost, at most. */
+const REREAD_PAGES = 8;
+/** Pages of actresses read from one of the (two) sources in one answer, at most. */
+const ACTRESS_CALLS = 5;
 const MAX_LIVE_TARGET = 1000;
 const KINDS: readonly ContentKind[] = ['live-action', 'animation'];
 export const CATALOG: CatalogResponse = Object.freeze({
@@ -47,6 +51,8 @@ const sinceOf = (value: unknown): number | undefined => {
   if (typeof value !== 'string' || !/^\d{1,15}$/.test(value)) throw badRequest('since must be a non-negative integer');
   return Number(value);
 };
+/** Upstream no longer knows the cursor (it keeps one for ten minutes, or until the source is replaced). */
+const cursorLost = (cursor: string | undefined, answer: InnerResponse) => cursor !== undefined && upstreamFailure(answer)?.code === 'BAD_REQUEST';
 const sortedUnique = (values: Iterable<string>) => [...new Set(values)].sort();
 
 const CJK_RE = /[\u3040-\u30ff\u3400-\u9fff]/;
@@ -628,7 +634,7 @@ function materializeHomeShelves(jfox: Jfox, kind: ContentKind, entry: HomeShelve
             seen: new Set(initialSeen),
             buffered,
             sources: cursorSources,
-            expiresAt: jfox.now() + 10 * 60_000,
+            expiresAt: jfox.now() + CURSOR_TTL_MS,
           })
         : undefined;
     return {
@@ -1400,7 +1406,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     const rawLimit = given.limit !== undefined ? Number(given.limit) : 24;
     if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 60) throw badRequest('limit must be 1 to 60');
     const limit = rawLimit;
-    const call = hooks.inner(app, request, reply, { budget: 6 });
+    const call = hooks.inner(app, request, reply, { budget: 2 * ACTRESS_CALLS });
     const session = hooks.sessionOf(request, reply);
     noStore(reply);
 
@@ -1472,6 +1478,12 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     }
 
     const activeSources = cursorSources.filter((src) => !src.done);
+    const outcomes: Outcome[] = [];
+    const isNew = (raw: unknown) => {
+      const { title, name } = record(raw);
+      const key = foldEntityName(cleanEntityDisplay(typeof title === 'string' ? title : typeof name === 'string' ? name : ''));
+      return key !== '' && !seen.has(key);
+    };
     const answers = await Promise.all(
       activeSources.map(async (srcState) => {
         const source = jfox.sources().get(srcState.source);
@@ -1483,30 +1495,46 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
         if (srcState.sort === 'count') optionsObj.sort = 'count';
         else optionsObj.sort = source.key === 'av123' ? 'views' : 'popular';
         if (srcState.q) optionsObj.q = srcState.q;
-        const qs = new URLSearchParams({
-          source: source.key,
-          board: srcState.board,
-          options: JSON.stringify(optionsObj),
-          limit: String(limit),
-          ...(srcState.upstreamCursor ? { cursor: srcState.upstreamCursor } : {}),
-        });
-        try {
-          const res = await sourceCall(jfox, source, call('GET', '/api/v1/rankings?' + qs.toString()), session);
-          if (!res.ok) {
-            srcState.done = true;
-            return null;
+        let reread = false;
+        for (let calls = 0; calls < ACTRESS_CALLS; calls++) {
+          const qs = new URLSearchParams({
+            source: source.key,
+            board: srcState.board,
+            options: JSON.stringify(optionsObj),
+            limit: String(limit),
+            ...(srcState.upstreamCursor ? { cursor: srcState.upstreamCursor } : {}),
+          });
+          try {
+            const answer = await call('GET', '/api/v1/rankings?' + qs.toString());
+            if (cursorLost(srcState.upstreamCursor, answer)) {
+              // From the first page again, past everyone who was shown (`seen`).
+              srcState.upstreamCursor = undefined;
+              reread = true;
+              continue;
+            }
+            const res = await sourceCall(jfox, source, Promise.resolve(answer), session);
+            if (!res.ok) {
+              outcomes.push(res.outcome);
+              break;
+            }
+            const page = record(res.json.page);
+            const next = typeof page.nextCursor === 'string' && page.nextCursor ? page.nextCursor : undefined;
+            srcState.upstreamCursor = next;
+            srcState.done = !next;
+            const items = list(res.json.items);
+            if (!reread || !next || items.some(isNew)) return { sourceKey: source.key, items };
+          } catch {
+            outcomes.push({ kind: 'problem', problem: 'unreachable' });
+            break;
           }
-          const page = record(res.json.page);
-          const next = typeof page.nextCursor === 'string' && page.nextCursor ? page.nextCursor : undefined;
-          srcState.upstreamCursor = next;
-          srcState.done = !next;
-          return { sourceKey: source.key, items: list(res.json.items) };
-        } catch {
-          srcState.done = true;
-          return null;
         }
+        // One that has a next page can still give it later; one that never answered is left out.
+        srcState.done = !srcState.upstreamCursor;
+        return null;
       }),
     );
+    // A next page nobody could read is a failure to try again, not the end of the list.
+    if (rawCursor && outcomes.length > 0 && answers.every((answer) => answer === null)) throw nothingSucceeded(outcomes);
 
     const { items, keysToMark } = mergeActressRankingAnswers(answers, jfox.entities, reqLang, sort, seen);
     for (const key of keysToMark) seen.add(key);
@@ -1516,7 +1544,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
       ? jfox.rememberActressCursor({
           seen,
           sources: cursorSources,
-          expiresAt: jfox.now() + WORD_TTL_MS,
+          expiresAt: jfox.now() + CURSOR_TTL_MS,
         })
       : undefined;
     return {
@@ -1544,7 +1572,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     if (rawCategory !== undefined && (typeof rawCategory !== 'string' || !rawCategory || rawCategory.length > 256)) {
       throw badRequest('category is invalid');
     }
-    const budget = rawCursor === undefined && rawFeed === undefined && rawCategory === undefined ? 1 : 16;
+    const budget = rawCursor === undefined && rawFeed === undefined && rawCategory === undefined ? 1 : 24;
     const call = hooks.inner(app, request, reply, { budget });
     const session = hooks.sessionOf(request, reply);
     noStore(reply);
@@ -1566,6 +1594,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
         }
       }
       const outcomes: Outcome[] = [];
+      let calls = 24;
       if (collected.length < 12) {
         for (const entry of state.sources) {
           if (entry.done) continue;
@@ -1574,13 +1603,20 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
             entry.done = true;
             continue;
           }
-          const maxHops = entry.upstreamCursor === undefined ? 2 : 1;
-          for (let hop = 0; hop < maxHops && !entry.done; hop++) {
+          let hops = entry.upstreamCursor === undefined ? 2 : 1;
+          while (hops-- > 0 && calls-- > 0 && !entry.done) {
             const search = new URLSearchParams({ source: entry.source, limit: String(HOME_LIMIT) });
             if (entry.feed) search.set('feed', entry.feed);
             if (entry.filters) search.set('filters', JSON.stringify(entry.filters));
             if (entry.upstreamCursor) search.set('cursor', entry.upstreamCursor);
-            const page = await sourceCall(jfox, sourceInfo, call('GET', '/api/v1/works?' + search.toString()), session);
+            const answer = await call('GET', '/api/v1/works?' + search.toString());
+            if (cursorLost(entry.upstreamCursor, answer)) {
+              // From the first page again, past everything that was shown (`seen`).
+              entry.upstreamCursor = undefined;
+              hops = REREAD_PAGES;
+              continue;
+            }
+            const page = await sourceCall(jfox, sourceInfo, Promise.resolve(answer), session);
             if (!page.ok) {
               outcomes.push(page.outcome);
               break;
@@ -1604,12 +1640,12 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
         }
       }
       if (collected.length === 0 && outcomes.length > 0) {
-        state.expiresAt = jfox.now() + 10 * 60_000;
+        state.expiresAt = jfox.now() + CURSOR_TTL_MS;
         throw nothingSucceeded(outcomes);
       }
       const hasMore = (state.buffered?.length ?? 0) > 0 || state.sources.some((entry) => !entry.done);
       if (hasMore) {
-        state.expiresAt = jfox.now() + 10 * 60_000;
+        state.expiresAt = jfox.now() + CURSOR_TTL_MS;
         return { latest: collected, chart: [], nextCursor: rawCursor };
       }
       jfox.homeCursors.delete(rawCursor);
@@ -1667,7 +1703,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
       }
       const nextCursor =
         sourcesWithNext.length > 0
-          ? jfox.rememberHomeCursor({ kind, seen, sources: sourcesWithNext, expiresAt: jfox.now() + 10 * 60_000 })
+          ? jfox.rememberHomeCursor({ kind, seen, sources: sourcesWithNext, expiresAt: jfox.now() + CURSOR_TTL_MS })
           : undefined;
       return {
         latest: collected,
@@ -1707,7 +1743,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
       }
       const nextCursor =
         sourcesWithNext.length > 0
-          ? jfox.rememberHomeCursor({ kind, seen, sources: sourcesWithNext, expiresAt: jfox.now() + 10 * 60_000 })
+          ? jfox.rememberHomeCursor({ kind, seen, sources: sourcesWithNext, expiresAt: jfox.now() + CURSOR_TTL_MS })
           : undefined;
       return {
         latest: collected,
@@ -1751,7 +1787,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
         kind,
         seen: new Set(latest.map((item) => item.id)),
         sources: sourcesWithNext,
-        expiresAt: jfox.now() + 10 * 60_000,
+        expiresAt: jfox.now() + CURSOR_TTL_MS,
       });
       return { latest, chart: [], nextCursor, ...(feeds.length > 1 ? { feeds } : {}) };
     }
@@ -2229,7 +2265,12 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
           limit: String(HOME_LIMIT),
         });
         if (task.cursor) qs.set('cursor', task.cursor);
-        const page = await until(sourceCall(jfox, sourceInfo, call('GET', '/api/v1/works?' + qs.toString()), session), deadline, jfox.now);
+        const answer = await until(call('GET', '/api/v1/works?' + qs.toString()), deadline, jfox.now);
+        if (answer && cursorLost(task.cursor, answer)) {
+          (task as { cursor?: string }).cursor = undefined;
+          continue;
+        }
+        const page = answer && (await sourceCall(jfox, sourceInfo, Promise.resolve(answer), session));
         if (!page || !page.ok) {
           (task as { done: boolean }).done = true;
           continue;

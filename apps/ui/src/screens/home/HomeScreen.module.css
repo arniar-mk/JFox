@@ -388,40 +388,6 @@
   color: var(--fg-faint);
 }
 
-.more {
-  display: flex;
-  justify-content: center;
-  margin-top: var(--s-8);
-}
-
-.loadMoreCard {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s-2);
-  border-radius: var(--r-lg);
-  background: var(--fill-1);
-  border: 1px dashed var(--edge);
-  color: var(--fg-dim);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  transition:
-    background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
-}
-@media (hover: hover) {
-  .loadMoreCard:hover:not(:disabled) {
-    background: var(--fill-2);
-    color: var(--fg);
-  }
-}
-.loadMoreCard:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
 .skeletonHeading {
   margin-bottom: var(--s-4);
 }

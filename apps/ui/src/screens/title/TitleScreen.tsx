@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Button } from '../../components/Button';
 import { coverRatioFor } from '../../components/Cover';
 import { EmptyState } from '../../components/EmptyState';
 import { EpisodeList, EpisodeRow } from '../../components/EpisodeRow';
+import { MoreButton, MoreCard } from '../../components/More';
 import { Notice } from '../../components/Notice';
 import { SectionHeader } from '../../components/SectionHeader';
 import { Grid, Shelf } from '../../components/Shelf';
@@ -11,11 +12,11 @@ import { TitleCard } from '../../components/TitleCard';
 import { TitleList, TitleRow } from '../../components/TitleRow';
 import { useApi, useWatched } from '../../data/ApiContext';
 import type { Recommendation, TitleDetail, TitleSummary } from '../../data/types';
-import { Icon } from '../../design/icons';
 import { t } from '../../i18n';
 import { describeReason } from '../../i18n/format';
 import { needsVerification } from '../../lib/apiErrors';
 import { useAsync, useStable } from '../../lib/hooks';
+import { useKept } from '../../lib/kept';
 import { useRoute } from '../../lib/navigation';
 import { handedOverTitle, landCover } from '../../lib/openTitle';
 import { href } from '../../lib/routes';
@@ -30,6 +31,17 @@ import { SubtitleInfo } from './SubtitleInfo';
 import { TitleNotFound } from './TitleNotFound';
 import { BackButton, TitleHeader, TitleHeaderSkeleton } from './TitleHeader';
 import styles from './TitleScreen.module.css';
+
+/** What 显示更多 added to the similar titles. */
+interface SimilarPages {
+  readonly extra: readonly Recommendation[];
+  readonly cursor: string | undefined;
+  readonly hasMore: boolean;
+  /** Once there is more than a shelf, all of them stand on a grid. */
+  readonly expanded: boolean;
+  readonly loading: boolean;
+  readonly error: boolean;
+}
 
 /**
  * Title (#/title/:id): what a work is, what there is to play it with, and what
@@ -96,101 +108,48 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
   const episodeId = target.ref.episodeId ?? null;
   const coverRatio = coverRatioFor(title.kind);
 
-  const [simState, setSimState] = useState<{
-    readonly seedId: string;
-    readonly extra: readonly Recommendation[];
-    readonly cursor: string | undefined;
-    readonly hasMore: boolean;
-    readonly expanded: boolean;
-    readonly loading: boolean;
-    readonly error: boolean;
-  }>({
-    seedId: title.id,
+  // 相似作品 as far as 显示更多 took them; Back finds them all again.
+  const [similar, setSimilar] = useKept<SimilarPages>(`title.similar.${title.id}`, () => ({
     extra: [],
     cursor: undefined,
     hasMore: Boolean(title.hasMoreSimilar),
     expanded: false,
     loading: false,
     error: false,
-  });
-
-  const activeSim =
-    simState.seedId === title.id
-      ? simState
-      : {
-          seedId: title.id,
-          extra: [],
-          cursor: undefined,
-          hasMore: Boolean(title.hasMoreSimilar),
-          expanded: false,
-          loading: false,
-          error: false,
-        };
-
-  const simInFlight = useRef(false);
-  useEffect(() => {
-    simInFlight.current = false;
-  }, [title.id]);
+  }));
 
   const hiddenSet = new Set(state.hidden);
   const simSeen = new Set<string>();
   const allSimilar: Recommendation[] = [];
-  for (const entry of [...title.similar, ...activeSim.extra]) {
+  for (const entry of [...title.similar, ...similar.extra]) {
     if (hiddenSet.has(entry.title.id) || simSeen.has(entry.title.id)) continue;
     simSeen.add(entry.title.id);
     allSimilar.push(entry);
   }
 
   const loadMoreSimilar = () => {
-    if (!api.getMoreSimilar || simInFlight.current) return;
-    simInFlight.current = true;
-    const requestedId = title.id;
-    const exclude = allSimilar.map((item) => item.title.id);
-    setSimState({ ...activeSim, loading: true, error: false });
-    void api
+    if (!api.getMoreSimilar || similar.loading) return;
+    setSimilar((now) => ({ ...now, loading: true, error: false }));
+    api
       .getMoreSimilar({
         id: title.id,
         kind: title.kind,
-        exclude,
+        exclude: allSimilar.map((item) => item.title.id),
         hidden: state.hidden,
         limit: 12,
-        cursor: activeSim.cursor,
+        cursor: similar.cursor,
       })
       .then(
-        (page) => {
-          simInFlight.current = false;
-          setSimState((current) => {
-            const base =
-              current.seedId === requestedId
-                ? current
-                : {
-                    seedId: requestedId,
-                    extra: [],
-                    cursor: undefined,
-                    hasMore: Boolean(title.hasMoreSimilar),
-                    expanded: false,
-                    loading: false,
-                    error: false,
-                  };
-            const existing = new Set([...title.similar.map((s) => s.title.id), ...base.extra.map((s) => s.title.id)]);
-            const appended = page.items.filter((item) => !existing.has(item.title.id));
-            return {
-              seedId: requestedId,
-              extra: [...base.extra, ...appended],
-              cursor: page.nextCursor,
-              hasMore: page.hasMore,
-              expanded: true,
-              loading: false,
-              error: false,
-            };
-          });
-        },
-        () => {
-          simInFlight.current = false;
-          setSimState((current) =>
-            current.seedId === requestedId ? { ...current, loading: false, error: true } : current,
-          );
-        },
+        ({ items, nextCursor, hasMore }) =>
+          setSimilar((now) => ({
+            extra: [...now.extra, ...items],
+            cursor: nextCursor,
+            hasMore,
+            expanded: true,
+            loading: false,
+            error: false,
+          })),
+        () => setSimilar((now) => ({ ...now, loading: false, error: true })),
       );
   };
 
@@ -320,37 +279,28 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
 
           {title.stills.length > 0 && <Stills titleId={title.id} stills={title.stills} />}
 
-          {(allSimilar.length > 0 ||
-            ((activeSim.hasMore || activeSim.loading || activeSim.error) && api.getMoreSimilar)) && (
+          {(allSimilar.length > 0 || (similar.hasMore && api.getMoreSimilar)) && (
             <section aria-labelledby="title-similar">
               <SectionHeader
                 id="title-similar"
                 title={t('title.similar')}
                 action={
-                  !activeSim.expanded && activeSim.hasMore && api.getMoreSimilar && allSimilar.length >= SHELF_FROM ? (
-                    <Button variant="quiet" onClick={loadMoreSimilar} disabled={activeSim.loading}>
-                      {activeSim.loading ? t('state.loading') : t('title.similar.more')}
+                  !similar.expanded && similar.hasMore && api.getMoreSimilar && allSimilar.length >= SHELF_FROM ? (
+                    <Button busy={similar.loading} busyLabel={t('state.loading')} onClick={loadMoreSimilar}>
+                      {t('action.showMore')}
                     </Button>
                   ) : undefined
                 }
               />
-              {activeSim.expanded ? (
+              {similar.expanded ? (
                 <>
                   <Grid labelledBy="title-similar">
                     {allSimilar.map(({ title: other, reason }) => (
                       <TitleCard key={other.id} title={other} note={describeReason(reason)} coverRatio={coverRatio} />
                     ))}
                   </Grid>
-                  {(activeSim.hasMore || activeSim.loading || activeSim.error) && api.getMoreSimilar && (
-                    <div className={styles.more}>
-                      <Button variant="quiet" onClick={loadMoreSimilar} disabled={activeSim.loading}>
-                        {activeSim.error
-                          ? t('action.retry')
-                          : activeSim.loading
-                            ? t('state.loading')
-                            : t('title.similar.more')}
-                      </Button>
-                    </div>
+                  {similar.hasMore && api.getMoreSimilar && (
+                    <MoreButton loading={similar.loading} failed={similar.error} onMore={loadMoreSimilar} />
                   )}
                 </>
               ) : allSimilar.length < SHELF_FROM ? (
@@ -362,16 +312,8 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
                       ))}
                     </TitleList>
                   )}
-                  {(activeSim.hasMore || activeSim.loading || activeSim.error) && api.getMoreSimilar && (
-                    <div className={styles.more}>
-                      <Button variant="quiet" onClick={loadMoreSimilar} disabled={activeSim.loading}>
-                        {activeSim.error
-                          ? t('action.retry')
-                          : activeSim.loading
-                            ? t('state.loading')
-                            : t('title.similar.more')}
-                      </Button>
-                    </div>
+                  {similar.hasMore && api.getMoreSimilar && (
+                    <MoreButton loading={similar.loading} failed={similar.error} onMore={loadMoreSimilar} />
                   )}
                 </>
               ) : (
@@ -379,23 +321,13 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
                   {allSimilar.map(({ title: other, reason }) => (
                     <TitleCard key={other.id} title={other} note={describeReason(reason)} coverRatio={coverRatio} />
                   ))}
-                  {(activeSim.hasMore || activeSim.loading || activeSim.error) && api.getMoreSimilar && (
-                    <button
-                      type="button"
-                      className={styles.loadMoreCard}
-                      style={{ aspectRatio: coverRatio }}
-                      disabled={activeSim.loading}
-                      onClick={loadMoreSimilar}
-                    >
-                      <Icon name={activeSim.error ? 'refresh' : 'plus'} size={20} />
-                      <span>
-                        {activeSim.error
-                          ? t('action.retry')
-                          : activeSim.loading
-                            ? t('state.loading')
-                            : t('title.similar.more')}
-                      </span>
-                    </button>
+                  {similar.hasMore && api.getMoreSimilar && (
+                    <MoreCard
+                      ratio={coverRatio}
+                      loading={similar.loading}
+                      failed={similar.error}
+                      onMore={loadMoreSimilar}
+                    />
                   )}
                 </Shelf>
               )}

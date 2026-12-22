@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
+import { MoreButton } from '../../components/More';
 import { SearchField } from '../../components/SearchField';
 import { Segmented } from '../../components/Segmented';
 import { Skeleton } from '../../components/Skeleton';
@@ -13,6 +14,8 @@ import { Icon } from '../../design/icons';
 import { t } from '../../i18n';
 import { localizeContentText } from '../../i18n/content';
 import { formatCount } from '../../i18n/format';
+import { nextBatch } from '../../lib/batch';
+import { useKept } from '../../lib/kept';
 import { Link, navigate, useRoute } from '../../lib/navigation';
 import { href } from '../../lib/routes';
 import { useContentKind } from '../../shell/CatalogContext';
@@ -22,6 +25,19 @@ import { isFollowing } from '../../state/userStore';
 import styles from './ActressesScreen.module.css';
 
 const PAGE_LIMIT = 24;
+
+/** The directory as far as 显示更多 took it. */
+interface ActressPages {
+  /** The sources that were on: with others the directory is another one. */
+  readonly sources: string | null;
+  /** `null`: the first page is on its way. */
+  readonly items: readonly ActressEntry[] | null;
+  /** `undefined`: that is all of them. */
+  readonly cursor: string | undefined;
+  readonly loading: boolean;
+  readonly error: boolean;
+}
+const NO_PAGES: ActressPages = { sources: null, items: null, cursor: undefined, loading: false, error: false };
 
 function ActressCard({
   entry,
@@ -100,133 +116,47 @@ export default function ActressesScreen() {
   const sources = useWatched('sources', (client) => client.getSources(), []);
   const noEnabledSources = sources.status === 'ready' && !sources.data.some((source) => source.enabled);
 
-  const requestKey = `${urlQuery}\0${sort}`;
-  const [state, setState] = useState<{
-    key: string;
-    items: readonly ActressEntry[];
-    nextCursor: string | undefined;
-    hasMore: boolean;
-    loading: boolean;
-    loadingMore: boolean;
-    error: boolean;
-  }>({
-    key: '',
-    items: [],
-    nextCursor: undefined,
-    hasMore: false,
-    loading: true,
-    loadingMore: false,
-    error: false,
-  });
+  const sourcesOn =
+    sources.status === 'ready'
+      ? sources.data
+          .filter((source) => source.enabled)
+          .map((source) => source.id)
+          .join(' ')
+      : null;
 
-  const inFlightCursor = useRef<string | null>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
-
-  const loadFirst = useCallback(() => {
-    if (!api.listActresses) {
-      setState({
-        key: requestKey,
-        items: [],
-        nextCursor: undefined,
-        hasMore: false,
-        loading: false,
-        loadingMore: false,
-        error: false,
-      });
-      return () => {};
-    }
-    let active = true;
-    inFlightCursor.current = null;
-    setState({
-      key: requestKey,
-      items: [],
-      nextCursor: undefined,
-      hasMore: false,
-      loading: true,
-      loadingMore: false,
-      error: false,
-    });
-    api
-      .listActresses({ q: urlQuery || undefined, sort, limit: PAGE_LIMIT })
-      .then((page) => {
-        if (!active) return;
-        setState({
-          key: requestKey,
-          items: page.items,
-          nextCursor: page.nextCursor,
-          hasMore: page.hasMore && Boolean(page.nextCursor),
-          loading: false,
-          loadingMore: false,
-          error: false,
-        });
-      })
-      .catch(() => {
-        if (!active) return;
-        setState({
-          key: requestKey,
-          items: [],
-          nextCursor: undefined,
-          hasMore: false,
-          loading: false,
-          loadingMore: false,
-          error: true,
-        });
-      });
-    return () => {
-      active = false;
-    };
-  }, [api, requestKey, sort, urlQuery]);
-
-  useEffect(() => loadFirst(), [loadFirst]);
-
-  const active = state.key === requestKey ? state : { ...state, items: [], loading: true, loadingMore: false, hasMore: false, nextCursor: undefined, error: false };
-
-  const loadMore = useCallback(() => {
-    if (!api.listActresses || !active.hasMore || !active.nextCursor || active.loading || active.loadingMore) return;
-    const cursor = active.nextCursor;
-    if (inFlightCursor.current === cursor) return;
-    inFlightCursor.current = cursor;
-    setState((prev) => (prev.key === requestKey ? { ...prev, loadingMore: true } : prev));
-    api
-      .listActresses({ q: urlQuery || undefined, sort, cursor, limit: PAGE_LIMIT })
-      .then((page) => {
-        inFlightCursor.current = null;
-        setState((prev) => {
-          if (prev.key !== requestKey) return prev;
-          const seen = new Set(prev.items.map((item) => item.name.toLowerCase()));
-          const extra = page.items.filter((item) => {
-            const key = item.name.toLowerCase();
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          });
-          return {
-            ...prev,
-            items: [...prev.items, ...extra],
-            nextCursor: page.nextCursor,
-            hasMore: page.hasMore && Boolean(page.nextCursor),
-            loadingMore: false,
-          };
-        });
-      })
-      .catch(() => {
-        inFlightCursor.current = null;
-        setState((prev) => (prev.key === requestKey ? { ...prev, loadingMore: false } : prev));
-      });
-  }, [active.hasMore, active.loading, active.loadingMore, active.nextCursor, api, requestKey, sort, urlQuery]);
-
+  // One list for each search and order. Back finds it as long as it was.
+  const [pages, setPages] = useKept(`actresses.${sort}.${urlQuery}`, () => NO_PAGES);
+  const read = async (cursor?: string) => {
+    if (!api.listActresses) return { items: [], cursor: undefined };
+    const page = await api.listActresses({ q: urlQuery || undefined, sort, limit: PAGE_LIMIT, cursor });
+    return { items: page.items, cursor: page.hasMore ? page.nextCursor : undefined };
+  };
+  const loadFirst = () => {
+    setPages({ ...NO_PAGES, sources: sourcesOn, loading: true });
+    // An answer for sources that are no longer the ones on is not wanted.
+    const settle = (next: Partial<ActressPages>) =>
+      setPages((now) => (now.sources === sourcesOn ? { ...now, ...next, loading: false } : now));
+    read().then(settle, () => settle({ error: true }));
+  };
+  const stale = !pages.items?.length || pages.sources !== sourcesOn;
   useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node || !active.hasMore || active.loading || active.loadingMore) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMore();
-      },
-      { rootMargin: '240px' },
+    if (sources.status !== 'loading' && stale) loadFirst();
+    // Asked once for each list and set of sources; `stale` is about the list as it is found then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, sort, urlQuery, sources.status === 'loading', sourcesOn]);
+
+  const loadMore = () => {
+    const { cursor, items } = pages;
+    if (!cursor || !items || pages.loading) return;
+    const update = (change: (now: ActressPages) => ActressPages) =>
+      setPages((now) => (now.sources === sourcesOn ? change(now) : now));
+    setPages({ ...pages, loading: true, error: false });
+    const idOf = (entry: ActressEntry) => entry.name.toLowerCase();
+    nextBatch({ cursor, read, idOf, known: items.map(idOf) }).then(
+      (batch) => update((now) => ({ ...now, items: [...items, ...batch.items], cursor: batch.cursor, loading: false })),
+      () => update((now) => ({ ...now, loading: false, error: true })),
     );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [active.hasMore, active.loading, active.loadingMore, loadMore]);
+  };
 
   const handleToggleFollow = (entry: ActressEntry, event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -269,7 +199,7 @@ export default function ActressesScreen() {
         </div>
       </div>
 
-      {active.loading ? (
+      {!pages.items && !pages.error ? (
         <div className={styles.grid} aria-busy="true">
           {Array.from({ length: 12 }, (_, index) => (
             <div key={index} className={styles.skeletonCard}>
@@ -279,7 +209,7 @@ export default function ActressesScreen() {
             </div>
           ))}
         </div>
-      ) : active.error ? (
+      ) : !pages.items ? (
         <EmptyState
           icon="warning"
           title={t('actresses.error')}
@@ -289,7 +219,7 @@ export default function ActressesScreen() {
             </Button>
           }
         />
-      ) : active.items.length === 0 ? (
+      ) : pages.items.length === 0 ? (
         noEnabledSources ? (
           <EmptyState
             icon="sources"
@@ -309,7 +239,7 @@ export default function ActressesScreen() {
       ) : (
         <>
           <div className={styles.grid}>
-            {active.items.map((entry) => (
+            {pages.items.map((entry) => (
               <ActressCard
                 key={`${entry.source ?? 'local'}:${entry.name}`}
                 entry={entry}
@@ -318,14 +248,7 @@ export default function ActressesScreen() {
               />
             ))}
           </div>
-          <div ref={sentinelRef} className={styles.sentinel} aria-hidden="true" />
-          {active.hasMore && (
-            <div className={styles.moreWrap}>
-              <Button disabled={active.loadingMore} onClick={loadMore}>
-                {t(active.loadingMore ? 'actresses.loadingMore' : 'actresses.loadMore')}
-              </Button>
-            </div>
-          )}
+          {pages.cursor && <MoreButton loading={pages.loading} failed={pages.error} onMore={loadMore} />}
         </>
       )}
     </Page>

@@ -305,6 +305,28 @@ describe('catalogue routes R1-R7', () => {
     }
   });
 
+  test('R4c: a list goes on after upstream has dropped its cursor, past what was shown', async () => {
+    const more = async (cursor) => {
+      const answer = await api.get('/api/v1/jfox/home?kind=live-action&cursor=' + encodeURIComponent(cursor));
+      assert.equal(answer.status, 200, JSON.stringify(answer.json));
+      return answer.json;
+    };
+    const first = (await api.get('/api/v1/jfox/home?kind=live-action&feed=latest')).json;
+    const shown = first.latest.map((title) => title.id);
+    assert.equal(typeof first.nextCursor, 'string');
+    // As after ten minutes: upstream answers 400 for the cursors it gave.
+    assert.ok(jfox.core.catalog.catalogCursors.size > 0);
+    jfox.core.catalog.catalogCursors.clear();
+    const healthBefore = health('jfoxmock').health;
+    const second = await more(first.nextCursor);
+    assert.ok(second.latest.length > 0, 'the next titles come all the same');
+    assert.ok(second.latest.every((title) => !shown.includes(title.id)), 'none of them again');
+    assert.equal(health('jfoxmock').health, healthBefore, "a lost cursor is not the source's failure");
+    // The cursor of Home itself is good for hours.
+    const { expiresAt } = jfox.homeCursors.get(first.nextCursor) ?? { expiresAt: Infinity };
+    assert.ok(expiresAt - Date.now() > 5 * 60 * 60_000);
+  });
+
   test('orphans: a removed source takes its works; titles left without works leave the pool and the features list them as removed', async () => {
     const before = (await api.get('/api/v1/jfox/catalog/features?kind=live-action')).json.revision;
     for (const id of ['jfoxmock', 'jfoxmock-min015']) assert.equal((await api.delete('/api/v1/jfox/sources/' + id)).status, 204);

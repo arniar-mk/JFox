@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { MenuButton } from '../../components/Menu';
@@ -15,6 +15,7 @@ import { followLabel, genreLabel } from '../../i18n/content';
 import { describeToken, formatCount } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { useAsync, useStable, type AsyncState } from '../../lib/hooks';
+import { useKept } from '../../lib/kept';
 import { navigate, useRoute } from '../../lib/navigation';
 import { useCapabilities, useContentKind } from '../../shell/CatalogContext';
 import { Page } from '../../shell/Page';
@@ -162,13 +163,29 @@ export default function FindScreen() {
 
   /* Titles that match every token. */
   const searchKey = JSON.stringify([tokens, kind, sort]);
-  const [paging, setPaging] = useState({ key: searchKey, pages: 1 });
-  const pages = paging.key === searchKey ? paging.pages : 1;
-  const titleSearch = useAsync<TitleSearchResult | undefined>(async () => {
-    if (tokens === null) return undefined;
-    return api.searchTitles({ tokens, kind, sort, limit: pages * PAGE_SIZE });
-  }, [api, tokens, kind, sort, pages]);
-  const titles = settled(titleSearch);
+  // Back finds as many of them as were shown, at once: the sources take a while to answer again.
+  const [pages, setPages] = useKept(`find.pages.${searchKey}`, () => 1);
+  const [titlesLeft, keepTitles] = useKept<TitleSearchResult | null>(`find.titles.${searchKey}`, () => null);
+  const titleSearch = useAsync(async () => {
+    if (tokens === null) return null;
+    return { of: searchKey, result: await api.searchTitles({ tokens, kind, sort, limit: pages * PAGE_SIZE }) };
+  }, [api, tokens, kind, sort, pages, searchKey]);
+  const found = titleSearch.data;
+  useEffect(() => {
+    if (found?.of === searchKey && found.result.titles.length > 0) keepTitles(found.result);
+  }, [found, keepTitles, searchKey]);
+  const titles = useMemo((): AsyncState<TitleSearchResult> => {
+    const shown = found?.of === searchKey ? found.result : titlesLeft;
+    if (shown) {
+      const refreshing = titleSearch.status === 'loading' || titleSearch.refreshing;
+      return { status: 'ready', data: shown, error: undefined, refreshing };
+    }
+    if (titleSearch.status === 'error') return titleSearch;
+    // The last search's, until this one is answered.
+    return found ? { status: 'ready', data: found.result, error: undefined, refreshing: true } : LOADING;
+  }, [found, searchKey, titleSearch, titlesLeft]);
+  const moreFailed = titleSearch.status === 'error';
+  const loadingMore = titles.refreshing && titles.data.titles.length < pages * PAGE_SIZE;
 
   /* Lines of dialogue that contain its words, in the titles the rest of it allows. */
   const lineSearch = useAsync<Lines | null | undefined>(async () => {
@@ -273,11 +290,8 @@ export default function FindScreen() {
   }
 
   const handleMore = () => {
-    if (titles.refreshing) return;
-    setPaging((current) => ({
-      key: searchKey,
-      pages: (current.key === searchKey ? current.pages : 1) + 1,
-    }));
+    if (moreFailed) titleSearch.reload();
+    else if (!loadingMore) setPages((shown) => shown + 1);
   };
 
   const orders = sortsFor(known, library);
@@ -464,6 +478,8 @@ export default function FindScreen() {
             tokens={known}
             fact={resultFact(sort, known)}
             onMore={handleMore}
+            loadingMore={loadingMore}
+            moreFailed={moreFailed}
             drop={drop && { label: clipLabel(describeToken(known[drop.index]!, wording)), ...drop }}
             lineCount={lineTotal ?? 0}
             onRemove={dropToken}

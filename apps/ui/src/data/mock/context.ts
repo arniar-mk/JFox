@@ -30,6 +30,13 @@ export type LibraryScenario = 'synced' | 'never' | 'syncing' | 'failing' | 'tamp
 /** Which sources the mock starts with. */
 export type SourcesScenario = 'demo' | 'none' | 'error' | 'unsupported' | 'off' | 'removed';
 
+/**
+ * How much the sources hold. `demo`: the fixtures. `large`: some hundred
+ * titles more, so that lists have further pages. `broken`: as `large`, but
+ * the first request for each further page fails.
+ */
+export type CatalogueScenario = 'demo' | 'large' | 'broken';
+
 export interface MockApiOptions {
   /** Artificial delay for every call, ms. Default 0 (still asynchronous). */
   readonly latencyMs?: number;
@@ -56,6 +63,7 @@ export interface MockApiOptions {
    * described the catalogue (its titles stay nameable).
    */
   readonly sources?: SourcesScenario;
+  readonly catalogue?: CatalogueScenario;
   /** The subtitle library at the start (`LibraryScenario`). `failing`, `tampered`: every sync fails. Default `synced`. */
   readonly library?: LibraryScenario;
   /** Phone access at the start. Default `paired`: on, one phone allowed. */
@@ -144,6 +152,8 @@ export interface MockContext {
   replyNow<T>(value: T): Promise<T>;
   wait(ms: number): Promise<void>;
   fail(code: ApiErrorCode, options?: { retryAfterMs?: number }): Promise<never>;
+  /** Whether this request for a further page (`key` names it) fails: the first one of each does under `broken`. */
+  pageFails(key: string): boolean;
   emit(topic: ApiTopic): void;
   watch(topic: ApiTopic, listener: () => void): () => void;
   summary(id: string): TitleSummary | undefined;
@@ -212,6 +222,24 @@ function withoutSubtitles(record: TitleRecord): TitleRecord {
   };
 }
 
+/** Another hundred and twenty films in the fixtures' manner, older than any of them, each with someone else in it. */
+function moreTitles(fixtures: readonly TitleRecord[]): TitleRecord[] {
+  const films = fixtures.filter((record) => record.kind === 'live-action');
+  return Array.from({ length: 120 }, (_, i) => {
+    const base = films[i % films.length]!;
+    const id = `JFX-${900 - i}`;
+    const month = new Date(Date.UTC(2022, 11 - i, 1 + (i % 27)));
+    return {
+      ...withoutSubtitles(base),
+      id,
+      code: id,
+      name: { zh: `${base.name.zh} ${i + 1}`, ja: `${base.name.ja ?? base.name.zh} ${i + 1}` },
+      cast: [`演员${String(i + 1).padStart(3, '0')}`],
+      releaseDate: month.toISOString().slice(0, 10),
+    };
+  });
+}
+
 export function createMockContext(options: MockApiOptions = {}): MockContext {
   const fixtures = getFixtureCatalog();
   const latencyMs = options.latencyMs ?? 0;
@@ -225,6 +253,9 @@ export function createMockContext(options: MockApiOptions = {}): MockContext {
   const records = new Map(
     subtitleSync ? fixtures.records : [...fixtures.records].map(([id, record]) => [id, withoutSubtitles(record)]),
   );
+  if (options.catalogue === 'large' || options.catalogue === 'broken') {
+    for (const record of moreTitles([...records.values()])) records.set(record.id, record);
+  }
   // Recently updated subtitles carry the date of their revision.
   for (const update of RECENT_UPDATES) {
     const record = records.get(update.id);
@@ -233,6 +264,7 @@ export function createMockContext(options: MockApiOptions = {}): MockContext {
     records.set(update.id, { ...record, subtitles: { ...record.subtitles, updatedAt: at } });
   }
   const listeners = new Map<ApiTopic, Set<() => void>>();
+  const failedPages = new Set<string>();
   const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   const storage = options.storage ?? null;
   const storageKey = options.storageKey ?? 'jfox.mock';
@@ -296,6 +328,11 @@ export function createMockContext(options: MockApiOptions = {}): MockContext {
     replyNow: answer,
     wait,
     fail: (code, details) => Promise.reject(new ApiError(code, undefined, details)),
+    pageFails(key) {
+      if (options.catalogue !== 'broken' || failedPages.has(key)) return false;
+      failedPages.add(key);
+      return true;
+    },
     emit(topic) {
       listeners.get(topic)?.forEach((listener) => listener());
     },

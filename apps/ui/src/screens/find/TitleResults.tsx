@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
 import { dialogueShare } from '@jfox/subtitle-core';
 import { Button } from '../../components/Button';
 import { coverRatioFor } from '../../components/Cover';
 import { EmptyState } from '../../components/EmptyState';
+import { MoreButton } from '../../components/More';
 import { Grid } from '../../components/Shelf';
 import { TitleCard, TitleCardSkeleton } from '../../components/TitleCard';
 import type { FilterToken, TitleSearchResult, TitleSummary } from '../../data/types';
@@ -13,7 +13,6 @@ import type { AsyncState } from '../../lib/hooks';
 import { href } from '../../lib/routes';
 import { useContentKind } from '../../shell/CatalogContext';
 import type { DropSuggestion } from './request';
-import styles from './TitleResults.module.css';
 
 export interface TitleResultsProps {
   /** The search; `loading` also while the request is still being read. */
@@ -23,6 +22,9 @@ export interface TitleResultsProps {
   /** Extra context in the card's tooltip (see `resultFact`). */
   fact: 'dialogue' | 'released' | 'runtime' | null;
   onMore: () => void;
+  loadingMore: boolean;
+  /** The titles after the ones shown could not be read. */
+  moreFailed: boolean;
   /**
    * With no results: the token to give up, with its label. `undefined` while
    * that is being worked out, `null` when no single token brings results back.
@@ -39,26 +41,7 @@ export interface TitleResultsProps {
 
 /** The 作品 tab: the titles that match every token, as cards on the shelf grid. */
 export function TitleResults(props: TitleResultsProps) {
-  const { results, fact, onMore } = props;
-  const readyData = results.status === 'ready' ? results.data : undefined;
-  const hasMore = readyData ? readyData.titles.length < readyData.total || readyData.hasMore === true : false;
-  const refreshing = results.refreshing;
-  const sentinelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const target = sentinelRef.current;
-    if (!target || !hasMore || refreshing) return;
-    if (typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) onMore();
-      },
-      { rootMargin: '600px' },
-    );
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [hasMore, onMore, refreshing]);
-
+  const { results, fact } = props;
   if (results.status === 'loading') return <TitleSkeleton />;
   // The sources were asked and want their human check: where that is seen to is Sources.
   if (results.status === 'error' && needsVerification(results.error)) {
@@ -84,7 +67,7 @@ export function TitleResults(props: TitleResultsProps) {
       />
     );
   }
-  const { titles, total } = results.data;
+  const { titles, total, hasMore = false } = results.data;
 
   if (total === 0) return <NoTitles {...props} />;
   return (
@@ -94,12 +77,8 @@ export function TitleResults(props: TitleResultsProps) {
           <TitleCard key={title.id} title={title} note={factOf(title, fact)} />
         ))}
       </Grid>
-      {hasMore && (
-        <div ref={sentinelRef} className={styles.more}>
-          <Button onClick={props.onMore} disabled={refreshing}>
-            {refreshing ? t('state.loading') : t('find.more')}
-          </Button>
-        </div>
+      {(titles.length < total || hasMore) && (
+        <MoreButton loading={props.loadingMore} failed={props.moreFailed} onMore={props.onMore} />
       )}
     </>
   );

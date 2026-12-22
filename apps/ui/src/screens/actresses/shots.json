@@ -1,0 +1,8 @@
+{
+  "actresses-more-failed": {
+    "hash": "?catalogue=broken#/actresses",
+    "click": "main div + div + div > button",
+    "scrollAfter": "main div + div + div > button",
+    "wait": 400
+  }
+}

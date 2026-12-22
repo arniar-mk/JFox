@@ -3,16 +3,16 @@ import { pickLead, shelvesWithout } from './lead';
 
 export const SHELF_FROM = 4;
 
+/** What 显示更多 added to a shelf. */
 export interface ShelfPage {
-  readonly seed: HomeShelfSection;
   readonly extra: readonly TitleSummary[];
   readonly cursor: string | undefined;
   readonly loading: boolean;
   readonly error: boolean;
 }
 
-export function firstPage(seed: HomeShelfSection): ShelfPage {
-  return { seed, extra: [], cursor: seed.nextCursor, loading: false, error: false };
+export function firstPage(shelf: HomeShelfSection): ShelfPage {
+  return { extra: [], cursor: shelf.nextCursor, loading: false, error: false };
 }
 
 /**
@@ -53,8 +53,7 @@ export function homeLayout(
   const categories: HomeShelfSection[] = [];
   const discovery: TitleSummary[] = [];
   const curated = initial.flatMap(({ shelf, titles }) => {
-    const stored = paging[shelf.id];
-    const page = stored?.seed === shelf ? stored : firstPage(shelf);
+    const page = paging[shelf.id] ?? firstPage(shelf);
     const items = [...titles, ...page.extra.filter(take)];
     // Keep a paged section in place, including when the first page consists entirely of repeats.
     if (shelf.kind === 'category' && items.length < SHELF_FROM && !shelf.nextCursor) {

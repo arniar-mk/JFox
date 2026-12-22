@@ -132,6 +132,12 @@ export function currentArrival(): Arrival {
   return arrival;
 }
 
+/** The key of the current history entry: the same again after Back or Forward to it. */
+export function useEntry(): string {
+  return useSyncExternalStore(subscribe, currentEntry);
+}
+const currentEntry = () => entryKey;
+
 /** Steps taken inside the app to reach the current entry. 0: the app opened here. */
 export function historyDepth(): number {
   return Math.max(0, depth);
