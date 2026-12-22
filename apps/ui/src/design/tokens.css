@@ -142,6 +142,8 @@
   --catalog-section-gap: 42px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   /*
    * The corners of the window that its own buttons occupy: the top left one
    * on macOS, the top right one (`end`) on Windows. Zero in a browser; set

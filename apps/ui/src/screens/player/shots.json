@@ -7,7 +7,8 @@
   "play-subtitles": {
     "hash": "#/play/JFX-204?t=2570.8&stream=video-b:1080",
     "focus": "[data-player-subtitles]",
-    "press": ["Enter"]
+    "press": ["Enter"],
+    "sideways": true
   },
   "play-shortcut-hint": {
     "hash": "#/play/JFX-204?t=2568.4",
@@ -19,25 +20,28 @@
   "play-speed": {
     "hash": "#/play/JFX-204?t=2568.4",
     "focus": "button[aria-haspopup=menu][aria-label='Speed']",
-    "press": ["Enter", "ArrowDown", "ArrowDown", "Enter"]
+    "press": ["Enter", "ArrowDown", "ArrowDown", "Enter"],
+    "sideways": true
   },
   "play-lines-keys": {
     "hash": "#/play/JFX-204?t=2568.4",
-    "click": "[data-player-panel], aside h2",
+    "click": "[data-player-panel]",
     "focus": "aside input",
-    "press": ["Tab", "ArrowDown", "ArrowDown"]
+    "press": ["Tab", "ArrowDown", "ArrowDown"],
+    "only": "desktop"
   },
-  "play-search": "#/play/JFX-204?t=2568.4&q=雨",
+  "play-search": { "hash": "#/play/JFX-204?t=2568.4&q=雨", "only": "desktop" },
   "play-lines": {
     "hash": "#/play/JFX-204?t=2568.4",
-    "click": "[data-player-panel], aside h2"
+    "click": "[data-player-panel]",
+    "only": "desktop"
   },
   "play-lines-windows": {
     "hash": "?shell=win32#/play/JFX-204?t=2568.4",
-    "click": "[data-player-panel], aside h2",
+    "click": "[data-player-panel]",
     "only": "desktop"
   },
-  "play-no-subtitles": "#/play/JFX-251",
+  "play-no-subtitles": { "hash": "#/play/JFX-251", "sideways": true },
   "play-sparse": "?kinds=all&kind=animation#/play/ani-hoshikuzu",
   "play-missing": "#/play/JFX-999",
   "play-no-streams": "#/play/JFX-143",
@@ -46,7 +50,8 @@
   "play-streams": {
     "hash": "#/play/JFX-204?t=2568.4&stream=video-b:1080",
     "focus": "button[aria-haspopup=menu][aria-label='Stream']",
-    "press": ["Enter"]
+    "press": ["Enter"],
+    "sideways": true
   },
   "play-from-start": "#/play/JFX-204?from=start",
   "play-needs-verification": "?backend=m8&sources=verify#/play/JFX-204",

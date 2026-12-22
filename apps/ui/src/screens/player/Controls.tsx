@@ -1,5 +1,6 @@
 import { toSubtitleTime, type CueIndex, type Interval } from '@jfox/subtitle-core';
 import { memo, useEffect, useMemo, useRef, useState, type ComponentType, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { ControlBar, ControlBarSpace } from '../../components/ControlBar';
 import { DialogueBand, type BandHover } from '../../components/DialogueBand';
 import { FloatingTip } from '../../components/FloatingTip';
@@ -16,7 +17,7 @@ import { cx } from '../../lib/cx';
 import { useMediaClock, type MediaClock } from '../../state/mediaClock';
 import { PLAYBACK_RATES, type SubtitleMode } from '../../state/userStore';
 import styles from './Controls.module.css';
-import { useClockValue, type Fullscreen } from './hooks';
+import { useClockValue, type Fullscreen, type PlayerLayout } from './hooks';
 import {
   hoverCue,
   lineTarget,
@@ -31,13 +32,20 @@ import {
   shownCue,
   type ModeOption,
 } from './logic';
+import { Scrubber } from './Scrubber';
 import type { OffsetControl, PanelControl, PictureInPicture, StreamChoice } from './types';
 
 export interface ControlsProps {
   clock: MediaClock;
-  /** `floating`: one translucent bar over the picture. `stacked`: a block under it, on a phone held upright. */
-  layout: 'floating' | 'stacked';
-  /** Faded out and out of reach (floating only). */
+  /**
+   * `window`: one translucent bar over the picture. A phone held `upright`: a
+   * block at the foot of the screen. Held `sideways`: the seek bar alone at
+   * the foot, the rest in the corner, play in the middle (`Transport`).
+   */
+  layout: PlayerLayout;
+  /** On a phone, the corner at the top right of the player: what does not fit beside play goes there. */
+  corner: HTMLElement | null;
+  /** Faded out and out of reach. */
   hidden: boolean;
   index: CueIndex;
   /** The dialogue band on the subtitle timeline; `null` without subtitles. */
@@ -50,11 +58,10 @@ export interface ControlsProps {
   offset: OffsetControl;
   /** Media seconds per real second: 1 for a video, more for the demo clock. */
   timeScale: number;
-  /** In the bar; `null` where the player shows it elsewhere (at the top, on a phone). */
   streams: StreamChoice | null;
   pictureInPicture: PictureInPicture | null;
   fullscreen: Fullscreen;
-  /** The list of lines beside the picture; `null` where there are no lines to list. Stacked, the list is always there. */
+  /** The list of lines beside the picture; `null` where there are no lines to list. A phone has none. */
   panel: PanelControl | null;
   /** A menu of the bar opened or closed: the bar must stay up meanwhile. */
   onMenuOpen: (open: boolean) => void;
@@ -68,6 +75,7 @@ type Surface = 'speed' | 'subtitles' | 'streams';
 export function Controls({
   clock,
   layout,
+  corner,
   hidden,
   index,
   band,
@@ -107,17 +115,16 @@ export function Controls({
     });
   }, [hidden]);
 
-  const stacked = layout === 'stacked';
-  // On a phone every control of the row is large: a finger, not a pointer.
-  const size = stacked ? 'lg' : 'md';
-  /*
-   * Over the picture, menus open above the whole bar, clear of the seek bar.
-   * On a phone they open under their own button, over the list, so that the
-   * picture and its subtitles stay in sight while choosing.
-   */
-  const placement = stacked
-    ? ({ side: 'bottom', align: 'start' } as const)
-    : ({ side: 'top', align: 'end', placeAgainst: surface } as const);
+  const upright = layout === 'upright';
+  const sideways = layout === 'sideways';
+  const phone = layout !== 'window';
+  // On a phone held upright every control of the row is large: a finger, not a pointer.
+  const size = upright ? 'lg' : 'md';
+  /* Menus of the bar open above the whole of it, clear of the seek bar; those of the corner under their button. */
+  const above = { side: 'top', align: upright ? 'start' : 'end', placeAgainst: surface } as const;
+  const cornerRef = useMemo(() => ({ current: corner }), [corner]);
+  const below = { side: 'bottom', align: 'end', placeAgainst: cornerRef } as const;
+  const placement = sideways ? below : above;
   const rate = useClockValue(clock, (snapshot) => snapshot.rate);
   const hasLines = index.length > 0;
   const tipMode = useMemo(
@@ -125,15 +132,10 @@ export function Controls({
     [mode, languages],
   );
 
-  const seek = (
-    <SeekBar
-      clock={clock}
-      index={index}
-      band={band}
-      offsetMs={offset.totalMs}
-      mode={tipMode}
-      className={stacked ? styles.seekStacked : styles.seek}
-    />
+  const seek = phone ? (
+    <Scrubber clock={clock} onHold={onHold} />
+  ) : (
+    <SeekBar clock={clock} index={index} band={band} offsetMs={offset.totalMs} mode={tipMode} className={styles.seek} />
   );
   const rateText = t('player.speed.value', { n: rate });
   const speed = (
@@ -143,7 +145,7 @@ export function Controls({
       size={size}
       icon={rate === 1 ? 'speed' : rateGlyph(rate)}
       label={rate === 1 ? t('player.speed') : t('control.value', { label: t('player.speed'), value: rateText })}
-      tooltip={stacked ? false : 'top'}
+      tooltip={phone ? false : 'top'}
       items={PLAYBACK_RATES.map((value) => ({
         value: String(value),
         label: t('player.speed.value', { n: value }),
@@ -154,15 +156,16 @@ export function Controls({
       onOpenChange={openChange('speed')}
     />
   );
-  const subtitles = (
+  // A film without subtitles: a phone, short of room, does not show what cannot be used.
+  const subtitles = (hasLines || !phone) && (
     <SubtitleSettings
       open={open.has('subtitles')}
       onOpenChange={openChange('subtitles')}
-      // On a phone the settings take the width of the controls, under them: room for every mode and a finger.
-      placement={stacked ? { ...placement, placeAgainst: surface } : placement}
+      placement={placement}
       size={size}
-      wide={stacked}
-      tooltip={!stacked}
+      // Upright, the settings take the width of the controls: room for every mode and a finger.
+      wide={upright}
+      tooltip={!phone}
       disabled={!hasLines}
       modes={modes}
       mode={mode}
@@ -173,65 +176,96 @@ export function Controls({
   const streamMenu = streams && (
     <MenuButton
       glass
-      variant="plain"
-      size={size}
+      // Alone at the top of a phone held upright it is a round button like the way back; elsewhere one of a bar.
+      variant={upright ? 'glass' : 'plain'}
+      size="md"
       icon="sources"
       label={t('player.streams')}
-      tooltip="top"
+      tooltip={phone ? false : 'top'}
       items={streams.items}
       onSelect={streams.onSelect}
-      {...placement}
+      {...(phone ? below : placement)}
       onOpenChange={openChange('streams')}
     />
   );
-  const windowButtons = (
-    <>
-      {pictureInPicture && (
-        <IconButton
-          variant="plain"
-          size={size}
-          icon="pictureInPicture"
-          label={t(pictureInPicture.active ? 'player.pip.exit' : 'player.pip')}
-          pressed={pictureInPicture.active}
-          tooltip={stacked ? false : 'top'}
-          onClick={pictureInPicture.toggle}
-        />
-      )}
-      {fullscreen.supported && (
-        <IconButton
-          variant="plain"
-          size={size}
-          icon={fullscreen.active ? 'exitFullscreen' : 'fullscreen'}
-          label={t(fullscreen.active ? 'player.fullscreen.exit' : 'player.fullscreen')}
-          {...keyed('F', 'F')}
-          tooltip={stacked ? false : 'top'}
-          onClick={fullscreen.toggle}
-        />
-      )}
-    </>
+  const inPicture = pictureInPicture && (
+    <IconButton
+      variant={upright ? 'glass' : 'plain'}
+      size="md"
+      icon="pictureInPicture"
+      label={t(pictureInPicture.active ? 'player.pip.exit' : 'player.pip')}
+      pressed={pictureInPicture.active}
+      tooltip={phone ? false : 'top'}
+      onClick={pictureInPicture.toggle}
+    />
+  );
+  const full = fullscreen.supported && (
+    <IconButton
+      variant="plain"
+      size={phone ? 'lg' : 'md'}
+      className={phone ? styles.full : undefined}
+      icon={fullscreen.active ? 'exitFullscreen' : 'fullscreen'}
+      label={t(fullscreen.active ? 'player.fullscreen.exit' : 'player.fullscreen')}
+      {...keyed('F', 'F')}
+      tooltip={phone ? false : 'top'}
+      onClick={fullscreen.toggle}
+    />
   );
 
-  if (stacked) {
+  if (upright) {
     return (
-      <div ref={surface} className={styles.stacked}>
-        {seek}
-        <div className={cx(styles.times, 'num')}>
+      <>
+        {corner &&
+          createPortal(
+            <>
+              {streamMenu}
+              {inPicture}
+            </>,
+            corner,
+          )}
+        <div ref={surface} className={cx(styles.upright, hidden && styles.away)} inert={hidden || undefined}>
+          {seek}
+          <div className={cx(styles.times, 'num')}>
+            <Clock clock={clock} part="position" />
+            <Clock clock={clock} part="duration" />
+          </div>
+          <div className={styles.row}>
+            <div className={styles.side}>
+              {subtitles}
+              {speed}
+            </div>
+            <Transport clock={clock} index={index} offsetMs={offset.totalMs} timeScale={timeScale} look="row" />
+            <div className={cx(styles.side, styles.end)}>
+              <Volume clock={clock} slider={false} size={size} />
+              {full}
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  if (sideways) {
+    return (
+      <>
+        {corner &&
+          createPortal(
+            <ControlBar className={styles.capsule}>
+              {subtitles}
+              {speed}
+              {streamMenu}
+              {inPicture}
+              <Volume clock={clock} slider={false} size={size} />
+            </ControlBar>,
+            corner,
+          )}
+        <div ref={surface} className={cx(styles.sideways, 'num', hidden && styles.away)} inert={hidden || undefined}>
           <Clock clock={clock} part="position" />
+          {seek}
           <Clock clock={clock} part="duration" />
+          {full}
         </div>
-        <div className={styles.row}>
-          <div className={styles.side}>
-            {subtitles}
-            {speed}
-          </div>
-          <Transport clock={clock} index={index} offsetMs={offset.totalMs} timeScale={timeScale} prominent />
-          <div className={cx(styles.side, styles.end)}>
-            {streamMenu}
-            <Volume clock={clock} slider={false} size={size} />
-            {windowButtons}
-          </div>
-        </div>
-      </div>
+      </>
     );
   }
 
@@ -265,7 +299,8 @@ export function Controls({
             onClick={panel.toggle}
           />
         )}
-        {windowButtons}
+        {inPicture}
+        {full}
       </ControlBar>
     </div>
   );
@@ -369,8 +404,12 @@ interface TransportProps {
   index: CueIndex;
   offsetMs: number;
   timeScale: number;
-  /** The stacked layout: play is the one white button of the screen, its neighbours are large. */
-  prominent?: boolean;
+  /**
+   * `bar`: among the controls of a window. On a phone, `row`: play is the one
+   * white button of the screen, its neighbours are large; `middle`: large
+   * and translucent, over the picture. Default `bar`.
+   */
+  look?: 'bar' | 'row' | 'middle';
 }
 
 /**
@@ -400,10 +439,9 @@ function useLineBegan(clock: MediaClock, index: CueIndex, offsetMs: number, time
 
 /**
  * Play or pause, ten seconds back and on, and outside them the previous and
- * the next line. On a phone the list of lines is right beneath, and a press
- * on a line goes there: the row keeps to the seconds.
+ * the next line. A phone keeps to the seconds.
  */
-function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportProps) {
+export function Transport({ clock, index, offsetMs, timeScale, look = 'bar' }: TransportProps) {
   const paused = useClockValue(clock, (snapshot) => snapshot.paused);
   const playable = useClockValue(clock, (snapshot) => snapshot.duration > 0 && snapshot.status !== 'error');
   const began = useLineBegan(clock, index, offsetMs, timeScale);
@@ -420,11 +458,13 @@ function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportPr
   const skip = (direction: 1 | -1) =>
     clock.seek(Math.min(clock.duration, Math.max(0, clock.currentTime + direction * SEEK_STEP_MS)));
   const noLines = index.length === 0 || !playable;
-  const size = prominent ? 'lg' : 'md';
-  const tooltip = prominent ? false : 'top';
+  const phone = look !== 'bar';
+  const size = phone ? 'lg' : 'md';
+  const tooltip = phone ? false : 'top';
+  const variant = look === 'middle' ? 'glass' : 'plain';
   return (
-    <div className={cx(styles.transport, prominent && styles.prominent)}>
-      {!prominent && (
+    <div className={cx(styles.transport, look === 'row' && styles.prominent, look === 'middle' && styles.middle)}>
+      {!phone && (
         <IconButton
           variant="plain"
           className={styles.line}
@@ -436,7 +476,7 @@ function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportPr
         />
       )}
       <IconButton
-        variant="plain"
+        variant={variant}
         size={size}
         icon="back10"
         label={t('player.back10')}
@@ -446,7 +486,7 @@ function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportPr
         onClick={() => skip(-1)}
       />
       <IconButton
-        variant="plain"
+        variant={variant}
         size={size}
         className={styles.play}
         icon={paused ? 'play' : 'pause'}
@@ -458,7 +498,7 @@ function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportPr
         onClick={() => (clock.paused ? clock.play() : clock.pause())}
       />
       <IconButton
-        variant="plain"
+        variant={variant}
         size={size}
         icon="forward10"
         label={t('player.forward10')}
@@ -467,7 +507,7 @@ function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportPr
         disabled={!playable}
         onClick={() => skip(1)}
       />
-      {!prominent && (
+      {!phone && (
         <IconButton
           variant="plain"
           className={styles.line}

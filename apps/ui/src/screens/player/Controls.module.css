@@ -146,13 +146,13 @@
 }
 
 /*
- * On a phone: as wide as the controls above it (the page's edges), so that
+ * On a phone held upright: as wide as the controls under it (the page's edges), so that
  * every mode fits; the modes share the width, each at least a finger wide,
  * and the offset buttons are the size of the controls around them.
  * Segmented and Stepper have no size for this: their parts are sized here.
  */
 .settings.settingsWide {
-  width: calc(100vw - 2 * var(--s-4));
+  width: calc(100vw - 2 * var(--s-5));
   max-width: none;
 }
 .modesWide {
@@ -171,26 +171,52 @@
   height: var(--control-md);
 }
 
-/* Stacked: a block under the picture, on the page itself, every control large enough for a finger. */
-.stacked {
+/* A phone's controls leave with the rest of the chrome. */
+.upright,
+.sideways {
   display: flex;
-  flex-direction: column;
   width: 100%;
+  pointer-events: auto;
+  transition: opacity var(--dur) var(--ease);
 }
-.seekStacked {
-  margin: var(--s-2) 0;
+.away {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Upright: a block at the foot of the screen, every control large enough for a finger. */
+.upright {
+  flex-direction: column;
+  /* Room for the handle, and between it and a menu that opens above. */
+  padding-top: var(--s-2h);
+}
+.upright > [role='slider'] {
+  flex: none;
 }
 .times {
   display: flex;
   justify-content: space-between;
-  margin-top: var(--s-1);
+  margin-top: var(--s-3);
   color: var(--fg-dim);
   font-size: var(--text-xs);
 }
 .row {
   display: flex;
   align-items: center;
-  margin: var(--s-2) calc(-1 * var(--s-1h)) 0;
+  margin: var(--s-3) calc(-1 * var(--s-2h)) 0;
+}
+
+/* Sideways: one line at the foot, so that the picture and its subtitles stay clear. */
+.sideways {
+  align-items: center;
+  gap: var(--s-4);
+  font-size: var(--text-sm);
+}
+.capsule {
+  gap: var(--s-2);
+}
+.full {
+  color: var(--fg);
 }
 .side {
   display: flex;
@@ -218,4 +244,21 @@
 }
 .prominent .play:active {
   background: var(--accent-active);
+}
+
+/* In the middle of the picture. */
+.middle {
+  gap: var(--s-10);
+}
+.middle .play {
+  width: 68px;
+  height: 68px;
+}
+.middle svg {
+  width: 24px;
+  height: 24px;
+}
+.middle .play svg {
+  width: 28px;
+  height: 28px;
 }

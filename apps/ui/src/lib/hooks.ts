@@ -83,6 +83,8 @@ export interface AutoHide {
   wake(): void;
   /** Keeps the controls up while something needs them (a menu is open, the pointer rests on the bar). */
   hold(on: boolean): void;
+  /** Puts the controls away at once, paused or not, until the next activity (a tap on the picture while they show). */
+  dismiss(): void;
 }
 
 /**
@@ -91,6 +93,7 @@ export interface AutoHide {
  */
 export function useAutoHide(idleHides: boolean, delayMs = 2800): AutoHide {
   const [visible, setVisible] = useState(true);
+  const [dismissed, setDismissed] = useState(false);
   const timer = useRef<number | null>(null);
   const held = useRef(false);
 
@@ -102,8 +105,16 @@ export function useAutoHide(idleHides: boolean, delayMs = 2800): AutoHide {
 
   const wake = useCallback(() => {
     setVisible(true);
+    setDismissed(false);
     arm();
   }, [arm]);
+
+  const dismiss = useCallback(() => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    setVisible(false);
+    setDismissed(true);
+  }, []);
 
   const hold = useCallback(
     (on: boolean) => {
@@ -120,7 +131,7 @@ export function useAutoHide(idleHides: boolean, delayMs = 2800): AutoHide {
     };
   }, [wake]);
 
-  return { visible: visible || !idleHides, wake, hold };
+  return { visible: visible || (!idleHides && !dismissed), wake, hold, dismiss };
 }
 
 /**

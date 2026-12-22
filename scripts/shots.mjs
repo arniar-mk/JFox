@@ -32,13 +32,16 @@
  * and times do not drift (otherwise time runs ahead as fast as it can after
  * the 4000 ms budget). Every state starts with empty storage.
  *
+ * `sideways: true` also shoots a phone held sideways (844x390,
+ * <name>-sideways.png): for the player, whose layout differs there.
+ *
  * Options:
  *   --full        also capture the whole scroll height (<name>-<viewport>-full.png)
  *   --clip=x,y,w,h  also capture one region, in CSS px (<name>-<viewport>-clip.png);
  *                 combine with --scale=2 to inspect details
  *   --scale=2     device pixel ratio (default 1). Judge the translucent material at 1:
  *                 without a GPU, Chrome can skip backdrop blur at higher ratios
- *   --only=phone  one viewport only (desktop | phone)
+ *   --only=phone  one viewport only (desktop | phone | sideways)
  *   --dist=<dir>  screenshot an existing build instead of building
  *   --list        print the registered routes and exit
  *
@@ -78,7 +81,7 @@ const SCRATCH_CANDIDATES = [
 const VIRTUAL_TIME_BUDGET_MS = 4000;
 
 /**
- * @typedef {{ hash: string, scrollTo?: string, scrollY?: number, click?: string, hover?: string, focus?: string, type?: string, press?: string[], scrollAfter?: string, wait?: number, only?: 'desktop' | 'phone', clock?: 'pause' }} State
+ * @typedef {{ hash: string, scrollTo?: string, scrollY?: number, click?: string, hover?: string, focus?: string, type?: string, press?: string[], scrollAfter?: string, wait?: number, only?: 'desktop' | 'phone' | 'sideways', sideways?: boolean, clock?: 'pause' }} State
  */
 
 /**
@@ -90,7 +93,7 @@ const ROUTES = {
   home: '#/',
   find: '#/find?q=2024 年以后、剧情向、有中文字幕',
   title: '#/title/JFX-204',
-  play: '#/play/JFX-204?t=2568.4',
+  play: { hash: '#/play/JFX-204?t=2568.4', sideways: true },
   /** The player for a video file of the user's own, before anything is chosen. */
   'play-local': '#/play/local',
   library: '#/library',
@@ -120,6 +123,7 @@ const ROUTES = {
 const VIEWPORTS = {
   desktop: { width: 1440, height: 900, mobile: false, screen: { width: 1728, height: 1117 } },
   phone: { width: 390, height: 844, mobile: true, screen: { width: 390, height: 844 } },
+  sideways: { width: 844, height: 390, mobile: true, screen: { width: 844, height: 390 } },
 };
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -199,7 +203,7 @@ if (clip && (clip.length !== 4 || clip.some((n) => !Number.isFinite(n)))) {
 }
 const viewports = Object.entries(VIEWPORTS).filter(([name]) => !only || only === name);
 if (viewports.length === 0) {
-  console.error(`Unknown viewport "${only}". Use desktop or phone.`);
+  console.error(`Unknown viewport "${only}". Use desktop, phone or sideways.`);
   process.exit(2);
 }
 
@@ -562,7 +566,7 @@ try {
   const cdp = await Protocol.connect(await devtoolsEndpoint());
   for (const [name, state] of targets) {
     for (const [viewportName, viewport] of viewports) {
-      if (state.only && state.only !== viewportName) continue;
+      if (state.only ? state.only !== viewportName : viewportName === 'sideways' && !state.sideways) continue;
       const file = join(outDir, `${name}-${viewportName}.png`);
       const problems = await capture(cdp, state, viewport, file);
       console.log(file);

@@ -32,6 +32,7 @@ import {
   startPosition,
   stepOffset,
   subtitleModes,
+  timedTexts,
 } from './logic';
 
 const cue = (start: number, end: number, text: Cue['text'], flags?: Cue['flags']): Cue => ({
@@ -46,6 +47,24 @@ const CUES: Cue[] = [
   cue(14_000, 16_000, { zh: '（听不清）', ja: '（聞き取れません）' }, ['unclear']),
   cue(30_000, 33_000, { ja: '雨、少し弱くなりましたね。' }),
 ];
+
+describe('subtitles for a player that draws them itself', () => {
+  it('moves them onto the stream, the primary language below, and says what is unclear', () => {
+    expect(timedTexts(CUES, { primary: 'zh', secondary: 'ja' }, 2400, '(unclear)')).toEqual([
+      { startS: 12.4, endS: 15.4, text: 'お久しぶりです。\n好久不见。' },
+      { startS: 16.4, endS: 18.4, text: '(unclear)' },
+      { startS: 32.4, endS: 35.4, text: '雨、少し弱くなりましたね。' },
+    ]);
+  });
+
+  it('leaves out what the mode does not show and what falls before the video starts', () => {
+    expect(timedTexts(CUES, MODE_OFF, 0, '')).toEqual([]);
+    expect(timedTexts(CUES, { primary: 'zh', secondary: null }, -12_000, '?')).toEqual([
+      { startS: 0, endS: 1, text: '好久不见。' },
+      { startS: 2, endS: 4, text: '?' },
+    ]);
+  });
+});
 
 describe('subtitle modes', () => {
   it('offers the five modes of the product for a catalogue title, in order', () => {

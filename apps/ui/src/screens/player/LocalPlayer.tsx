@@ -588,6 +588,7 @@ function LocalPlayback({ session, search, onSearch }: { session: LocalSession } 
     <PlayerView
       clock={media}
       picture={<video ref={setElement} className={videoStyles.video} playsInline preload="metadata" />}
+      element={element}
       heading={{
         title: fileTitle(video.name),
         facts: [t('player.local.fact'), ...languages.map((code) => languageName(code))],

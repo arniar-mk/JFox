@@ -47,8 +47,8 @@ export interface LinePanelProps {
   onQuery: (query: string) => void;
   /** Quiet lines under the list: how the subtitles were aligned to this stream. */
   note?: ReactNode;
-  /** Puts the panel away. Absent where the list is part of the page. */
-  onCollapse?: () => void;
+  /** Puts the panel away. */
+  onCollapse: () => void;
 }
 
 /** After the viewer scrolled the list, it is left alone for this long. */
@@ -176,16 +176,14 @@ export const LinePanel = memo(function LinePanel({
               <span className={cx(styles.count, 'num')}>{t('player.lines.count', { n: formatCount(count) })}</span>
             )}
           </div>
-          {onCollapse && (
-            <IconButton
-              variant="plain"
-              size="sm"
-              icon="chevronRight"
-              label={t('player.lines.hide')}
-              tooltip="left"
-              onClick={onCollapse}
-            />
-          )}
+          <IconButton
+            variant="plain"
+            size="sm"
+            icon="chevronRight"
+            label={t('player.lines.hide')}
+            tooltip="left"
+            onClick={onCollapse}
+          />
         </div>
         {index.length > 0 && (
           <SearchField

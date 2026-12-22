@@ -613,6 +613,7 @@ function Playback({
           <Still cover={title.cover} seed={title.id} />
         )
       }
+      element={media ? element : null}
       pictureInPicture={pictureInPicture}
       failure={failure}
       heading={{

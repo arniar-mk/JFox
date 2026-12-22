@@ -1,0 +1,69 @@
+/* A thin line with a handle, 44px to the touch. Under a finger the line grows and says the time it would go to. */
+.scrubber {
+  --h: 4px;
+  --knob: 12px;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: var(--h);
+  border-radius: var(--r-full);
+  cursor: pointer;
+  touch-action: none;
+}
+.scrubber::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--h) - 44px) / 2) 0;
+}
+.scrubber:focus-visible {
+  outline-offset: 10px;
+}
+
+.track,
+.played {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-full);
+  transition: inset var(--dur-fast) var(--ease);
+}
+.track {
+  background: rgba(255, 255, 255, 0.26);
+}
+.played {
+  right: auto;
+  width: calc(var(--at) * 100%);
+  background: var(--fg);
+}
+.dragging .track,
+.dragging .played {
+  top: -1px;
+  bottom: -1px;
+}
+
+.knob {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--at) * 100%);
+  width: var(--knob);
+  height: var(--knob);
+  margin: calc(var(--knob) / -2) 0 0 calc(var(--knob) / -2);
+  border-radius: 50%;
+  background: var(--fg);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.dragging .knob {
+  transform: scale(1.5);
+}
+
+/* Above the finger, and never past either end of the line. */
+.time {
+  position: absolute;
+  bottom: 26px;
+  left: clamp(32px, calc(var(--at) * 100%), calc(100% - 32px));
+  color: var(--fg);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  text-shadow: var(--subtitle-shadow);
+  transform: translateX(-50%);
+  pointer-events: none;
+}

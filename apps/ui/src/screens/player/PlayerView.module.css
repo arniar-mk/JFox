@@ -1,11 +1,12 @@
 /*
- * The player owns the viewport. Two layouts:
+ * The player owns the viewport. Three layouts (usePlayerLayout in hooks.ts):
  *
- *   floating  the picture fills the window; the way back and the controls
+ *   window    the picture fills the window; the way back and the controls
  *             float over it on the translucent material. Opened, the list of
  *             lines stands beside the picture, which makes room for it
- *   stacked   a phone held upright: the picture on top, the controls beneath
- *             it, then the list of lines, on the page itself
+ *   upright   a phone held upright: the picture as wide as the screen, in its
+ *             middle, the controls at its foot
+ *   sideways  a phone held sideways: the picture fills the screen
  */
 .player {
   --inset: var(--s-5);
@@ -17,6 +18,8 @@
   overflow: hidden;
   background: var(--bg);
   isolation: isolate;
+  /* Two quick taps skip; they do not zoom the page. */
+  touch-action: manipulation;
 }
 .player:focus,
 .player:focus-visible {
@@ -53,6 +56,14 @@
 .surface {
   position: absolute;
   inset: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* What is written on the picture. */
+.over {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 .idle .surface {
   cursor: none;
@@ -176,60 +187,97 @@
   overflow: hidden;
 }
 
-/* ------------------------------------------------------------------ stacked */
+/* ------------------------------------------------------- a phone, both ways */
 
-@media (max-width: 859.98px) and (orientation: portrait) {
-  .player {
-    display: flex;
-    flex-direction: column;
-    padding-top: var(--safe-top);
-  }
+/* What a double tap skipped, on the side it was made. */
+.skipped {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 38%;
+  display: grid;
+  place-items: center;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  text-shadow: var(--subtitle-shadow);
+  pointer-events: none;
+}
+.skipped[data-side='back'] {
+  left: 0;
+}
+.skipped[data-side='on'] {
+  right: 0;
+}
 
-  .stage {
-    position: relative;
-    inset: auto;
-    flex: none;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    max-height: 44dvh;
-    overflow: hidden;
-  }
-  .shade {
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0.46) 0, rgba(0, 0, 0, 0) 88px);
-  }
-  .subtitles,
-  .idle .subtitles {
-    bottom: var(--s-3);
-    padding: 0 var(--s-4);
-  }
-  .top {
-    top: var(--s-3);
-    left: var(--s-3);
-    right: var(--s-3);
-  }
-  .name {
-    font-size: var(--text-lg);
-  }
-  .said {
-    top: auto;
-    bottom: var(--s-3);
-  }
+/* --------------------------------------------------- a phone held upright */
 
-  .dock {
-    position: static;
-    flex: none;
-    padding: var(--s-3) var(--s-4) var(--s-1);
-    pointer-events: auto;
-  }
+/* The picture stands a little above the middle: between the title and the controls, which is where they leave room. */
+.upright {
+  --inset: var(--s-5);
+  --frame-h: min(100dvh, calc(100vw / var(--aspect)));
+  --frame-top: calc((100dvh - var(--frame-h)) * 0.42);
+  --frame-below: calc(100dvh - var(--frame-h) - var(--frame-top));
+}
+.upright .picture,
+.upright .over {
+  inset: var(--frame-top) 0 auto;
+  height: var(--frame-h);
+  overflow: hidden;
+}
+/* Inside the picture; above the controls where a tall picture reaches down behind them. */
+.upright .subtitles {
+  bottom: calc(
+    max(var(--s-3), 4%) + max(0px, var(--inset) + var(--safe-bottom) + var(--dock-h) + var(--s-3) - var(--frame-below))
+  );
+  padding: 0 var(--s-4);
+}
+.upright.idle .subtitles {
+  bottom: max(var(--s-3), 4%, calc(var(--safe-bottom) + var(--s-5) - var(--frame-below)));
+}
+.upright .name {
+  font-size: var(--text-lg);
+}
+.upright .said {
+  top: var(--s-3);
+}
 
-  /* On the page itself, down to its lower edge. */
-  .lines {
-    position: static;
-    flex: 1;
-    min-height: 0;
-    width: auto;
-    padding-bottom: var(--safe-bottom);
-    border-radius: 0;
-    background: none;
-  }
+/* -------------------------------------------------- a phone held sideways */
+
+.sideways {
+  --inset: var(--s-4);
+}
+/* The whole picture steps back a little behind the controls: they stand in its middle too. */
+.sideways .shade {
+  background-color: rgba(0, 0, 0, 0.3);
+}
+.sideways .top {
+  top: calc(var(--s-3) + var(--safe-top));
+  left: max(var(--s-4), var(--safe-left));
+  right: max(var(--s-4), var(--safe-right));
+}
+.sideways .name {
+  font-size: var(--text-lg);
+}
+.sideways .dock {
+  left: max(var(--inset), var(--safe-left));
+  right: max(var(--inset), var(--safe-right));
+  bottom: max(var(--s-2), var(--safe-bottom));
+}
+.sideways .subtitles {
+  bottom: calc(max(var(--s-2), var(--safe-bottom)) + var(--dock-h) + var(--s-2));
+}
+.sideways.idle .subtitles {
+  bottom: max(var(--s-5), var(--safe-bottom));
+}
+.middle {
+  transition: opacity var(--dur) var(--ease);
+}
+.idle .middle {
+  opacity: 0;
+}
+.idle .middle > * {
+  pointer-events: none;
+}
+.waiting [data-player-play] {
+  visibility: hidden;
 }

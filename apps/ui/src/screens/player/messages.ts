@@ -55,6 +55,7 @@ export const zhCN = {
   'player.said.offset': '字幕偏移 {offset}',
   'player.said.volume': '音量 {n}%',
   'player.said.muted': '已静音',
+  'player.said.skip': '{seconds} 秒',
 
   /* The list of lines */
   'player.lines': '台词',
@@ -148,6 +149,7 @@ export const en: ScreenMessages<typeof zhCN> = {
   'player.said.offset': 'Subtitle offset {offset}',
   'player.said.volume': 'Volume {n}%',
   'player.said.muted': 'Muted',
+  'player.said.skip': '{seconds} s',
   'player.lines': 'Lines',
   'player.lines.hide': 'Hide lines',
   'player.lines.count': '{n} lines',
@@ -233,6 +235,7 @@ export const es: ScreenMessages<typeof zhCN> = {
   'player.said.offset': 'Desfase de subtítulos {offset}',
   'player.said.volume': 'Volumen {n}%',
   'player.said.muted': 'Silenciado',
+  'player.said.skip': '{seconds} s',
   'player.lines': 'Líneas',
   'player.lines.hide': 'Ocultar líneas',
   'player.lines.count': '{n} líneas',

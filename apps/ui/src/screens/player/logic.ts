@@ -125,6 +125,31 @@ export function shownCue(cue: Cue | undefined, mode: SubtitleMode): ShownCue | n
   return primary || secondary ? { unclear: false, primary, secondary } : null;
 }
 
+/** A line for a player that draws the subtitles itself: seconds of the video, and plain text. */
+export interface TimedText {
+  readonly startS: number;
+  readonly endS: number;
+  readonly text: string;
+}
+
+/** The subtitles as such a player wants them: moved onto the stream, the secondary language above the primary one. */
+export function timedTexts(
+  cues: readonly Cue[],
+  mode: SubtitleMode,
+  offsetMs: number,
+  unclear: string,
+): readonly TimedText[] {
+  return cues.flatMap((cue) => {
+    const shown = shownCue(cue, mode);
+    const endMs = toMediaTime(cue.end, offsetMs);
+    if (!shown || endMs <= 0) return [];
+    const text = shown.unclear
+      ? unclear
+      : [shown.secondary, shown.primary].flatMap((line) => (line ? [line.text] : [])).join('\n');
+    return [{ startS: Math.max(0, toMediaTime(cue.start, offsetMs)) / 1000, endS: endMs / 1000, text }];
+  });
+}
+
 /**
  * Every cue being spoken at a time on the subtitle timeline, in the order
  * they began: two speakers at once, or a sign over dialogue. Empty in a gap.

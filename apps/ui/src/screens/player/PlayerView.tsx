@@ -8,10 +8,11 @@ import {
   type CSSProperties,
   type DragEvent,
   type FocusEvent,
+  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
 } from 'react';
 import { IconButton } from '../../components/IconButton';
-import { MenuButton } from '../../components/Menu';
 import { MetaLine, type MetaItem } from '../../components/MetaLine';
 import { Spinner } from '../../components/Progress';
 import { t } from '../../i18n';
@@ -22,29 +23,33 @@ import { goBack } from '../../lib/navigation';
 import type { MediaClock } from '../../state/mediaClock';
 import { usePreference } from '../../state/UserStoreContext';
 import { SUBTITLE_SCALE, type SubtitleMode } from '../../state/userStore';
-import { Controls } from './Controls';
+import { Controls, Transport } from './Controls';
 import {
+  useAspect,
   useBriefNote,
   useClockValue,
   useDebouncedEffect,
   useElementHeight,
   useFullscreen,
   useLingering,
-  useStacked,
+  usePlayerLayout,
 } from './hooks';
 import { LinePanel } from './LinePanel';
 import { listLanguages, SEEK_STEP_MS, shortcutFor, stepOffset, VOLUME_STEP, type ModeOption } from './logic';
 import { panelMemory } from './memory';
 import styles from './PlayerView.module.css';
 import { Subtitles } from './Subtitles';
+import { useSystemSubtitles } from './systemSubtitles';
 import type { LineWording, OffsetControl, PictureInPicture, StreamChoice } from './types';
 
 export interface PlayerViewProps {
   clock: MediaClock;
   /** Media seconds per real second: 1 for a video, more for the demo clock. Default 1. */
   timeScale?: number;
-  /** What is watched: a video element, or a still standing in for one. It is fitted beside the open list. */
+  /** What is watched: a video element, or a still standing in for one. Beside the open list it is smaller. */
   picture: ReactNode;
+  /** The video element in it, once there is one: its shape, and full screen on an iPhone. */
+  element?: HTMLVideoElement | null;
   heading: { readonly title: string; readonly facts: readonly MetaItem[] };
   /** Where the way back leads when the player was opened directly. */
   backFallback: string;
@@ -78,18 +83,21 @@ export interface PlayerViewProps {
 
 const NO_LANGUAGES: readonly LanguageCode[] = [];
 
+/** Two taps on one side of the picture, this close together, skip instead of bringing up the controls. */
+const DOUBLE_TAP_MS = 280;
+
 /**
- * The player itself, whatever plays: the picture with the subtitles over it,
- * the way back and the title at the top left, the controls, and the list of
- * lines. On a wide screen the chrome floats over the picture and goes away
- * while watching, and the list opens beside the picture from the bar; on a
- * phone held upright the picture is on top, the controls beneath it and the
- * list beneath them.
+ * The player itself, whatever plays: the picture with the subtitles in it,
+ * the way back and the title at the top left, and the controls, which go away
+ * while watching. In a window the list of lines opens beside the picture from
+ * the bar. A phone has no such list: the whole screen is for the picture,
+ * upright in its middle, sideways filling it.
  */
 export function PlayerView({
   clock,
   timeScale = 1,
   picture,
+  element = null,
   heading,
   backFallback,
   pack,
@@ -110,26 +118,32 @@ export function PlayerView({
   onDropFiles,
 }: PlayerViewProps) {
   const root = useRef<HTMLDivElement>(null);
-  const stacked = useStacked();
-  const fullscreen = useFullscreen();
+  const surface = useRef<HTMLDivElement>(null);
+  const layout = usePlayerLayout();
+  const phone = layout !== 'window';
+  const aspect = useAspect(element);
+  const fullscreen = useFullscreen(element, aspect);
+  const [corner, setCorner] = useState<HTMLElement | null>(null);
 
   const paused = useClockValue(clock, (snapshot) => snapshot.paused);
   const status = useClockValue(clock, (snapshot) => snapshot.status);
   const waiting = useLingering((status === 'loading' || status === 'buffering') && !failure, 400);
   const chrome = useAutoHide(!paused && status !== 'error' && !failure);
   const [said, say] = useBriefNote();
+  const [skipped, saySkipped] = useBriefNote(700);
   const [subtitleSize] = usePreference('subtitleSize');
 
   const index = useMemo(() => createCueIndex(pack?.cues ?? []), [pack]);
   const languages = pack?.languages ?? NO_LANGUAGES;
+  useSystemSubtitles(element, index.cues, mode, offset.totalMs);
 
   /*
-   * The list of lines. Beside a picture that fills the window it opens on
+   * The list of lines, in a window only. It opens beside the picture on
    * request, when the address already searches it, or when it was left open
-   * on this visit; on a phone it is part of the page.
+   * on this visit.
    */
   const [wantsPanel, setWantsPanel] = useState(() => panelMemory.open || search !== '');
-  const beside = !stacked && linesExpected && wantsPanel;
+  const beside = !phone && linesExpected && wantsPanel;
   const setPanel = useCallback((open: boolean) => {
     panelMemory.open = open;
     setWantsPanel(open);
@@ -270,13 +284,59 @@ export function PlayerView({
     };
   }, []);
 
-  /* The picture itself: a click plays or pauses, a double click is full screen. A first touch only brings the chrome back. */
-  const tap = useRef({ touch: false, chromeWasUp: true });
-  const togglePlay = () => {
+  /*
+   * The picture itself. With a mouse a click plays or pauses and a double
+   * click is full screen. A finger brings the controls up and puts them away,
+   * and two taps on one side skip ten seconds that way, every further tap ten
+   * more.
+   */
+  const tap = useRef({ touch: false, at: -Infinity, side: 0, skippedMs: 0 });
+  const pendingTap = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (pendingTap.current !== null) window.clearTimeout(pendingTap.current);
+    },
+    [],
+  );
+  const onPicture = (event: MouseEvent<HTMLElement>) => {
     if (failure) return;
-    if (tap.current.touch && !tap.current.chromeWasUp) return;
-    if (clock.paused) clock.play();
-    else clock.pause();
+    const last = tap.current;
+    if (!last.touch) {
+      if (clock.paused) clock.play();
+      else clock.pause();
+      return;
+    }
+    if (pendingTap.current !== null) window.clearTimeout(pendingTap.current);
+    pendingTap.current = null;
+    const box = event.currentTarget.getBoundingClientRect();
+    const across = (event.clientX - box.left) / box.width;
+    const side = across < 0.38 ? -1 : across > 0.62 ? 1 : 0;
+    const again = side !== 0 && side === last.side && event.timeStamp - last.at < DOUBLE_TAP_MS;
+    last.at = event.timeStamp;
+    last.side = side;
+    if (again && clock.duration > 0) {
+      const from = clock.currentTime;
+      const to = Math.min(clock.duration, Math.max(0, from + side * SEEK_STEP_MS));
+      last.skippedMs += SEEK_STEP_MS;
+      clock.seek(to);
+      saySkipped(t('player.said.skip', { seconds: `${side < 0 ? '−' : '+'}${last.skippedMs / 1000}` }));
+      return;
+    }
+    last.skippedMs = 0;
+    // A second tap may be on its way: the controls wait for it, so that they do not flash up while skipping.
+    pendingTap.current = window.setTimeout(
+      () => {
+        pendingTap.current = null;
+        if (latestChrome.current.visible) latestChrome.current.dismiss();
+        else latestChrome.current.wake();
+      },
+      side === 0 ? 0 : DOUBLE_TAP_MS,
+    );
+  };
+  /* What a finger on the picture means is only known once it lifts; anything else is a sign of life. */
+  const onActivity = (event: PointerEvent<HTMLElement>) => {
+    if (event.pointerType === 'touch' && event.target === surface.current) return;
+    chrome.wake();
   };
 
   const [dockRef, dockHeight] = useElementHeight<HTMLDivElement>();
@@ -298,45 +358,62 @@ export function PlayerView({
       tabIndex={-1}
       className={cx(
         styles.player,
-        stacked ? styles.stacked : styles.floating,
+        layout === 'upright' && styles.upright,
+        layout === 'sideways' && styles.sideways,
         beside && styles.beside,
         away && styles.idle,
       )}
-      style={{ '--dock-h': `${Math.round(dockHeight)}px` } as CSSProperties}
-      onPointerMove={chrome.wake}
-      onPointerDown={chrome.wake}
+      style={{ '--dock-h': `${Math.round(dockHeight)}px`, '--aspect': aspect } as CSSProperties}
+      onPointerMove={onActivity}
+      onPointerDown={onActivity}
       {...dropProps}
     >
       <div className={styles.stage}>
         <div className={styles.picture}>{picture}</div>
         <div className={styles.shade} aria-hidden="true" />
         <div
+          ref={surface}
           className={styles.surface}
           onPointerDownCapture={(event) => {
-            tap.current = { touch: event.pointerType === 'touch', chromeWasUp: chrome.visible };
+            tap.current.touch = event.pointerType === 'touch';
           }}
-          onClick={togglePlay}
-          onDoubleClick={fullscreen.toggle}
+          onClick={onPicture}
+          onDoubleClick={() => {
+            if (!tap.current.touch) fullscreen.toggle();
+          }}
         />
-        <Subtitles
-          className={styles.subtitles}
-          clock={clock}
-          index={index}
-          offsetMs={offset.totalMs}
-          mode={mode}
-          scale={SUBTITLE_SCALE[subtitleSize]}
-        />
-        {waiting && (
-          <div className={styles.centre}>
-            <Spinner size={28} label={t('player.buffering')} />
-          </div>
-        )}
-        {failure && <div className={styles.centre}>{failure}</div>}
-        {said && (
-          <div className={styles.said} role="status">
-            <span className={cx(styles.saidText, 'num')}>{said}</span>
-          </div>
-        )}
+        {/* Drawn within the picture, wherever it stands on the screen. */}
+        <div className={styles.over}>
+          <Subtitles
+            className={styles.subtitles}
+            clock={clock}
+            index={index}
+            offsetMs={offset.totalMs}
+            mode={mode}
+            scale={SUBTITLE_SCALE[subtitleSize]}
+          />
+          {layout === 'sideways' && !failure && (
+            <div className={cx(styles.centre, styles.middle, waiting && styles.waiting)} inert={away || undefined}>
+              <Transport clock={clock} index={index} offsetMs={offset.totalMs} timeScale={timeScale} look="middle" />
+            </div>
+          )}
+          {waiting && (
+            <div className={styles.centre}>
+              <Spinner size={28} label={t('player.buffering')} />
+            </div>
+          )}
+          {failure && <div className={styles.centre}>{failure}</div>}
+          {said && (
+            <div className={styles.said} role="status">
+              <span className={cx(styles.saidText, 'num')}>{said}</span>
+            </div>
+          )}
+          {skipped && (
+            <div className={styles.skipped} data-side={tap.current.side < 0 ? 'back' : 'on'} role="status">
+              <span className="num">{skipped}</span>
+            </div>
+          )}
+        </div>
         <header className={styles.top} inert={away || undefined} {...focusProps}>
           <IconButton
             icon="chevronLeft"
@@ -348,29 +425,9 @@ export function PlayerView({
             <h1 className={styles.name}>{heading.title}</h1>
             <MetaLine size="sm" separator="dot" items={heading.facts} className={styles.facts} />
           </div>
-          {(topActions || (stacked && (streams || pictureInPicture))) && (
+          {(topActions || phone) && (
             <div className={styles.topActions}>
-              {stacked && streams && (
-                <MenuButton
-                  glass
-                  variant="glass"
-                  icon="sources"
-                  label={t('player.streams')}
-                  items={streams.items}
-                  onSelect={streams.onSelect}
-                  align="end"
-                  onOpenChange={holdMenu}
-                />
-              )}
-              {stacked && pictureInPicture && (
-                <IconButton
-                  icon="pictureInPicture"
-                  label={t(pictureInPicture.active ? 'player.pip.exit' : 'player.pip')}
-                  pressed={pictureInPicture.active}
-                  tooltip={false}
-                  onClick={pictureInPicture.toggle}
-                />
-              )}
+              {phone && <div ref={setCorner} className={styles.topActions} />}
               {topActions}
             </div>
           )}
@@ -380,8 +437,9 @@ export function PlayerView({
       <div ref={dockRef} className={styles.dock} {...focusProps}>
         <Controls
           clock={clock}
-          layout={stacked ? 'stacked' : 'floating'}
-          hidden={away && !stacked}
+          layout={layout}
+          corner={corner}
+          hidden={away}
           index={index}
           band={pack?.band ?? null}
           languages={languages}
@@ -390,16 +448,16 @@ export function PlayerView({
           onMode={onMode}
           offset={offset}
           timeScale={timeScale}
-          streams={stacked ? null : streams}
-          pictureInPicture={stacked ? null : pictureInPicture}
+          streams={streams}
+          pictureInPicture={pictureInPicture}
           fullscreen={fullscreen}
-          panel={linesExpected ? { open: beside, toggle: () => setPanel(!beside) } : null}
+          panel={linesExpected && !phone ? { open: beside, toggle: () => setPanel(!beside) } : null}
           onMenuOpen={holdMenu}
           onHold={holdPointer}
         />
       </div>
 
-      {(stacked || beside) && (
+      {beside && (
         <aside className={styles.lines} aria-label={t('player.lines')}>
           <LinePanel
             clock={clock}
@@ -411,7 +469,7 @@ export function PlayerView({
             query={query}
             onQuery={setQuery}
             note={note}
-            onCollapse={stacked ? undefined : collapsePanel}
+            onCollapse={collapsePanel}
           />
         </aside>
       )}

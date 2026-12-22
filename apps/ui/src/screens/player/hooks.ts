@@ -21,46 +21,124 @@ export function useClockValue<T>(clock: MediaClock, select: (snapshot: MediaCloc
 }
 
 /**
- * The picture on top with the controls and the list beneath it: a phone held
- * upright, or a narrow tall window. Everything else is the immersive layout
- * with floating chrome. The style sheet uses the same condition.
+ * How the player is laid out:
+ *
+ *   window     a computer's window or a tablet: one bar over the picture
+ *   upright    a phone held upright (or a narrow tall window): the picture in
+ *              the middle of the screen, the controls at its foot
+ *   sideways   a phone held sideways: the picture fills the screen, play is in
+ *              its middle
  */
-export const STACKED_QUERY = '(max-width: 859.98px) and (orientation: portrait)';
+export type PlayerLayout = 'window' | 'upright' | 'sideways';
 
-export function useStacked(): boolean {
-  return useMediaQuery(STACKED_QUERY);
+export const UPRIGHT_QUERY = '(max-width: 859.98px) and (orientation: portrait)';
+export const SIDEWAYS_QUERY = '(pointer: coarse) and (max-height: 520px) and (orientation: landscape)';
+
+export function usePlayerLayout(): PlayerLayout {
+  const upright = useMediaQuery(UPRIGHT_QUERY);
+  const sideways = useMediaQuery(SIDEWAYS_QUERY);
+  return upright ? 'upright' : sideways ? 'sideways' : 'window';
+}
+
+/** The shape of the picture, width by height: the video's own once it is known, 16:9 until then. */
+export function useAspect(element: HTMLVideoElement | null): number {
+  const [aspect, setAspect] = useState(16 / 9);
+  useEffect(() => {
+    if (!element) return setAspect(16 / 9);
+    const measure = () => {
+      if (element.videoWidth > 0 && element.videoHeight > 0) setAspect(element.videoWidth / element.videoHeight);
+    };
+    measure();
+    // `resize`: a stream that changes its quality on the way may change its shape too.
+    element.addEventListener('loadedmetadata', measure);
+    element.addEventListener('resize', measure);
+    return () => {
+      element.removeEventListener('loadedmetadata', measure);
+      element.removeEventListener('resize', measure);
+    };
+  }, [element]);
+  return aspect;
 }
 
 export interface Fullscreen {
-  /** False where the engine has no full screen for a page (an iPhone). */
   readonly supported: boolean;
   readonly active: boolean;
   toggle(): void;
 }
 
+/** What Safari on an iPhone has instead of full screen for a page: the system's own player for one video. */
+export interface SystemPlayerVideo extends HTMLVideoElement {
+  webkitDisplayingFullscreen?: boolean;
+  webkitEnterFullscreen?: () => void;
+  webkitExitFullscreen?: () => void;
+}
+
+/** Whether full screen is the system's player here (an iPhone), which draws none of the page: not the controls, not the subtitles. */
+export function usesSystemPlayer(element: HTMLVideoElement | null): element is SystemPlayerVideo {
+  return (
+    element !== null &&
+    document.fullscreenEnabled !== true &&
+    typeof (element as SystemPlayerVideo).webkitEnterFullscreen === 'function'
+  );
+}
+
+/** A film is wider than a phone held upright: full screen turns the page with it, where the engine lets a page do that. */
+function turnSideways(): void {
+  if (!window.matchMedia('(pointer: coarse)').matches) return;
+  const orientation = screen.orientation as (ScreenOrientation & { lock?: (to: string) => Promise<void> }) | undefined;
+  void orientation?.lock?.('landscape').catch(() => undefined);
+}
+
 /**
  * Full screen for the whole document, not for the player's element: menus,
  * tooltips and toasts are drawn at the end of the body and would be left
- * outside an element's full screen.
+ * outside an element's full screen. An iPhone has none for a page: there the
+ * video goes to the system's player (its subtitles: systemSubtitles.ts).
  */
-export function useFullscreen(): Fullscreen {
-  const supported = typeof document !== 'undefined' && document.fullscreenEnabled === true;
-  const [active, setActive] = useState(() => supported && document.fullscreenElement !== null);
+export function useFullscreen(element: HTMLVideoElement | null, aspect: number): Fullscreen {
+  const page = typeof document !== 'undefined' && document.fullscreenEnabled === true;
+  const system = usesSystemPlayer(element) ? element : null;
+  const [active, setActive] = useState(() => page && document.fullscreenElement !== null);
   useEffect(() => {
-    if (!supported) return;
+    if (!page) return;
     const follow = () => setActive(document.fullscreenElement !== null);
     document.addEventListener('fullscreenchange', follow);
     follow();
     return () => document.removeEventListener('fullscreenchange', follow);
-  }, [supported]);
+  }, [page]);
+  useEffect(() => {
+    if (!system) return;
+    const enter = () => setActive(true);
+    const leave = () => setActive(false);
+    system.addEventListener('webkitbeginfullscreen', enter);
+    system.addEventListener('webkitendfullscreen', leave);
+    return () => {
+      system.removeEventListener('webkitbeginfullscreen', enter);
+      system.removeEventListener('webkitendfullscreen', leave);
+      setActive(false);
+    };
+  }, [system]);
   const toggle = useCallback(() => {
-    if (!supported) return;
     // Refused without a user gesture, or by the embedder: nothing to do about it.
     const ignore = () => undefined;
-    if (document.fullscreenElement) void document.exitFullscreen().catch(ignore);
-    else void document.documentElement.requestFullscreen().catch(ignore);
-  }, [supported]);
-  return { supported, active, toggle };
+    if (page) {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(ignore);
+      else {
+        void document.documentElement
+          .requestFullscreen({ navigationUI: 'hide' })
+          .then(() => (aspect > 1 ? turnSideways() : undefined))
+          .catch(ignore);
+      }
+    } else if (system) {
+      try {
+        if (system.webkitDisplayingFullscreen) system.webkitExitFullscreen?.();
+        else system.webkitEnterFullscreen?.();
+      } catch {
+        // The video has not said its size yet: the next press works.
+      }
+    }
+  }, [page, system, aspect]);
+  return { supported: page || system !== null, active, toggle };
 }
 
 /** Leaves full screen when the player is left. */

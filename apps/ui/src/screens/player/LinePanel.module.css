@@ -1,4 +1,4 @@
-/* The panel's own box (floating, translucent, or a plain column on a phone) is drawn by PlayerView. */
+/* The panel's own box is drawn by PlayerView. */
 .panel {
   display: flex;
   flex-direction: column;
