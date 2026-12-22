@@ -145,7 +145,7 @@ interface Shared {
 
 export function conformanceCases(): readonly ConformanceCase[] {
   const shared: Shared = {
-    announced: { sources: 0, 'app-lock': 0, 'subtitle-library': 0, 'phone-access': 0, update: 0 },
+    announced: { sources: 0, 'app-lock': 0, 'subtitle-library': 0, 'phone-access': 0, update: 0, 'user-state': 0 },
     stopWatching: [],
   };
   const need = <T>(check: Check, value: T | undefined, what: string): T => {

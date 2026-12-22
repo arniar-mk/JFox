@@ -11,5 +11,7 @@
     "press": ["Enter"]
   },
   "subtitles-animation": "?kinds=all&kind=animation#/subtitles",
-  "subtitles-unavailable": "?backend=m8#/subtitles"
+  "subtitles-unavailable": "?backend=m8#/subtitles",
+  "subtitles-remote": "?client=phone&sync=none#/subtitles",
+  "subtitles-remote-synced": "?client=phone#/subtitles"
 }

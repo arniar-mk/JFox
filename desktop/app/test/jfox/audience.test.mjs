@@ -11,7 +11,7 @@ describe('route audiences', () => {
   });
   after(() => t?.stop());
 
-  test("the 'computer' audience is exactly R13-R18, R21, R25-R27, R29-R31 and R34-R36", () => {
+  test("the 'computer' audience is exactly R13-R18, R21, R25-R27, R29-R31, R34-R36 and R38-R41", () => {
     assert.deepEqual(t.backend.hooks.routesFor('computer'), [
       { method: 'POST', url: '/api/v1/jfox/sources/:id/enabled' },
       { method: 'POST', url: '/api/v1/jfox/sources/:id/check' },
@@ -29,6 +29,10 @@ describe('route audiences', () => {
       { method: 'GET', url: '/api/v1/jfox/update' },
       { method: 'POST', url: '/api/v1/jfox/update/check' },
       { method: 'POST', url: '/api/v1/jfox/update/automatic' },
+      { method: 'POST', url: '/api/v1/jfox/phone-access/enabled' },
+      { method: 'POST', url: '/api/v1/jfox/phone-access/devices/:id/approve' },
+      { method: 'POST', url: '/api/v1/jfox/phone-access/devices/:id/decline' },
+      { method: 'POST', url: '/api/v1/jfox/phone-access/devices/:id/remove' },
     ]);
   });
 
@@ -57,6 +61,9 @@ describe('route audiences', () => {
       'POST /api/v1/jfox/subtitles/search',
       'GET /api/v1/jfox/lock',
       'POST /api/v1/jfox/lock/verify',
+      'GET /api/v1/jfox/phone-access',
+      'GET /api/v1/jfox/user-state',
+      'POST /api/v1/jfox/user-state',
       'POST /api/v1/jfox/lock/unlock',
       'POST /api/v1/jfox/lock/lock',
       'GET /api/v1/jfox/events',

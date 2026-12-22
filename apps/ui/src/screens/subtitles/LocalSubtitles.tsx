@@ -25,17 +25,21 @@ const carriesFiles = (event: DragEvent) => event.dataTransfer.types.includes('Fi
  * Beside a central library (`synced`) this is for the titles it has nothing
  * for; without one it is the whole of the screen. A file can also be dropped
  * here (the screen takes it; the section lights up while one is over it).
+ * A paired phone lists what was imported and plays a video of its own.
  */
 export function LocalSubtitles({
   library,
   kind,
   synced,
+  manage,
   onFiles,
 }: {
   library: LibraryState;
   kind: ContentKind;
   /** There is a central library above this section. */
   synced: boolean;
+  /** This client is the computer (`useIsComputer`): only there is a file imported or removed. */
+  manage: boolean;
   onFiles: (files: File[]) => void;
 }) {
   const toast = useToast();
@@ -60,9 +64,11 @@ export function LocalSubtitles({
 
   const actions = (
     <div className={styles.localActions}>
-      <Button variant={synced ? 'quiet' : 'primary'} icon="import" onClick={() => picker.current?.click()}>
-        {t('subtitles.import')}
-      </Button>
+      {manage && (
+        <Button variant={synced ? 'quiet' : 'primary'} icon="import" onClick={() => picker.current?.click()}>
+          {t('subtitles.import')}
+        </Button>
+      )}
       <Button icon="play" href={href.playLocal()}>
         {t('subtitles.local.open')}
       </Button>
@@ -80,7 +86,7 @@ export function LocalSubtitles({
       className={cx(styles.local, !synced && styles.alone, over && styles.dropping)}
       aria-label={heading}
       onDragEnter={(event) => {
-        if (!carriesFiles(event)) return;
+        if (!manage || !carriesFiles(event)) return;
         depth.current += 1;
         setOver(true);
       }}
@@ -103,7 +109,12 @@ export function LocalSubtitles({
           }
         />
       ) : !synced && library.status === 'ready' && imported.length === 0 ? (
-        <EmptyState icon="subtitles" title={t('subtitles.none')} action={actions} />
+        <EmptyState
+          icon="subtitles"
+          title={t('subtitles.none')}
+          detail={manage ? undefined : t('subtitles.elsewhere')}
+          action={actions}
+        />
       ) : (
         <>
           <SectionHeader className={styles.localHeader} title={heading} action={actions} />
@@ -114,7 +125,7 @@ export function LocalSubtitles({
               ))}
             </TitleList>
           )}
-          {imported.length > 0 && <ImportedList imported={imported} />}
+          {imported.length > 0 && <ImportedList imported={imported} manage={manage} />}
         </>
       )}
       <input
@@ -132,8 +143,8 @@ export function LocalSubtitles({
   );
 }
 
-/** Subtitle files imported on this device, most recent first. Each row opens its title; its menu removes the import. */
-function ImportedList({ imported }: { imported: readonly ImportedSubtitles[] }) {
+/** Subtitle files imported on this device, most recent first. Each row opens its title; on the computer its menu removes the import. */
+function ImportedList({ imported, manage }: { imported: readonly ImportedSubtitles[]; manage: boolean }) {
   const api = useApi();
   const toast = useToast();
   const [measure, folded] = useFoldedRows();
@@ -157,7 +168,7 @@ function ImportedList({ imported }: { imported: readonly ImportedSubtitles[] }) 
 
   return (
     <div ref={measure}>
-      <TitleList label={t('subtitles.imported')} endWidth={84}>
+      <TitleList label={t('subtitles.imported')} endWidth={manage ? 84 : undefined}>
         {imported.map((entry) => {
           const episodeId = entry.target.episodeId ?? null;
           const episode = episodeId ? (episodes.get(episodeKey(entry.title.id, episodeId)) ?? null) : null;
@@ -175,13 +186,15 @@ function ImportedList({ imported }: { imported: readonly ImportedSubtitles[] }) 
               subtitles={episode ? episode.subtitles : undefined}
               trailing={formatMoment(entry.importedAt)}
               actions={
-                <MenuButton
-                  label={t('action.more')}
-                  size="sm"
-                  align="end"
-                  items={[{ value: 'remove', label: t('subtitles.imported.remove'), icon: 'trash' }]}
-                  onSelect={(_, trigger) => void remove(entry, trigger)}
-                />
+                manage && (
+                  <MenuButton
+                    label={t('action.more')}
+                    size="sm"
+                    align="end"
+                    items={[{ value: 'remove', label: t('subtitles.imported.remove'), icon: 'trash' }]}
+                    onSelect={(_, trigger) => void remove(entry, trigger)}
+                  />
+                )
               }
             />
           );

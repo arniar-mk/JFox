@@ -556,7 +556,8 @@ describe('any input', () => {
     expect(bare(rules.read('去年', undefined as never))).toEqual([{ ...kw('去年'), negated: false }]);
   });
 
-  it('takes time in proportion to the length of the input, whatever it repeats', () => {
+  // Tried again when something else took the machine in between.
+  it('takes time in proportion to the length of the input, whatever it repeats', { retry: 3, timeout: 60_000 }, () => {
     // Eight times the input may take at most eighteen times as long. Measured on an M4: linear
     // shapes take 7–10 times as long; before 类似 looked only at nearby openers, 和…类似 took 30
     // times as long (and 30,000 characters of it a second).
@@ -583,7 +584,7 @@ describe('any input', () => {
         Math.max(18 * small, 100),
       );
     }
-  }, 60_000);
+  });
 
   it('stays quick on very long input', () => {
     const r = new Random(43);

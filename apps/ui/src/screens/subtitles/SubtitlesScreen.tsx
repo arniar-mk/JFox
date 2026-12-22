@@ -5,7 +5,7 @@ import { useToast } from '../../components/Toast';
 import { t } from '../../i18n';
 import { navigate } from '../../lib/navigation';
 import { href } from '../../lib/routes';
-import { useCapabilities, useContentKind } from '../../shell/CatalogContext';
+import { useCapabilities, useContentKind, useIsComputer } from '../../shell/CatalogContext';
 import { Page } from '../../shell/Page';
 import { setLocalSession, sortLocalFiles } from '../../state/localPlayback';
 import { ImportDrawer } from './ImportDrawer';
@@ -25,7 +25,8 @@ const carriesFiles = (event: DragEvent) => event.dataTransfer.types.includes('Fi
  * then leads with how current the local copy is, syncs it, says when it
  * syncs on its own and lists what changed lately, and importing is for the
  * titles it has nothing for. There is no upload anywhere. Which languages
- * show is chosen in Settings and in the player.
+ * show is chosen in Settings and in the player. A paired phone reads the
+ * library; what is in it is decided on the computer.
  */
 export default function SubtitlesScreen() {
   // Without the library (a backend that has none yet) only a local video with its own subtitles is left.
@@ -50,6 +51,7 @@ export default function SubtitlesScreen() {
 function Library() {
   const library = useLibrary();
   const synced = useCapabilities().subtitleSync;
+  const manage = useIsComputer();
   const { kind } = useContentKind();
   const toast = useToast();
   // The file being imported. `turn` gives the drawer a fresh state with every file.
@@ -83,20 +85,20 @@ function Library() {
       <div
         className={styles.screen}
         onDragOver={(event) => {
-          if (carriesFiles(event)) event.preventDefault();
+          if (manage && carriesFiles(event)) event.preventDefault();
         }}
-        onDrop={onDrop}
+        onDrop={manage ? onDrop : undefined}
       >
         {synced && (
           <>
             <div className={styles.lead}>
-              <SyncStatus library={library} />
-              <SyncSchedule />
+              <SyncStatus library={library} manage={manage} />
+              {manage && <SyncSchedule />}
             </div>
             <RecentUpdates library={library} kind={kind} />
           </>
         )}
-        <LocalSubtitles library={library} kind={kind} synced={synced} onFiles={receive} />
+        <LocalSubtitles library={library} kind={kind} synced={synced} manage={manage} onFiles={receive} />
 
         <ImportDrawer
           key={picked.turn}

@@ -37,6 +37,7 @@ import type {
   RecommendationReason,
   RepositoryCheck,
   SearchFacets,
+  SharedUserState,
   SimilarTitlesPage,
   Source,
   Stream,
@@ -51,6 +52,7 @@ import type {
   TitleRequest,
   TitleSearchResult,
   TitleSummary,
+  UserStateSaved,
 } from '../types';
 import { FeaturesPools, VocabularyCache } from './cache';
 import { transportError } from './errors';
@@ -61,6 +63,7 @@ import type {
   HomeResponse,
   InstallRequest,
   MoreSimilarRequest,
+  SaveUserStateRequest,
   SetPasscodeRequest,
   SimilarMatchHint,
   SimilarWireItem,
@@ -217,16 +220,29 @@ function fitQuery(query: TitleQuery): TitleQuery {
   });
   return { ...query, tokens, ...(query.limit !== undefined ? { limit: Math.min(query.limit, MAX_RESULTS) } : {}) };
 }
-/** What a method of a later milestone answers: no request is made. */
-const unavailable = () => Promise.reject(new ApiError('unavailable', 'UNSUPPORTED -'));
-/** Phone access in this build (milestone M10 brings it): off, nothing paired, nothing to manage. */
-const PHONE_ACCESS_OFF: PhoneAccess = {
-  canManage: false,
-  enabled: false,
-  address: null,
-  pairingUrl: null,
-  devices: [],
-};
+
+function asPhoneAccess(value: unknown): PhoneAccess {
+  const text = (given: unknown) => given === null || typeof given === 'string';
+  if (
+    !isRecord(value) ||
+    typeof value.canManage !== 'boolean' ||
+    typeof value.enabled !== 'boolean' ||
+    !text(value.address) ||
+    !text(value.pairingUrl) ||
+    !Array.isArray(value.devices)
+  ) {
+    throw transportError('BAD_RESPONSE');
+  }
+  return value as unknown as PhoneAccess;
+}
+
+function asUserState(value: unknown): SharedUserState {
+  if (!isRecord(value) || !isCount(value.revision)) throw transportError('BAD_RESPONSE');
+  const { revision, state } = value;
+  if (state === undefined) return { revision };
+  if (state !== null && !isRecord(state)) throw transportError('BAD_RESPONSE');
+  return { revision, state };
+}
 
 function matchToReason(match: SimilarMatchHint | undefined): RecommendationReason {
   if (!match) return { kind: 'related' };
@@ -251,9 +267,7 @@ function matchToReason(match: SimilarMatchHint | undefined): RecommendationReaso
  * Search, identity and metadata are the backend's. Recommendations, the
  * follow shelf and similar titles are worked out here (`data/feed.ts`) over
  * the features pool, which is kept per content kind and refreshed from the
- * backend's deltas. The subtitle library (M9) and phone access (M10) are not
- * in this build: those methods answer without a request, as `Capabilities`
- * describes.
+ * backend's deltas.
  */
 export class HttpApi implements Api {
   readonly #call: Transport;
@@ -341,7 +355,8 @@ export class HttpApi implements Api {
     ]);
     const latest = list<TitleSummary>(home, 'latest');
     const chart = list<HomeResponse['chart'][number]>(home, 'chart');
-    const nextCursor = isRecord(home) && typeof home.nextCursor === 'string' && home.nextCursor ? home.nextCursor : undefined;
+    const nextCursor =
+      isRecord(home) && typeof home.nextCursor === 'string' && home.nextCursor ? home.nextCursor : undefined;
     const feeds = isRecord(home) && Array.isArray(home.feeds) ? (home.feeds as HomeFeedChannel[]) : undefined;
     const hidden = signals.hidden ?? [];
     const ranked = rankForUser(
@@ -716,26 +731,38 @@ export class HttpApi implements Api {
     return record<Source>(await this.#post(`/sources/${id(sourceId)}/verify`, {}, VERIFY_MS), 'source');
   }
 
-  /* Phone access arrives with milestone M10. */
+  /* Phone access */
 
-  getPhoneAccess(): Promise<PhoneAccess> {
-    return Promise.resolve(PHONE_ACCESS_OFF);
+  async getPhoneAccess(): Promise<PhoneAccess> {
+    return asPhoneAccess(await this.#get('/phone-access'));
   }
 
-  setPhoneAccessEnabled(_enabled: boolean): Promise<PhoneAccess> {
-    return unavailable();
+  async setPhoneAccessEnabled(enabled: boolean): Promise<PhoneAccess> {
+    return asPhoneAccess(await this.#post('/phone-access/enabled', { enabled }));
   }
 
-  approveDevice(_id: string): Promise<PhoneAccess> {
-    return unavailable();
+  async approveDevice(deviceId: string): Promise<PhoneAccess> {
+    return asPhoneAccess(await this.#post(`/phone-access/devices/${id(deviceId)}/approve`, {}));
   }
 
-  declineDevice(_id: string): Promise<PhoneAccess> {
-    return unavailable();
+  async declineDevice(deviceId: string): Promise<PhoneAccess> {
+    return asPhoneAccess(await this.#post(`/phone-access/devices/${id(deviceId)}/decline`, {}));
   }
 
-  removeDevice(_id: string): Promise<PhoneAccess> {
-    return unavailable();
+  async removeDevice(deviceId: string): Promise<PhoneAccess> {
+    return asPhoneAccess(await this.#post(`/phone-access/devices/${id(deviceId)}/remove`, {}));
+  }
+
+  /* What the user keeps */
+
+  async getUserState(since?: number): Promise<SharedUserState> {
+    return asUserState(await this.#get('/user-state', { since }));
+  }
+
+  async saveUserState(base: number, state: Readonly<Record<string, unknown>>): Promise<UserStateSaved> {
+    const request: SaveUserStateRequest = { base, state };
+    const answer = await this.#post('/user-state', request);
+    return { ...asUserState(answer), saved: isRecord(answer) && answer.saved === true };
   }
 
   /* App lock */

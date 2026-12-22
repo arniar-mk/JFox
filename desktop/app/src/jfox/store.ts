@@ -10,13 +10,31 @@
 //   changes        which titles changed in which revision (the features deltas, R2)
 //   source_health  the last observed health of each source
 //   app_lock       the passcode hash and the wrong-passcode count and wait
+//   devices        the phones allowed on this computer, by the hash of their token
+//   user_state     favourites, follows, progress …, shared by the computer and its phones
 //
 // This module does not import 'electron'.
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
+
+const SCHEMA_V3 = `
+CREATE TABLE devices (
+  id         TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  name       TEXT NOT NULL,
+  kind       TEXT NOT NULL CHECK (kind IN ('phone', 'tablet', 'computer')),
+  paired_at  INTEGER NOT NULL,
+  seen_at    INTEGER
+);
+CREATE TABLE user_state (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  revision INTEGER NOT NULL,
+  state_json TEXT NOT NULL
+);
+`;
 
 const SCHEMA_V2 = `
 CREATE TABLE IF NOT EXISTS source_verifications (
@@ -81,6 +99,7 @@ INSERT INTO app_lock (id) VALUES (1);
 const MIGRATIONS: ReadonlyArray<readonly [number, string]> = [
   [1, SCHEMA_V1],
   [2, SCHEMA_V2],
+  [3, SCHEMA_V3],
 ];
 
 export class StoreError extends Error {

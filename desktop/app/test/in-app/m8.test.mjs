@@ -130,7 +130,7 @@ describe('M8 end to end in the app window', () => {
   test('1. R17 previews the repository with hosts and permissions (spec M8 5.1); R18 installs jfoxmock and jfoxmock-meta; Home, on screen, follows', async () => {
     const catalog = await api.get('/api/v1/jfox/catalog');
     assert.equal(catalog.status, 200);
-    assert.deepEqual(catalog.json.capabilities, { browserSources: true, verificationWindow: true, subtitles: true, subtitleSync: false, phoneAccess: false });
+    assert.deepEqual(catalog.json.capabilities, { browserSources: true, verificationWindow: true, subtitles: true, subtitleSync: false, phoneAccess: true });
 
     const inspected = await api.post('/api/v1/jfox/repositories/inspect', { address: mock.repositoryUrl });
     assert.equal(inspected.status, 200, inspected.text);

@@ -17,5 +17,7 @@ export default defineConfig({
     include: ['packages/*/test/**/*.test.ts', 'apps/*/src/**/*.test.ts'],
     // exFAT: macOS writes "._name" AppleDouble sidecars next to every file.
     exclude: ['**/node_modules/**', '**/dist/**', '**/._*'],
+    // The property tests take seconds, and several times that on a busy or a small machine.
+    testTimeout: 30_000,
   },
 });

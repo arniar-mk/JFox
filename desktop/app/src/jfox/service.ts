@@ -26,6 +26,8 @@ import { SubtitleStore } from './subtitles.js';
 import { TitleStore } from './titles.js';
 import type { ContentKind, PluginPreview, TitleSummary } from './types.js';
 import { UpdateChecker, type UpdateOptions } from './update.js';
+import { UserStateStore } from './user-state.js';
+import { PhoneAccess, type PhoneOptions } from '../phone/access.js';
 
 /** How long a route waits for its inner calls before it answers with what it has (spec M8 2.3). */
 export interface Deadlines {
@@ -64,6 +66,8 @@ export interface JfoxOptions {
   readonly networkControl?: NetworkControl;
   /** The version running and whether newer ones are looked for. Default: version 0.0.0, asked by hand only. */
   readonly update?: UpdateOptions;
+  /** Phone access: which addresses and ports, and how often the address is looked at. Default: the home network's. */
+  readonly phone?: PhoneOptions;
 }
 
 /** Continuation cursors for a live search word across aggregate and per-source calls. */
@@ -221,6 +225,10 @@ export class Jfox {
   readonly health: HealthStore;
   readonly lock: LockStore;
   readonly update: UpdateChecker;
+  /** Phones on the home network (phone/access.ts). */
+  readonly phone: PhoneAccess;
+  /** What the user keeps, shared by the computer and its phones. */
+  readonly userState: UserStateStore;
   readonly events = new EventBus();
   readonly sessions: Sessions;
   /** (scope, fingerprint, word) → what the word found; 10 minutes (rememberWord). */
@@ -308,6 +316,8 @@ export class Jfox {
         turnedBad: (source) => this.invalidate(source),
         turnedGood: (source) => this.recovered(source),
       });
+      this.phone = new PhoneAccess(this.store, this.now, () => this.events.emit('phone-access'), options.phone);
+      this.userState = new UserStateStore(this.store, this.now, () => this.events.emit('user-state'));
       this.lock = new LockStore(this.store, this.now, () => this.events.emit('app-lock'));
       this.update = new UpdateChecker(this.store, options.update ?? { current: '0.0.0' }, this.now, () => this.events.emit('update'));
     } catch (error) {

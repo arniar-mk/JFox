@@ -15,12 +15,10 @@ export interface DeviceGroups {
 
 /**
  * Whether a device is the one this page is open on (a paired phone looking
- * at its own list). The contract does not say yet: this reads the flag the
- * backend is to add (`PairedDevice.current`), and marks no device until it
- * does.
+ * at its own list). The computer is no device: it never sees one marked.
  */
 export function isThisDevice(device: PairedDevice): boolean {
-  return 'current' in device && (device as { readonly current?: unknown }).current === true;
+  return device.current === true;
 }
 
 const parse = (iso: string | null | undefined): number | null => {

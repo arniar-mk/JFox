@@ -19,6 +19,7 @@ const TOPICS: ReadonlySet<string> = new Set<ApiTopic>([
   'phone-access',
   'app-lock',
   'update',
+  'user-state',
 ]);
 
 function topicOf(data: string): ApiTopic | null {

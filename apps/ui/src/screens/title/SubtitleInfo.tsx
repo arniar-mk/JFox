@@ -10,7 +10,7 @@ import { t } from '../../i18n';
 import { formatCount, formatEpisode, formatList, formatOffset, languageName } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { readTextFile } from '../../lib/textFile';
-import { useCapabilities } from '../../shell/CatalogContext';
+import { useCapabilities, useIsComputer } from '../../shell/CatalogContext';
 import { SUBTITLE_EXTENSIONS } from '../../state/localPlayback';
 import { useUserState } from '../../state/UserStoreContext';
 import { getSubtitleOffset } from '../../state/userStore';
@@ -55,13 +55,15 @@ function formatDay(iso: string): string | null {
  * What there is to read the unit the page plays with: languages, revision
  * and when it arrived, and whether it sits right on the chosen stream. For a
  * series, also how many of its episodes have subtitles. Without subtitles:
- * the way to bring a file of one's own, where the library takes imports.
+ * the way to bring a file of one's own, on the computer and where the library
+ * takes imports.
  * Plain text on the page, beside the list of streams.
  */
 export function SubtitleInfo({ title, target, stream }: SubtitleInfoProps) {
   const state = useUserState();
   // Imports go into the subtitle library: a backend without one takes none.
-  const imports = useCapabilities().subtitles;
+  const library = useCapabilities().subtitles;
+  const imports = useIsComputer() && library;
   const { subtitles, episode } = target;
   const coverage = title.coverage && title.coverage.withSubtitles > 0 ? title.coverage : null;
   const strip = coverage && (

@@ -18,10 +18,15 @@
 //                  policy minus `https:` in img-src (the UI loads no remote image; covers
 //                  come through the media proxy) plus worker-src 'self' (the hls.js worker
 //                  is a same-origin file).
-//   J4 lock        while the app lock is on, every outside request under /api/v1/ answers
+//   J4 lock        while the app is locked for the caller (each phone has a lock of its
+//                  own, lock.ts), every outside request under /api/v1/ answers
 //                  423 LOCKED, except the media addresses already issued, the session,
 //                  the catalogue (R1), the lock routes (R19-R23) and the event stream (R24).
 //                  In-process calls and static files pass.
+//
+// Phones never come here themselves: the listener on the home network (phone/listener.ts)
+// sends their requests on, with the device's id under a per-launch secret (DEVICE_HEADER).
+// For such a request J2 leaves the computer's own routes closed.
 //
 // J1, J2 and J4 answer directly. A refused request therefore never reaches upstream's
 // session hook, which in local mode would give any caller a session.
@@ -42,6 +47,8 @@ import { JFOX_PREFIX, RouteTable, type RouteClass } from './routes.js';
 export const GATE_COOKIE = 'jfox_gate';
 /** The per-launch header of in-process calls. Its value never leaves the main process. */
 export const INTERNAL_HEADER = 'x-jfox-internal';
+/** Set by the phone listener on what it sends on: `<per-launch secret>:<device id>`. */
+export const DEVICE_HEADER = 'x-jfox-device';
 /** Upstream's session cookie (session.ts). Its value is the session id. */
 export const SESSION_COOKIE = 'hp_session';
 /** Fastify's body limit for every JFox route (upstream's own is 16 MiB). */
@@ -99,6 +106,8 @@ export interface ShellHookOptions {
   gateSecret: string;
   /** Per-launch secret, the value of the internal header. */
   internalSecret: string;
+  /** Per-launch secret of the phone listener (DEVICE_HEADER). Absent: no request is a phone's. */
+  deviceSecret?: string;
   /** The developer debug page is on (development builds): upstream's source routes are outside. */
   debug: boolean;
 }
@@ -114,7 +123,7 @@ export type InnerCall = (method: InnerMethod, url: string, body?: unknown) => Pr
 
 /**
  * Who a JFox route is for. `computer`: it changes what the app is (sources, the passcode)
- * and is registered only on the computer's own listener; `any`: also for a phone (M10).
+ * and no phone reaches it; `any`: also for a paired phone (M10).
  */
 export type Audience = 'any' | 'computer';
 export interface RouteOptions {
@@ -151,8 +160,12 @@ export interface ShellHooks {
   inner(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, options: InnerOptions): InnerCall;
   /** The caller's upstream session: its hp_session cookie, or the one upstream's hook set on this reply. */
   sessionOf(request: FastifyRequest, reply: FastifyReply): string;
-  /** Binds J4 to the lock store. Until it is called nothing is locked. */
-  setLockCheck(locked: () => boolean): void;
+  /** The id of the paired device a request comes from; null: from the computer itself. */
+  deviceOf(request: FastifyRequest): string | null;
+  /** Whether a route pattern is one of JFox's own for the computer alone. */
+  computerOnly(method: string, pattern: string): boolean;
+  /** Binds J4 to the lock store: locked for this device, or for the computer (null). Until it is called nothing is locked. */
+  setLockCheck(locked: (device: string | null) => boolean): void;
   /**
    * Receives the token of every media address that answered a failure, with the session of
    * the request that failed (see the module comment).
@@ -197,12 +210,22 @@ export function createShellHooks(options: ShellHookOptions): ShellHooks {
   const audiences: Array<ReportedRoute & { audience: Audience }> = [];
   let innerCount = 0;
   let innerSequence = 0;
-  let lockCheck: () => boolean = () => false;
+  let lockCheck: (device: string | null) => boolean = () => false;
   let mediaFailure: (token: string, session: string | undefined) => void = () => {};
   const internalCall = (request: FastifyRequest) => {
     const given = request.headers[INTERNAL_HEADER];
     return typeof given === 'string' && sameSecret(given, options.internalSecret);
   };
+
+  const deviceOf: ShellHooks['deviceOf'] = (request) => {
+    const given = request.headers[DEVICE_HEADER];
+    if (typeof given !== 'string' || !options.deviceSecret) return null;
+    const at = given.indexOf(':');
+    return at > 0 && sameSecret(given.slice(0, at), options.deviceSecret) ? given.slice(at + 1) : null;
+  };
+
+  const computerRoutes = new Set<string>();
+  const computerOnly: ShellHooks['computerOnly'] = (method, pattern) => computerRoutes.has(method.toUpperCase() + ' ' + pattern);
 
   const classOf = (request: FastifyRequest): RouteClass | 'unmatched' => {
     const pattern = request.routeOptions.url;
@@ -228,7 +251,10 @@ export function createShellHooks(options: ShellHookOptions): ShellHooks {
   // J2: the route allow-list.
   const allowList = async (request: FastifyRequest, reply: FastifyReply) => {
     const kind = classOf(request);
-    if (kind === 'outside') return undefined;
+    if (kind === 'outside') {
+      if (deviceOf(request) === null || !computerOnly(request.method === 'HEAD' ? 'GET' : request.method, request.routeOptions.url ?? '')) return undefined;
+      return refuse(request, reply, 404, 'NOT_FOUND', 'error.not_found', 'not_found');
+    }
     if (kind === 'internal') {
       if (internalCall(request)) return undefined;
       return refuse(request, reply, 404, 'NOT_FOUND', 'error.not_found', 'not_found');
@@ -246,7 +272,7 @@ export function createShellHooks(options: ShellHookOptions): ShellHooks {
 
   // J4: the app lock. Runs after J2, so only routes that exist and are allowed get here.
   const lock = async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!lockCheck() || internalCall(request)) return undefined;
+    if (internalCall(request) || !lockCheck(deviceOf(request))) return undefined;
     const pattern = request.routeOptions.url;
     if (request.is404 || pattern === undefined || table.classify(request.method, pattern) !== 'outside') return undefined;
     if (!pattern.startsWith('/api/v1/') || pattern.startsWith(MEDIA_PREFIX) || LOCK_EXEMPT.has(pattern)) return undefined;
@@ -296,6 +322,7 @@ export function createShellHooks(options: ShellHookOptions): ShellHooks {
     const head = routeOptions.head !== false;
     table.addOwn(method, url, { head });
     audiences.push({ method, url, audience: routeOptions.audience });
+    if (routeOptions.audience === 'computer') computerRoutes.add(method + ' ' + url);
     app.route({ method, url, handler, bodyLimit: JFOX_BODY_LIMIT, exposeHeadRoute: head });
   };
 
@@ -376,6 +403,8 @@ export function createShellHooks(options: ShellHookOptions): ShellHooks {
     routesFor: (audience) => audiences.filter((item) => item.audience === audience).map(({ method, url }) => ({ method, url })),
     inner,
     sessionOf,
+    deviceOf,
+    computerOnly,
     setLockCheck(locked) {
       lockCheck = locked;
     },

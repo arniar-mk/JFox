@@ -300,6 +300,8 @@ through, JFox answers with its own.
 | `images.ts` | R10, R11 | covers (in-process `presentWork`, per session) and stills (one `content` answer per session and work) |
 | `sources.ts`, `repositories.ts` | R12-R18 | sources mapped to the UI's `Source`, enable, one-probe check, verify (422 until M7), remove; repository inspection with previews (live candidates reused), install all or nothing (updates rolled back) |
 | `routes.ts`, `lock.ts`, `events.ts` | R19-R24 | the app lock (scrypt, throttling that survives a restart) and the change events (server-sent events) |
+| `update.ts` | R34-R36 | whether GitHub has a newer version (asked once a day unless switched off) |
+| `../phone/`, `user-state.ts` | R37-R43 | phone access and what the user keeps, below |
 | `titles.ts`, `store.ts`, `health.ts` | | `<userData>/jfox.sqlite`: the title index (codes from `@jfox/codes` as identity, superseded ids keep resolving), the change log, source health, the lock |
 
 `/__jfox/env.json` (`{"backend":"jfox","version":1}`) and the hls.js files are static files
@@ -314,6 +316,39 @@ every search rule, streams and the play address (two-token rule, expiry recovery
 flight), covers and stills per session, inspection and all-or-nothing install with rollback,
 health from the mock's `challengeApi`, the lock and J4, events, bodies, the inner-call
 budgets and the double pass through upstream's rate limiter.
+
+### Phone access (milestone M10)
+
+Off until switched on in 手机访问. Then `app/src/phone/listener.ts` listens on this computer's
+address in the home network (never on all interfaces; port 8321-8340, kept from then on) and
+passes on what a paired phone may ask for to the application on 127.0.0.1. The application
+itself never listens anywhere else, and there is one of it, with one set of hooks.
+
+| Check, in this order | Otherwise |
+| --- | --- |
+| the peer is in a private IPv4 network (`network.ts`) | the connection is closed |
+| `Host` is exactly the address listened on (a web page that rebinds its name) | 403 |
+| `Origin` of anything that changes something is that address | 403 |
+| the `jfox_device` cookie is a paired device (its SHA-256 is in the `devices` table) | the pairing page, or 401 with `x-jfox-unpaired` |
+| the route is on the allow-list and not one of the `computer` audience | 404 |
+
+- **Pairing**: the QR code holds the address and a 6-character code (one use, 10 minutes); the
+  phone then waits until somebody at the computer presses 允许. 20 wrong codes a minute close
+  pairing for that minute.
+- **A phone never gets** the gate cookie, the per-launch secrets or its upstream session: the
+  listener adds them on the way in and takes them off on the way out. The application learns
+  which device asks from a header only the listener can write, and refuses the `computer`
+  routes to it a second time.
+- **Removing** a phone ends its open answers, its session and with it its media addresses.
+- **The app lock** is one passcode, and locked or not is each device's own.
+- **What the user keeps** (favourites, follows, progress, history) is one document in
+  `jfox.sqlite`, written only over the revision it was made from; the UI merges
+  (`apps/ui/src/state/userSync.ts`).
+- It is plain HTTP: whoever can listen to the home network's traffic can read it. A computer
+  that gets another address listens there within 5 seconds, and the phone has to scan again
+  (a cookie belongs to an address). A sleeping computer answers nobody.
+
+`pnpm test:jfox` covers all of it over a loopback address (`phone.test.mjs`).
 
 ### Tests: `pnpm test:app`
 

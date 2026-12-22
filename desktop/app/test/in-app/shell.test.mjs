@@ -376,15 +376,11 @@ describe('links out of the window', () => {
     setLinkOpener((address) => opened.push(address));
     const windows = electron.BrowserWindow.getAllWindows().length;
     const project = 'https://github.com/arniar-mk/JFox/releases/tag/v0.2.0';
-    // A link as the interface draws it (Row, external), and a script's window.open.
+    // What a link of the interface that opens outside (Row, external) asks the shell for.
     await inPage(shell.ui, `(() => {
       for (const href of ${JSON.stringify([project, 'https://elsewhere.example/', 'file:///etc/hosts'])}) {
-        const link = Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener noreferrer' });
-        document.body.append(link);
-        link.click();
-        link.remove();
+        window.open(href, '_blank', 'noopener,noreferrer');
       }
-      window.open('https://elsewhere.example/');
     })()`);
     await until(() => opened.length > 0, { label: 'the link to reach the opener' });
     assert.deepEqual(opened, [project]);

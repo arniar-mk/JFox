@@ -11,6 +11,7 @@ import { MockApi } from './data/mockApi';
 import type { ContentKind } from './data/types';
 import { locales, setLocale, type Locale } from './i18n';
 import {
+  BACKEND_ENV_PATH,
   MOCK_KEYS,
   openProfile,
   probeBackend,
@@ -20,7 +21,7 @@ import {
   type ApiMode,
   type Profile,
 } from './lib/apiMode';
-import { CSRF_COOKIE, eventSourceStream, readCookie } from './lib/browserBackend';
+import { CSRF_COOKIE, eventSourceStream, pairedFetch, readCookie } from './lib/browserBackend';
 import { createDemoApi } from './lib/demoApi';
 import { mockOptions } from './lib/mockSetup';
 import { config, desktopShell, installDesktopShell, type DesktopBridge } from './lib/platform';
@@ -34,6 +35,7 @@ import {
   type StorageLike,
   type UserStore,
 } from './state/userStore';
+import { syncUserStore } from './state/userSync';
 
 /*
  * Which Api the app runs on is decided here, once, before anything renders
@@ -82,9 +84,14 @@ function safeStorage(): StorageLike | null {
 
 /** The desktop backend, on this page's own origin. */
 function httpApi(): HttpApi {
+  // A phone removed on the computer: its page becomes the one that says how to pair.
+  const fetch = pairedFetch(window.fetch.bind(window), () => window.location.reload());
   return new HttpApi({
-    fetch: window.fetch.bind(window),
-    events: eventSourceStream(window.EventSource),
+    fetch,
+    // The stream itself does not say why it was refused: another request does.
+    events: eventSourceStream(window.EventSource, undefined, () => {
+      fetch(BACKEND_ENV_PATH, { cache: 'no-store' }).catch(() => undefined);
+    }),
     csrfToken: () => readCookie(document.cookie, CSRF_COOKIE),
   });
 }
@@ -112,6 +119,9 @@ function createApi({ mode, preview, bridge, storage, profile }: Setup): Api {
   if (PREVIEWS_ENABLED && mode === 'demo') return createDemoApi(mock, httpApi());
   return mock;
 }
+
+/** How long a phone's first page waits for what the computer keeps. */
+const FIRST_SYNC_MS = 2000;
 
 async function start() {
   const switches = readPreviews(window.location.search);
@@ -166,6 +176,22 @@ async function start() {
   });
 
   if (mode !== 'demo' && !isPreview) adoptSettingsKey(store, storage);
+
+  if (mode === 'http') {
+    const firstVisit = store.getState() === profile.initial;
+    const sync = syncUserStore({
+      store,
+      api,
+      storage,
+      baseKey: `${profile.storageKey}.base`,
+      // Only the app's own window has the bridge; whoever else the backend serves is a paired device.
+      computer: bridge !== null,
+    });
+    // A new phone starts in the computer's language, not in another one for a moment.
+    if (firstVisit && bridge === null) {
+      await Promise.race([sync.ready, new Promise((resolve) => setTimeout(resolve, FIRST_SYNC_MS))]);
+    }
+  }
 
   if (phase2 && (preview.kind === 'animation' || preview.kind === 'live-action')) {
     store.setPreference('contentKind', preview.kind satisfies ContentKind);

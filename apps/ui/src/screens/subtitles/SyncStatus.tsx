@@ -16,8 +16,9 @@ import type { LibraryState } from './useLibrary';
  * The lead of the screen, on the rhythm of the Home lead: a quiet line, the
  * large figure, the facts, then the action with what it is doing beside it.
  * Before the first sync there is no figure: the line says so, over the action.
+ * A paired phone (`manage` false) has no action, only what is being done.
  */
-export function SyncStatus({ library }: { library: LibraryState }) {
+export function SyncStatus({ library, manage }: { library: LibraryState; manage: boolean }) {
   const syncing = library.status === 'ready' && syncPhase(library.data, library.starting) === 'syncing';
   const keepFocus = useKeptFocus(syncing);
 
@@ -76,19 +77,21 @@ export function SyncStatus({ library }: { library: LibraryState }) {
 
       <div className={styles.actions}>
         {/* During a sync the line beside the button says how far it is; the button is only turned off. */}
-        <Button
-          ref={keepFocus.button}
-          variant="primary"
-          size="lg"
-          icon="refresh"
-          disabled={syncing}
-          onClick={() => {
-            keepFocus.remember();
-            library.sync();
-          }}
-        >
-          {t(phase === 'failed' ? 'subtitles.syncAgain' : 'subtitles.syncNow')}
-        </Button>
+        {manage && (
+          <Button
+            ref={keepFocus.button}
+            variant="primary"
+            size="lg"
+            icon="refresh"
+            disabled={syncing}
+            onClick={() => {
+              keepFocus.remember();
+              library.sync();
+            }}
+          >
+            {t(phase === 'failed' ? 'subtitles.syncAgain' : 'subtitles.syncNow')}
+          </Button>
+        )}
         {/* Always in place, so that what it comes to say is read out. */}
         <div className={styles.state} role="status">
           {line && <StateLine line={line} />}

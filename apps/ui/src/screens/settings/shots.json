@@ -47,5 +47,6 @@
   "settings-notices": { "hash": "#/settings", "click": "#settings-about section > div:last-child button" },
   "settings-en": "?lang=en#/settings",
   "settings-kinds": "?kinds=all&kind=animation#/settings",
-  "settings-demo": { "hash": "?shell=darwin#/settings", "scrollTo": "#settings-about" }
+  "settings-demo": { "hash": "?shell=darwin#/settings", "scrollTo": "#settings-about" },
+  "settings-remote": "?client=phone&lock=open#/settings"
 }

@@ -7,7 +7,10 @@
 //   - after 5 wrong passcodes in a row nothing is checked for 30 s, then 60 s, 5 min and
 //     15 min after each further wrong one; a right one resets the count; the wait is in
 //     jfox.sqlite, so it survives a restart;
-//   - `app-lock` is emitted on lock, unlock, passcode change and when a wait starts.
+//   - `app-lock` is emitted on lock, unlock, passcode change and when a wait starts;
+//   - the computer and every paired phone are locked and unlocked for themselves: a phone
+//     that unlocks in one room leaves the computer locked in the other. The passcode and
+//     the count of wrong ones are one for all.
 //
 // The passcode is stored as `scrypt$32768$8$1$<salt>$<key>` (base64url, 16-byte salt,
 // 32-byte key). scrypt runs asynchronously on libuv's thread pool: the main process also
@@ -66,6 +69,8 @@ export const VALID_PASSCODE = /^\d{4,8}$/;
 export class LockStore {
   /** In memory: a set passcode locks the app at every start. */
   private lockedNow: boolean;
+  /** The phones unlocked since the start; every other one is locked while a passcode is set. */
+  private readonly unlocked = new Set<string>();
   /** Checks run one at a time, so that a count of wrong passcodes is never lost. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -91,15 +96,15 @@ export class LockStore {
     return Math.max(0, this.row().waitUntil - this.now());
   }
 
-  /** J4 asks this on every request. */
-  get locked(): boolean {
-    return this.lockedNow && this.row().hash !== null;
+  /** J4 asks this on every request. `device`: a phone's id, or null for the computer. */
+  locked(device: string | null = null): boolean {
+    return (device === null ? this.lockedNow : !this.unlocked.has(device)) && this.row().hash !== null;
   }
 
-  status(): AppLockStatus {
+  status(device: string | null = null): AppLockStatus {
     const row = this.row();
     const enabled = row.hash !== null;
-    return { enabled, locked: enabled && this.lockedNow, length: enabled ? row.length : 0, biometrics: false, retryAfterMs: enabled ? this.waitLeft() : 0 };
+    return { enabled, locked: this.locked(device), length: enabled ? row.length : 0, biometrics: false, retryAfterMs: enabled ? this.waitLeft() : 0 };
   }
 
   private serial<T>(work: () => Promise<T>): Promise<T> {
@@ -146,26 +151,30 @@ export class LockStore {
       const hash = passcode === null ? null : await hashPasscode(passcode);
       this.store.run('UPDATE app_lock SET passcode_hash = ?, length = ?, failures = 0, wait_until = 0 WHERE id = 1', hash, passcode?.length ?? 0);
       this.lockedNow = false;
+      // Phones have to know the new passcode.
+      this.unlocked.clear();
       this.changed();
       return this.status();
     });
   }
 
   /** R22: resolves either way; nothing is checked during a wait. */
-  unlock(passcode: string): Promise<AppLockStatus> {
+  unlock(passcode: string, device: string | null = null): Promise<AppLockStatus> {
     return this.serial(async () => {
-      if (this.row().hash === null || this.waitLeft() > 0 || !(await this.check(passcode))) return this.status();
-      this.lockedNow = false;
+      if (this.row().hash === null || this.waitLeft() > 0 || !(await this.check(passcode))) return this.status(device);
+      if (device === null) this.lockedNow = false;
+      else this.unlocked.add(device);
       this.changed();
-      return this.status();
+      return this.status(device);
     });
   }
 
   /** R23. */
-  lock(): AppLockStatus {
-    if (this.row().hash === null) return this.status();
-    this.lockedNow = true;
+  lock(device: string | null = null): AppLockStatus {
+    if (this.row().hash === null) return this.status(device);
+    if (device === null) this.lockedNow = true;
+    else this.unlocked.delete(device);
     this.changed();
-    return this.status();
+    return this.status(device);
   }
 }

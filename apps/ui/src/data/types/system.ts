@@ -103,6 +103,8 @@ export interface PairedDevice {
   readonly kind?: DeviceKind;
   /** ISO timestamp: when a `pending` device scanned the code. Absent when unknown. */
   readonly requestedAt?: string | null;
+  /** The device this page is open on. */
+  readonly current?: boolean;
 }
 
 export interface PhoneAccess {
@@ -171,4 +173,21 @@ export interface AppUpdate {
 }
 
 /** Things that change on their own, outside a request. See `Api.watch`. */
-export type ApiTopic = 'subtitle-library' | 'sources' | 'phone-access' | 'app-lock' | 'update';
+export type ApiTopic = 'subtitle-library' | 'sources' | 'phone-access' | 'app-lock' | 'update' | 'user-state';
+
+/**
+ * What the backend keeps of the user (favourites, follows, progress …), as
+ * the computer and its paired devices share it. `state` is the user store's
+ * own document: the backend stores it and never reads it.
+ */
+export interface SharedUserState {
+  /** Grows with every change; 0 when nothing is kept yet. */
+  readonly revision: number;
+  /** `null` before anything was kept; absent when it is still the revision asked about. */
+  readonly state?: Readonly<Record<string, unknown>> | null;
+}
+
+/** What `saveUserState` found: kept, or somebody else was first and this is what they kept. */
+export interface UserStateSaved extends SharedUserState {
+  readonly saved: boolean;
+}

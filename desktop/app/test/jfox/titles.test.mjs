@@ -237,17 +237,25 @@ describe('revisions, the change log and orphans (spec M8 3.4, 3.5)', () => {
     store.close();
   });
 
-  test('schema 2 is created once; a newer schema is refused', () => {
+  test('schema 3 is created once; a newer schema is refused', () => {
     const { store, file } = open();
     assert.deepEqual(
       store.all("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map((row) => row.name),
-      ['app_lock', 'changes', 'meta', 'source_health', 'source_verifications', 'titles', 'works'],
+      ['app_lock', 'changes', 'devices', 'meta', 'source_health', 'source_verifications', 'titles', 'user_state', 'works'],
     );
-    assert.equal(store.meta('schema'), '2');
+    assert.equal(store.meta('schema'), '3');
     assert.equal(store.get('PRAGMA journal_mode').journal_mode, 'wal');
     assert.equal(store.get('PRAGMA foreign_keys').foreign_keys, 1);
-    store.setMeta('schema', '3');
+    // A database of the version before (schema 2): the new tables arrive, the rest stays.
+    store.setMeta('revision', '7');
+    store.db.exec('DROP TABLE devices; DROP TABLE user_state');
+    store.setMeta('schema', '2');
     store.close();
+    const upgraded = new Store(file);
+    assert.deepEqual([upgraded.meta('schema'), upgraded.meta('revision')], ['3', '7']);
+    assert.deepEqual([upgraded.all('SELECT * FROM devices'), upgraded.all('SELECT * FROM user_state')], [[], []]);
+    upgraded.setMeta('schema', '4');
+    upgraded.close();
     assert.throws(() => new Store(file), { code: 'JFOX_DB_NEWER' });
   });
 });

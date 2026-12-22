@@ -1,5 +1,5 @@
 import type { SubtitlePackage } from '../../../../packages/subtitle-core/src/index.js';
-import type { ActressListPage, ActressListRequest, ApiTopic, AppLockStatus, AppUpdate, Catalog, ContentKind, HomeFeed, HomeFeedRequest, HomeLatestPage, HomeShelves, Interpretation, NetworkConfig, PhoneAccess, PlayableRef, RepositoryCheck, SearchFacets, SimilarTitlesPage, Source, Stream, SubtitleImportRequest, SubtitleImportResult, SubtitleLibraryStatus, SubtitleQuery, SubtitleSearchResult, TitleDetail, TitleQuery, TitleRequest, TitleSearchResult, TitleSummary } from './types/index.js';
+import type { ActressListPage, ActressListRequest, ApiTopic, AppLockStatus, AppUpdate, Catalog, ContentKind, HomeFeed, HomeFeedRequest, HomeLatestPage, HomeShelves, Interpretation, NetworkConfig, PhoneAccess, PlayableRef, RepositoryCheck, SearchFacets, SharedUserState, SimilarTitlesPage, Source, Stream, SubtitleImportRequest, SubtitleImportResult, SubtitleLibraryStatus, SubtitleQuery, SubtitleSearchResult, TitleDetail, TitleQuery, TitleRequest, TitleSearchResult, TitleSummary, UserStateSaved } from './types/index.js';
 export type ApiErrorCode = 'not-found' | 'invalid' | 'unavailable' | 'needs-verification' | 'throttled';
 export declare class ApiError extends Error {
     readonly code: ApiErrorCode;
@@ -62,5 +62,7 @@ export interface Api {
     getUpdate?(): Promise<AppUpdate>;
     checkUpdate?(): Promise<AppUpdate>;
     setUpdateChecks?(automatic: boolean): Promise<AppUpdate>;
+    getUserState?(since?: number): Promise<SharedUserState>;
+    saveUserState?(base: number, state: Readonly<Record<string, unknown>>): Promise<UserStateSaved>;
     watch(topic: ApiTopic, listener: () => void): () => void;
 }

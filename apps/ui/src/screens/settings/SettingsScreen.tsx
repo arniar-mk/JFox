@@ -139,6 +139,8 @@ function PrivacyGroup() {
   const state = useUserState();
   const toast = useToast();
   const lock = useWatched('app-lock', (api) => api.getAppLock(), []);
+  // The passcode is one for the computer and its phones: a phone only locks itself with it.
+  const manageLock = useIsComputer();
   const [lockFlow, setLockFlow] = useState<LockFlowKind | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [incognito, setIncognito] = usePreference('incognito');
@@ -154,7 +156,7 @@ function PrivacyGroup() {
     <Group id="settings-privacy" title={t('settings.privacy')}>
       {/* What keeps the screen from others. */}
       <Panel padding="none">
-        {lock.status === 'error' ? (
+        {!manageLock ? null : lock.status === 'error' ? (
           <Row
             title={t('settings.appLock')}
             detail={t('settings.appLock.unavailable')}
@@ -170,11 +172,13 @@ function PrivacyGroup() {
         )}
         {status?.enabled && (
           <>
-            <Row
-              title={t('settings.appLock.change')}
-              onClick={() => setLockFlow('change')}
-              trailing={<Icon name="chevronRight" size={16} />}
-            />
+            {manageLock && (
+              <Row
+                title={t('settings.appLock.change')}
+                onClick={() => setLockFlow('change')}
+                trailing={<Icon name="chevronRight" size={16} />}
+              />
+            )}
             {/* The shell takes over from here: it shows the lock screen instead of the app. */}
             <Row
               title={t('settings.appLock.lockNow')}

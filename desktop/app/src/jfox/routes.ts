@@ -13,13 +13,16 @@
 //   R24      here            change events
 //   R25-R27  here            the network proxy and the restart it needs
 //   R34-R36  here            a newer version of the app (update.ts)
+//   R37-R41  here            phone access (phone/access.ts)
+//   R42-R43  here            what the user keeps, shared with the phones (user-state.ts)
 //
 // This module does not import 'electron'.
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import { PhoneAccessError } from '../phone/access.js';
 import type { ShellHooks } from '../shell-hooks.js';
-import { body } from './calls.js';
+import { body, textParam } from './calls.js';
 import { registerCatalogRoutes } from './catalog.js';
-import { badRequest, jfoxError, unavailable } from './errors.js';
+import { badRequest, jfoxError, notFound, unavailable } from './errors.js';
 import { registerImageRoutes } from './images.js';
 import { LockError } from './lock.js';
 import { registerRepositoryRoutes } from './repositories.js';
@@ -27,7 +30,7 @@ import type { Jfox } from './service.js';
 import { registerSourceRoutes } from './sources.js';
 import { registerStreamRoutes } from './streams.js';
 import { registerSubtitleRoutes } from './subtitles.js';
-import type { LockResponse, NetworkConfigResponse, RestartResponse, UpdateResponse, VerifyResponse } from './types.js';
+import type { LockResponse, NetworkConfigResponse, PhoneAccessResponse, RestartResponse, SaveUserStateResponse, UpdateResponse, UserStateResponse, VerifyResponse } from './types.js';
 
 function parseProxyUrl(value: unknown): string | null {
   if (value === null) return null;
@@ -67,6 +70,16 @@ const passcodeOf = (value: unknown): string => {
   return value;
 };
 
+/** Turns the refusals of phone access into the envelope's codes. */
+async function phoneAnswer(work: () => void | Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    if (!(error instanceof PhoneAccessError)) throw error;
+    throw error.code === 'not-found' ? notFound('no such device') : unavailable('no address of the home network can be listened on');
+  }
+}
+
 export function registerJfoxRoutes(app: FastifyInstance, hooks: ShellHooks, jfox: Jfox): void {
   registerCatalogRoutes(app, hooks, jfox);
   registerStreamRoutes(app, hooks, jfox);
@@ -80,9 +93,9 @@ export function registerJfoxRoutes(app: FastifyInstance, hooks: ShellHooks, jfox
   const noStore = (reply: FastifyReply) => reply.header('cache-control', 'no-store');
 
   // R19
-  hooks.route(app, 'GET', base + '/lock', async (_request, reply): Promise<LockResponse> => {
+  hooks.route(app, 'GET', base + '/lock', async (request, reply): Promise<LockResponse> => {
     noStore(reply);
-    return jfox.lock.status();
+    return jfox.lock.status(hooks.deviceOf(request));
   }, any);
 
   // R20
@@ -162,18 +175,65 @@ export function registerJfoxRoutes(app: FastifyInstance, hooks: ShellHooks, jfox
     return jfox.update.setAutomatic(automatic);
   }, { audience: 'computer' });
 
+  // R37. A paired phone sees which devices are paired, and nothing that lets another one in.
+  hooks.route(app, 'GET', base + '/phone-access', async (request, reply): Promise<PhoneAccessResponse> => {
+    noStore(reply);
+    return jfox.phone.status(hooks.deviceOf(request));
+  }, any);
+
+  // R38
+  hooks.route(app, 'POST', base + '/phone-access/enabled', async (request, reply): Promise<PhoneAccessResponse> => {
+    const { enabled } = body(request);
+    if (typeof enabled !== 'boolean') throw badRequest('enabled must be true or false');
+    noStore(reply);
+    await phoneAnswer(() => jfox.phone.setEnabled(enabled));
+    return jfox.phone.status(null);
+  }, { audience: 'computer' });
+
+  // R39-R41
+  for (const [action, act] of [
+    ['approve', (id: string) => jfox.phone.approve(id)],
+    ['decline', (id: string) => jfox.phone.decline(id)],
+    ['remove', (id: string) => jfox.phone.remove(id)],
+  ] as const) {
+    hooks.route(app, 'POST', base + '/phone-access/devices/:id/' + action, async (request, reply): Promise<PhoneAccessResponse> => {
+      body(request);
+      const id = textParam((request.params as Record<string, unknown>).id, 'id', 64);
+      noStore(reply);
+      await phoneAnswer(() => act(id));
+      return jfox.phone.status(null);
+    }, { audience: 'computer' });
+  }
+
+  // R42
+  hooks.route(app, 'GET', base + '/user-state', async (request, reply): Promise<UserStateResponse> => {
+    const { since } = request.query as Record<string, unknown>;
+    if (since !== undefined && (typeof since !== 'string' || !/^\d{1,15}$/.test(since))) throw badRequest('since must be a revision');
+    noStore(reply);
+    return jfox.userState.read(since === undefined ? undefined : Number(since));
+  }, any);
+
+  // R43
+  hooks.route(app, 'POST', base + '/user-state', async (request, reply): Promise<SaveUserStateResponse> => {
+    const { base: revision, state } = body(request);
+    if (!Number.isSafeInteger(revision) || (revision as number) < 0) throw badRequest('base must be a revision');
+    if (!state || typeof state !== 'object' || Array.isArray(state)) throw badRequest('state must be a JSON object');
+    noStore(reply);
+    return jfox.userState.save(revision as number, state as Record<string, unknown>);
+  }, any);
+
   // R22
   hooks.route(app, 'POST', base + '/lock/unlock', async (request, reply): Promise<LockResponse> => {
     const passcode = passcodeOf(body(request).passcode);
     noStore(reply);
-    return jfox.lock.unlock(passcode);
+    return jfox.lock.unlock(passcode, hooks.deviceOf(request));
   }, any);
 
   // R23
   hooks.route(app, 'POST', base + '/lock/lock', async (request, reply): Promise<LockResponse> => {
     body(request);
     noStore(reply);
-    return jfox.lock.lock();
+    return jfox.lock.lock(hooks.deviceOf(request));
   }, any);
 
   // R24: GET only; the stream hijacks its reply, and a hijacked HEAD is never answered.

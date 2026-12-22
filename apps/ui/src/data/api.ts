@@ -17,6 +17,7 @@ import type {
   PlayableRef,
   RepositoryCheck,
   SearchFacets,
+  SharedUserState,
   SimilarTitlesPage,
   Source,
   Stream,
@@ -30,6 +31,7 @@ import type {
   TitleRequest,
   TitleSearchResult,
   TitleSummary,
+  UserStateSaved,
 } from './types';
 
 /**
@@ -217,6 +219,13 @@ export interface Api {
   checkUpdate?(): Promise<AppUpdate>;
   /** Turns the daily check on or off. */
   setUpdateChecks?(automatic: boolean): Promise<AppUpdate>;
+
+  /* What the user keeps, shared by the computer and its phones */
+
+  /** The document as it is now; without its `state` when that is still revision `since`. */
+  getUserState?(since?: number): Promise<SharedUserState>;
+  /** Replaces the document, if `base` is still its revision; else answers what is there now. */
+  saveUserState?(base: number, state: Readonly<Record<string, unknown>>): Promise<UserStateSaved>;
 
   /* Changes */
 

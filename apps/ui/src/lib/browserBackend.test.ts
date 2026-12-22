@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { eventSourceStream, readCookie, REOPEN_AFTER_MS, type EventSourceLike } from './browserBackend';
+import {
+  eventSourceStream,
+  pairedFetch,
+  readCookie,
+  REOPEN_AFTER_MS,
+  UNPAIRED_HEADER,
+  type EventSourceLike,
+} from './browserBackend';
 
 /** An EventSource that records what it was asked and lets the test fire its events. */
 class FakeEventSource implements EventSourceLike {
@@ -87,6 +94,40 @@ describe('eventSourceStream', () => {
     stream.close();
     vi.advanceTimersByTime(REOPEN_AFTER_MS * 2);
     expect(FakeEventSource.opened).toHaveLength(2);
+  });
+});
+
+describe('a phone removed on the computer', () => {
+  it('hears of a stream that was refused, not of one that only dropped', () => {
+    vi.useFakeTimers();
+    const refused = vi.fn();
+    const stream = eventSourceStream(FakeEventSource, undefined, refused)('/events', listen().handlers);
+    const [source] = FakeEventSource.opened;
+    source!.readyState = 0;
+    source!.fire('error');
+    expect(refused).not.toHaveBeenCalled();
+    source!.giveUp();
+    expect(refused).toHaveBeenCalledTimes(1);
+    stream.close();
+    FakeEventSource.opened = [];
+    vi.useRealTimers();
+  });
+
+  it('is told by the header of a 401, and passes every answer on', async () => {
+    const answers = [
+      new Response('{}', { status: 200 }),
+      new Response('{}', { status: 401 }),
+      new Response('{}', { status: 401, headers: { [UNPAIRED_HEADER]: '1' } }),
+    ];
+    const unpaired = vi.fn();
+    const inner = vi.fn(async () => answers.shift()!);
+    const fetch = pairedFetch(inner, unpaired);
+    expect((await fetch('/a', { method: 'POST' })).status).toBe(200);
+    expect((await fetch('/b')).status).toBe(401);
+    expect(unpaired).not.toHaveBeenCalled();
+    expect((await fetch('/c')).status).toBe(401);
+    expect(unpaired).toHaveBeenCalledTimes(1);
+    expect(inner).toHaveBeenCalledWith('/a', { method: 'POST' });
   });
 });
 

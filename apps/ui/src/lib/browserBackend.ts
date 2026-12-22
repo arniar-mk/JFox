@@ -30,6 +30,8 @@ export const REOPEN_AFTER_MS = 5000;
 export function eventSourceStream(
   EventSourceImpl: new (url: string) => EventSourceLike,
   timers: Pick<typeof globalThis, 'setTimeout' | 'clearTimeout'> = globalThis,
+  /** The browser gave up on the stream: an answer that is not one. */
+  onRefused: () => void = () => undefined,
 ): EventStreamFactory {
   return (url, handlers) => {
     let source: EventSourceLike | null = null;
@@ -48,6 +50,7 @@ export function eventSourceStream(
         if (current.readyState === CLOSED) {
           source = null;
           reopen = timers.setTimeout(open, REOPEN_AFTER_MS);
+          onRefused();
         }
       });
     };
@@ -60,6 +63,20 @@ export function eventSourceStream(
         source = null;
       },
     };
+  };
+}
+
+/** The header of an answer to a device that is not paired (any more): phone/listener.ts of the backend. */
+export const UNPAIRED_HEADER = 'x-jfox-unpaired';
+
+type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** `fetch` that says when the computer does not know this phone (any more). */
+export function pairedFetch(fetch: Fetch, onUnpaired: () => void): Fetch {
+  return async (input, init) => {
+    const response = await fetch(input, init);
+    if (response.status === 401 && response.headers.has(UNPAIRED_HEADER)) onUnpaired();
+    return response;
   };
 }
 

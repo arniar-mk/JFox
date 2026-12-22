@@ -17,9 +17,11 @@ import type {
   HomeFeedChannel,
   HomeShelves,
   NetworkConfig,
+  PhoneAccess,
   PlayableRef,
   RepositoryCheck,
   SearchFacets,
+  SharedUserState,
   Source,
   Stream,
   SubtitleImportResult,
@@ -29,6 +31,7 @@ import type {
   TitleQuery,
   TitleSearchResult,
   TitleSummary,
+  UserStateSaved,
 } from '../types';
 
 /** Upstream's error envelope; every JFox route answers errors in it. */
@@ -246,6 +249,26 @@ export type UpdateResponse = AppUpdate;
 export interface SetUpdateChecksRequest {
   readonly automatic: boolean;
 }
+
+/**
+ * R37 GET /api/v1/jfox/phone-access. R38 POST …/enabled and R39-R41 POST
+ * …/devices/:id/approve, /decline and /remove answer the same.
+ */
+export type PhoneAccessResponse = PhoneAccess;
+/** R38 */
+export interface SetPhoneAccessRequest {
+  readonly enabled: boolean;
+}
+
+/** R42 GET /api/v1/jfox/user-state?since=<revision> */
+export type UserStateResponse = SharedUserState;
+/** R43 POST /api/v1/jfox/user-state */
+export interface SaveUserStateRequest {
+  /** The revision the change was made to. */
+  readonly base: number;
+  readonly state: Readonly<Record<string, unknown>>;
+}
+export type SaveUserStateResponse = UserStateSaved;
 
 export type { SubtitlePackage } from '@jfox/subtitle-core';
 export type {

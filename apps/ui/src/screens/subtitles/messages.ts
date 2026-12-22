@@ -10,6 +10,8 @@ export const zhCN = {
   'subtitles.unavailable': '字幕库暂不可用',
   /** Nothing imported, and no central library to have something. */
   'subtitles.none': '还没有导入字幕',
+  /** On a paired phone. */
+  'subtitles.elsewhere': '在电脑上导入字幕',
 
   /* Sync status */
   'subtitles.status': '同步状态',
@@ -108,6 +110,7 @@ export const en: ScreenMessages<typeof zhCN> = {
   'subtitles.title': 'Subtitles',
   'subtitles.unavailable': 'Subtitle library is unavailable',
   'subtitles.none': 'No subtitles imported yet',
+  'subtitles.elsewhere': 'Import subtitles on the computer',
 
   'subtitles.status': 'Sync status',
   'subtitles.synced': 'Synced',
@@ -198,6 +201,7 @@ export const es: ScreenMessages<typeof zhCN> = {
   'subtitles.title': 'Subtítulos',
   'subtitles.unavailable': 'La biblioteca de subtítulos no está disponible',
   'subtitles.none': 'Aún no has importado subtítulos',
+  'subtitles.elsewhere': 'Importa subtítulos en el ordenador',
 
   'subtitles.status': 'Estado de sincronización',
   'subtitles.synced': 'Sincronizado',

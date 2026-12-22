@@ -55,6 +55,7 @@ export interface PairedDevice {
     readonly lastSeenAt: string | null;
     readonly kind?: DeviceKind;
     readonly requestedAt?: string | null;
+    readonly current?: boolean;
 }
 export interface PhoneAccess {
     readonly canManage: boolean;
@@ -86,4 +87,11 @@ export interface AppUpdate {
     readonly checkedAt: string | null;
     readonly automatic: boolean;
 }
-export type ApiTopic = 'subtitle-library' | 'sources' | 'phone-access' | 'app-lock' | 'update';
+export type ApiTopic = 'subtitle-library' | 'sources' | 'phone-access' | 'app-lock' | 'update' | 'user-state';
+export interface SharedUserState {
+    readonly revision: number;
+    readonly state?: Readonly<Record<string, unknown>> | null;
+}
+export interface UserStateSaved extends SharedUserState {
+    readonly saved: boolean;
+}

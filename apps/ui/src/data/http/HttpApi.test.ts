@@ -404,26 +404,56 @@ describe('errors', () => {
   });
 });
 
-describe('what this build does not have', () => {
-  it('answers the phone methods without a request and without opening the event stream', async () => {
-    const { api, fetch, events } = make({});
-    for (const call of [
-      () => api.setPhoneAccessEnabled(true),
-      () => api.approveDevice('d'),
-      () => api.declineDevice('d'),
-      () => api.removeDevice('d'),
-    ]) {
-      await expect(call()).rejects.toMatchObject({ code: 'unavailable', message: 'UNSUPPORTED -' });
-    }
-    expect(await api.getPhoneAccess()).toEqual({
-      canManage: false,
-      enabled: false,
-      address: null,
-      pairingUrl: null,
-      devices: [],
+describe('phone access (R37-R41) and what the user keeps (R42, R43)', () => {
+  const access = {
+    canManage: true,
+    enabled: true,
+    address: 'http://192.168.1.20:8321/K7PQ4M',
+    pairingUrl: 'http://192.168.1.20:8321/K7PQ4M',
+    devices: [{ id: 'd 1', name: 'iPhone', kind: 'phone', state: 'pending', lastSeenAt: null }],
+  };
+
+  it('asks for the state of phone access and answers with what each change leaves', async () => {
+    const { api, seen } = make({
+      'GET /phone-access': () => json(access),
+      'POST /phone-access/enabled': ({ body }) => json({ ...access, ...(body as object) }),
+      'POST /phone-access/devices/d%201/approve': () => json(access),
+      'POST /phone-access/devices/d%201/decline': () => json({ ...access, devices: [] }),
+      'POST /phone-access/devices/d%201/remove': () => json({ ...access, devices: [] }),
     });
-    expect(fetch).not.toHaveBeenCalled();
-    expect(events.streams).toEqual([]);
+    expect(await api.getPhoneAccess()).toEqual(access);
+    expect((await api.setPhoneAccessEnabled(false)).enabled).toBe(false);
+    expect((await api.approveDevice('d 1')).devices).toHaveLength(1);
+    expect((await api.declineDevice('d 1')).devices).toEqual([]);
+    expect((await api.removeDevice('d 1')).devices).toEqual([]);
+    expect(seen).toHaveLength(5);
+  });
+
+  it('reads the kept document, only when it is newer, and says whether a change was written', async () => {
+    const state = { version: 1, favourites: [] };
+    const { api, seen } = make({
+      'GET /user-state': ({ query }) => json(query.get('since') === '7' ? { revision: 7 } : { revision: 7, state }),
+      'POST /user-state': ({ body }) =>
+        json(
+          (body as { base: number }).base === 7 ? { revision: 8, saved: true } : { revision: 7, state, saved: false },
+        ),
+    });
+    expect(await api.getUserState!()).toEqual({ revision: 7, state });
+    expect(await api.getUserState!(7)).toEqual({ revision: 7 });
+    expect(await api.saveUserState!(7, state)).toEqual({ revision: 8, saved: true });
+    expect(await api.saveUserState!(3, state)).toEqual({ revision: 7, state, saved: false });
+    expect(seen.at(-1)!.body).toEqual({ base: 3, state });
+  });
+
+  it('refuses answers that are not ones', async () => {
+    const { api } = make({
+      'GET /phone-access': () => json({ ...access, devices: null }),
+      'GET /user-state': () => json({ revision: -1, state: {} }),
+      'POST /user-state': () => json({ revision: 1, state: [], saved: false }),
+    });
+    await expect(api.getPhoneAccess()).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(api.getUserState!()).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(api.saveUserState!(0, {})).rejects.toMatchObject({ code: 'unavailable' });
   });
 });
 
@@ -807,7 +837,9 @@ describe('updates (R34-R36)', () => {
   });
 
   it('refuses an answer that is not one', async () => {
-    const { api } = make({ 'GET /update': () => json({ current: '0.1.0', latest: {}, checkedAt: null, automatic: true }) });
+    const { api } = make({
+      'GET /update': () => json({ current: '0.1.0', latest: {}, checkedAt: null, automatic: true }),
+    });
     await expect(api.getUpdate!()).rejects.toMatchObject({ code: 'unavailable' });
   });
 });

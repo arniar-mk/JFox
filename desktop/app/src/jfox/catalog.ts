@@ -1209,18 +1209,18 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
   const noStore = (reply: FastifyReply) => reply.header('cache-control', 'no-store');
 
   // R1
-  hooks.route(app, 'GET', base + '/catalog', async (_request, reply): Promise<CatalogResponse> => {
+  hooks.route(app, 'GET', base + '/catalog', async (request, reply): Promise<CatalogResponse> => {
     noStore(reply);
     return {
       kinds: CATALOG.kinds,
-      client: CATALOG.client,
+      client: hooks.deviceOf(request) === null ? 'computer' : 'device',
       capabilities: {
         browserSources: jfox.capabilities.browserSources,
         verificationWindow: jfox.capabilities.verificationWindow,
         subtitles: jfox.capabilities.subtitles,
         // No central library to download from yet: ours holds what was imported on this device.
         subtitleSync: false,
-        phoneAccess: false,
+        phoneAccess: true,
       },
     };
   }, any);

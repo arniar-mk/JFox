@@ -126,11 +126,9 @@ export interface ProgressInput extends PlayableRef {
  * Everything the app remembers about its user. State is immutable: every
  * change produces a new object and notifies.
  *
- * Today it lives in this browser's localStorage. The phone opens the same
- * interface from the desktop app, so the desktop backend will own this state:
- * it hands `createUserStore` a `StorageLike` that reads a snapshot it loaded
- * before the app started and writes through to disk, and calls `watch` when
- * another device changed something. Screens only ever see this interface.
+ * It lives in this browser's localStorage. In the real app the computer and
+ * its phones share it through the backend: state/userSync.ts brings the two
+ * together. Screens only ever see this interface.
  */
 export interface UserStore {
   getState(): UserState;
@@ -183,6 +181,8 @@ export interface UserStore {
    */
   rekeyTitle(from: string, to: string): void;
   setPreference<K extends keyof Preferences>(key: K, value: Preferences[K]): void;
+  /** Takes a whole state as it is: what the sync made of this device's changes and another's. */
+  adopt(next: UserState): void;
   /** Back to the initial state. */
   reset(): void;
 }
@@ -219,7 +219,7 @@ const clampIndex = (index: number, length: number) =>
 export const COMPLETED_AT = 0.95;
 /** Progress shorter than this is not worth resuming. */
 export const RESUME_MIN_MS = 30_000;
-const HISTORY_LIMIT = 500;
+export const HISTORY_LIMIT = 500;
 /** How many local files are remembered. */
 export const LOCAL_FILES_LIMIT = 200;
 /** How many searches are remembered. */
@@ -740,6 +740,10 @@ export function createUserStore(options: UserStoreOptions = {}): UserStore {
     setPreference(key, value) {
       if (Object.is(state.preferences[key], value)) return;
       commit({ ...state, preferences: { ...state.preferences, [key]: value } });
+    },
+
+    adopt(next) {
+      commit(next);
     },
 
     reset() {
