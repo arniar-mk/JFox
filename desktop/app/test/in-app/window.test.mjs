@@ -265,7 +265,9 @@ describe('the UI window in Electron', () => {
 
   test('the size and place of the window are remembered across windows', async () => {
     const area = electron.screen.getPrimaryDisplay().workArea;
-    const wanted = { x: area.x + 140, y: area.y + 120, width: 1280, height: 820 };
+    // Smaller than the screen, which on a build server may be 1024 x 768: a window is never
+    // restored larger than that, and one that fills it could be the default size as well.
+    const wanted = { x: area.x + 140, y: area.y + 120, width: Math.min(1280, area.width - 40), height: Math.min(820, area.height - 40) };
     ui.setBounds(wanted);
     await sleep(900);
     const saved = JSON.parse(readFileSync(shell.paths.windowState, 'utf8'));
