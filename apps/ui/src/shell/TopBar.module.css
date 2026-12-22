@@ -17,6 +17,8 @@
   gap: var(--s-3);
   height: calc(var(--topbar-h) + var(--safe-top));
   padding-top: var(--safe-top);
+  /* The desktop shell on Windows has the window's buttons at this end. */
+  padding-right: max(0px, calc(var(--window-controls-end-w) + var(--s-2) - var(--page-pad-end)));
 }
 
 /* Fades content out under the floating controls once the page has scrolled. */

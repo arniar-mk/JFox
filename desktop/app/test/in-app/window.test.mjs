@@ -20,7 +20,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { restoreWindowState } from '../../dist/window-state.js';
-import { BUTTON_INSET, UI_WINDOW_SIZE, WINDOW_CONTROLS } from '../../dist/windows.js';
+import { BUTTON_INSET, CAPTION, UI_WINDOW_SIZE, WINDOW_CONTROLS } from '../../dist/windows.js';
 import { backend, desktopRoot, electron, inPage, installThroughJfox, jfoxSession, parameters, removeEverySource, shell, sleep, until, writeOutput } from './helpers.mjs';
 
 const shotsDir = typeof parameters.shotsDir === 'string' ? parameters.shotsDir : join(desktopRoot, '.tmp', 'shots');
@@ -125,7 +125,9 @@ const ANALYSE = String.raw`(() => {
   }
   const dedupe = (list) => [...new Map(list.map((item) => [item.control + ' ' + item.paintOrder + ' ' + item.documentOrder, item])).values()];
   const corner = { w: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--window-controls-w')) || 0, h: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--window-controls-h')) || 0 };
-  const inCorner = controls.filter((control) => { const v = visibleRect(control); return v && intersect(v, { left: 0, top: 0, right: corner.w, bottom: corner.h }); }).map((control) => ({ control: describe(control), box: box(visibleRect(control)) }));
+  const end = { w: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--window-controls-end-w')) || 0, h: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--window-controls-end-h')) || 0 };
+  const corners = [{ left: 0, top: 0, right: corner.w, bottom: corner.h }, { left: innerWidth - end.w, top: 0, right: innerWidth, bottom: end.h }];
+  const inCorner = controls.filter((control) => { const v = visibleRect(control); return v && corners.some((one) => intersect(v, one)); }).map((control) => ({ control: describe(control), box: box(visibleRect(control)) }));
   const notNoDrag = controls.filter((control) => regionOf(control) !== 'no-drag').map(describe);
   return {
     hash: location.hash,
@@ -156,6 +158,20 @@ describe('the UI window in Electron', () => {
     const root = await inPage(ui, "({ shell: document.documentElement.dataset.shell ?? null, platform: document.documentElement.dataset.platform ?? null, w: getComputedStyle(document.documentElement).getPropertyValue('--window-controls-w').trim(), h: getComputedStyle(document.documentElement).getPropertyValue('--window-controls-h').trim() })");
     assert.deepEqual([root.shell, root.platform], ['desktop', process.platform]);
     if (process.platform === 'darwin') assert.deepEqual([root.w, root.h], [WINDOW_CONTROLS.width + 'px', WINDOW_CONTROLS.height + 'px']);
+  });
+
+  test('Windows: the window buttons fill the ' + CAPTION.width + ' x ' + CAPTION.height + ' px corner the UI keeps free at the top right, and there is no menu bar', { skip: process.platform !== 'win32' ? 'Windows only' : false }, async () => {
+    const corner = await inPage(ui, `(() => { const style = getComputedStyle(document.documentElement); const overlay = navigator.windowControlsOverlay;
+      return { w: style.getPropertyValue('--window-controls-end-w').trim(), h: style.getPropertyValue('--window-controls-end-h').trim(), left: style.getPropertyValue('--window-controls-w').trim(),
+        visible: overlay?.visible ?? false, rect: overlay?.getTitlebarAreaRect().toJSON() ?? null, width: innerWidth }; })()`);
+    console.log('# window buttons: ' + JSON.stringify(corner));
+    writeOutput('window-buttons.json', corner);
+    assert.deepEqual([corner.w, corner.h, corner.left], [CAPTION.width + 'px', CAPTION.height + 'px', '0px']);
+    assert.ok(corner.visible, 'the overlay API is on');
+    // What is left of the title bar ends where the buttons begin.
+    assert.ok(corner.width - corner.rect.right <= CAPTION.width && corner.width - corner.rect.right > CAPTION.width / 2, JSON.stringify(corner));
+    assert.ok(corner.rect.height <= CAPTION.height, JSON.stringify(corner));
+    assert.equal(ui.isMenuBarVisible(), false);
   });
 
   test('macOS: the window buttons sit inside the ' + WINDOW_CONTROLS.width + ' x ' + WINDOW_CONTROLS.height + ' px corner the UI reserves', { skip: process.platform !== 'darwin' ? 'macOS only' : false }, async () => {
@@ -243,7 +259,7 @@ describe('the UI window in Electron', () => {
       assert.deepEqual(analysis.controlsNotNoDrag, [], 'controls whose own app-region is not no-drag');
       assert.deepEqual(analysis.swallowed, [], 'controls a drag region would swallow');
       assert.deepEqual(analysis.orderDependent, [], 'controls a drag region would swallow in one of the two region orders');
-      if (process.platform === 'darwin') assert.deepEqual(analysis.controlsInButtonCorner, [], 'controls under the window buttons');
+      assert.deepEqual(analysis.controlsInButtonCorner, [], 'controls under the window buttons');
     });
   }
 

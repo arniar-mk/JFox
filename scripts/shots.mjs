@@ -111,6 +111,8 @@ const ROUTES = {
   en: '?lang=en#/',
   /** Inside the desktop shell on macOS: room for the window buttons at the top left of the sidebar. */
   shell: '?shell=darwin#/',
+  /** ... and on Windows: the same at the top right, beside the top bar. */
+  'shell-windows': '?shell=win32#/',
 };
 
 /* `screen`: the display the window is on. A desktop window is smaller than its screen; a phone's fills it. */

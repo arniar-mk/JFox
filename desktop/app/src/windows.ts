@@ -18,6 +18,10 @@
 //                 uniform 13 px margin inside the sidebar's top, left, and arc.
 //                 titleBarOverlay switches on the Window Controls Overlay API, which
 //                 reports where the buttons really are (the in-app tests read it).
+//                 On Windows the title bar is hidden too and the system draws its three
+//                 buttons over the top right corner, CAPTION (138 x 40 px), which the UI
+//                 keeps free the same way (--window-controls-end-w/-h). No menu bar there:
+//                 its shortcuts work without it.
 //                 Size and position are remembered in <userData>/window-state.json.
 //   debug window  the developer debug page, on the same partition (development only).
 //
@@ -37,6 +41,8 @@ export const UI_PARTITION = 'persist:jfox-ui';
 
 /** The corner the UI keeps free for the window buttons (apps/ui: --window-controls-w/-h). */
 export const WINDOW_CONTROLS = Object.freeze({ width: 96, height: 60 });
+/** The same for Windows, at the top right (apps/ui: --window-controls-end-w/-h). */
+export const CAPTION = Object.freeze({ width: 138, height: 40 });
 /** Concentric inside the floating sidebar (inset 10 px, radius 20 px) for 14 px buttons (r = 7 px). */
 export const BUTTON_INSET = Object.freeze({ x: 23, y: 23 });
 
@@ -236,9 +242,11 @@ export function createUiWindow(options: UiWindowOptions): BrowserWindow {
       fullscreenable: true,
       // The page draws its own title bar and keeps the top left corner free for the window buttons.
       ...(mac ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { ...BUTTON_INSET }, titleBarOverlay: true } : {}),
+      ...(process.platform === 'win32' ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: CAPTION.height } } : {}),
     },
     { preload: options.preload, additionalArguments: ['--jfox-version=' + options.version] },
   );
+  if (process.platform === 'win32') window.setMenuBarVisibility(false);
   rememberState(window, options.stateFile);
   if (!options.background) {
     window.once('ready-to-show', () => {

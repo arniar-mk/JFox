@@ -45,6 +45,11 @@
     "press": ["Enter"]
   },
   "settings-notices": { "hash": "#/settings", "click": "#settings-about section > div:last-child button" },
+  "settings-notices-windows": {
+    "hash": "?shell=win32#/settings",
+    "click": "#settings-about section > div:nth-last-child(2) button",
+    "only": "desktop"
+  },
   "settings-en": "?lang=en#/settings",
   "settings-kinds": "?kinds=all&kind=animation#/settings",
   "settings-demo": { "hash": "?shell=darwin#/settings", "scrollTo": "#settings-about" },

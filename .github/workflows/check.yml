@@ -117,8 +117,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm install --frozen-lockfile
         working-directory: desktop
-      # ffmpeg makes the test video the built app plays.
-      - run: command -v ffmpeg || brew install --quiet ffmpeg
       - run: pnpm release:mac
         working-directory: desktop
       - run: pnpm check:release
@@ -134,6 +132,62 @@ jobs:
         with:
           name: mac-app-checks
           path: desktop/.tmp/release-check
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows:
+    name: Windows app
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm install --global pnpm@$PNPM_VERSION
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
+        working-directory: desktop
+      - run: pnpm build:backend && pnpm build:shared && pnpm build:packages
+        working-directory: desktop
+      - run: pnpm check:runner-lock && pnpm check:runner
+        working-directory: desktop
+      - run: pnpm test:jfox
+        working-directory: desktop
+      - run: pnpm test:app --only shell,window,m8 --soak 0
+        working-directory: desktop
+      - run: pnpm release:windows
+        working-directory: desktop
+      - run: pnpm check:release
+        working-directory: desktop
+      # As a person does it: the installer, then the installed app, with its data below a folder
+      # whose name has a space and Chinese in it, as a Windows user's own folder may.
+      - name: Install, check, uninstall
+        working-directory: desktop
+        run: |
+          installed="$LOCALAPPDATA/Programs/jfox"
+          MSYS_NO_PATHCONV=1 ./release/JFox-*-setup.exe /S
+          test -f "$installed/JFox.exe"
+          mkdir -p "$RUNNER_TEMP/用户 文件夹"
+          TEMP="$RUNNER_TEMP\\用户 文件夹" TMP="$RUNNER_TEMP\\用户 文件夹" pnpm check:release --app "$installed" --idle 5
+          MSYS_NO_PATHCONV=1 "$installed/Uninstall JFox.exe" /S
+          for _ in $(seq 30); do test -e "$installed/JFox.exe" || exit 0; sleep 1; done
+          echo "the app is still installed" && exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-app
+          path: desktop/release/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: windows-checks
+          path: |
+            desktop/.tmp/release-check
+            desktop/.tmp/shots
+            desktop/.tmp/m5
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7

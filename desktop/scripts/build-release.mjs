@@ -1,11 +1,18 @@
 #!/usr/bin/env node
 // JFox file. SPDX-License-Identifier: AGPL-3.0-only
 //
-// pnpm release:mac - the unsigned macOS app of JFox (milestone M11, first part).
+// pnpm release:mac, pnpm release:windows - the unsigned app of JFox (milestone M11), for the
+// system it runs on: macOS on Apple silicon, or 64-bit Windows.
 //
 //   node scripts/build-release.mjs [--no-dmg] [--ui-from-dist] [--keep-work]
 //
-// Output, in desktop/release/:
+// Output on Windows, in desktop/release/ (the layout inside is the same as below, with
+// resources\ for Contents/Resources):
+//   win-x64/JFox.exe               the app and its files
+//   JFox-<version>-x64-setup.exe   the installer: for the current user, no administrator
+//   build-info.json
+//
+// Output on macOS, in desktop/release/:
 //   mac-arm64/JFox.app             the app (the "dir" target)
 //   JFox-<version>-arm64.dmg       the same app in a disk image, with a link to /Applications
 //   build-info.json                versions, fuses, layout, sizes and the checks below
@@ -44,14 +51,19 @@
 // is staged and built there, and only the finished app and disk image are copied back.
 // About 0.6 GB for a few minutes; removed at the end (--keep-work keeps it).
 //
-// Build caches stay inside desktop/.tmp (ELECTRON_BUILDER_CACHE, ELECTRON_CACHE). Nothing is
-// downloaded: Electron comes from node_modules/electron/dist, and the disk image is made with
-// macOS's own hdiutil instead of electron-builder's dmg target (which fetches a tool).
+// Build caches stay inside desktop/.tmp (ELECTRON_BUILDER_CACHE, ELECTRON_CACHE). Electron
+// comes from node_modules/electron/dist. On macOS nothing is downloaded: the disk image is made
+// with macOS's own hdiutil instead of electron-builder's dmg target (which fetches a tool). On
+// Windows electron-builder fetches NSIS, which makes the installer, from its own releases and
+// checks its SHA-512.
+//
+// Windows: no certificate either, so SmartScreen warns before the installer's first start. The
+// app's integrity check reads the header hash from a resource of JFox.exe instead of Info.plist.
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { readRunnerLock, runnerClosureFiles, verifyRunnerLock } from '../app/lib/runner-lock.mjs';
 import { desktopRoot, isSidecar, rel, sha256, toPosix, walk } from './lib/fsx.mjs';
 
@@ -111,9 +123,11 @@ const versions = {
   electron: JSON.parse(readFileSync(join(desktopRoot, 'node_modules/electron/package.json'), 'utf8')).version,
   electronBuilder: JSON.parse(readFileSync(join(desktopRoot, 'node_modules/electron-builder/package.json'), 'utf8')).version,
 };
-const electronApp = join(desktopRoot, 'node_modules/electron/dist/Electron.app');
-if (!existsSync(electronApp)) fail('node_modules/electron/dist/Electron.app is missing (pnpm install in desktop/)');
-if (process.platform !== 'darwin' || process.arch !== 'arm64') fail('this script builds the macOS arm64 app on an Apple silicon Mac');
+const windows = process.platform === 'win32';
+if (!(process.platform === 'darwin' && process.arch === 'arm64') && !(windows && process.arch === 'x64')) fail('this script builds the macOS app on an Apple silicon Mac and the Windows app on 64-bit Windows');
+const electronDistribution = join(desktopRoot, 'node_modules/electron/dist');
+const electronApp = join(electronDistribution, windows ? 'electron.exe' : 'Electron.app');
+if (!existsSync(electronApp)) fail(rel(electronApp) + ' is missing (pnpm install in desktop/)');
 
 if (!existsSync(join(desktopRoot, 'backend/apps/source-runner/dist/index.js')) || !existsSync(join(desktopRoot, 'backend/apps/api/dist/index.js'))) {
   say('the vendored backend is not built: pnpm build:backend');
@@ -346,9 +360,10 @@ if (!stagedLock.ok) fail('the staged runner closure differs from the lock');
 // Electron.app without the exFAT sidecars (symlinks of the frameworks kept).
 const electronDist = join(work, 'electron-dist');
 mkdirSync(electronDist, { recursive: true });
-run('rsync', ['-a', '--exclude=._*', '--exclude=.DS_Store', electronApp, electronDist + '/']);
+if (windows) cpSync(electronDistribution, electronDist, { recursive: true });
+else run('rsync', ['-a', '--exclude=._*', '--exclude=.DS_Store', electronApp, electronDist + '/']);
 // Electron's own demo app. electron-builder removes it only from a downloaded Electron.
-rmSync(join(electronDist, 'Electron.app/Contents/Resources/default_app.asar'), { force: true });
+rmSync(join(electronDist, windows ? 'resources' : 'Electron.app/Contents/Resources', 'default_app.asar'), { force: true });
 
 // ---------------------------------------------------------------- 3. electron-builder
 
@@ -364,14 +379,16 @@ const FUSES = {
 const out = join(work, 'out');
 const buildResources = join(work, 'build-resources');
 mkdirSync(buildResources, { recursive: true });
-const iconSource = join(appSource, 'resources', 'icon.icns');
+const iconName = windows ? 'icon.ico' : 'icon.icns';
+const iconSource = join(appSource, 'resources', iconName);
 if (!existsSync(iconSource)) fail('missing app icon at ' + iconSource);
-const buildIcon = join(buildResources, 'icon.icns');
+const buildIcon = join(buildResources, iconName);
 cpSync(iconSource, buildIcon);
-say('electron-builder ' + versions.electronBuilder + ': macOS arm64, target "dir", unsigned');
+const installerName = 'JFox-' + versions.app + '-x64-setup.exe';
+say('electron-builder ' + versions.electronBuilder + ': ' + (windows ? 'Windows x64, the app and its installer' : 'macOS arm64, target "dir"') + ', unsigned');
 await builder.build({
   projectDir: stageAsar,
-  targets: builder.Platform.MAC.createTarget(['dir'], builder.Arch.arm64),
+  targets: windows ? builder.Platform.WINDOWS.createTarget(['dir', 'nsis'], builder.Arch.x64) : builder.Platform.MAC.createTarget(['dir'], builder.Arch.arm64),
   publish: 'never',
   config: {
     appId: 'local.jfox.desktop',
@@ -403,17 +420,23 @@ await builder.build({
       minimumSystemVersion: '13.0',
       darkModeSupport: true,
     },
+    win: { icon: buildIcon, requestedExecutionLevel: 'asInvoker', signExecutable: false },
+    // One press installs it for the current user and starts it. Uninstalling keeps the library
+    // (<AppData>/JFox): installing a newer version does the same as uninstalling the older one.
+    nsis: { oneClick: true, perMachine: false, runAfterFinish: true, deleteAppDataOnUninstall: false, differentialPackage: false, installerIcon: buildIcon, uninstallerIcon: buildIcon, artifactName: installerName, shortcutName: 'JFox', uninstallDisplayName: 'JFox' },
     publish: null,
     detectUpdateChannel: false,
   },
 });
 
-const builtApp = join(out, 'mac-arm64', 'JFox.app');
+// The app: a bundle on macOS, a folder on Windows.
+const builtApp = windows ? join(out, 'win-unpacked') : join(out, 'mac-arm64', 'JFox.app');
+const executable = join(builtApp, windows ? 'JFox.exe' : 'Contents/MacOS/JFox');
 if (!existsSync(builtApp)) fail('electron-builder produced no ' + builtApp);
 
 // ---------------------------------------------------------------- 4. checks on the built app
 
-const resources = join(builtApp, 'Contents/Resources');
+const resources = join(builtApp, windows ? 'resources' : 'Contents/Resources');
 const asar = require('@electron/asar');
 const asarFiles = asar.listPackage(join(resources, 'app.asar'), { isPack: false }).map((path) => toPosix(path).replace(/^\//, ''));
 const asarSet = new Set(asarFiles);
@@ -425,6 +448,9 @@ for (const required of [
     'app/RUNNER.lock.json',
     'app/preload/ui-preload.cjs',
     'app/resources/selftest-plugin.js',
+    'app/static/pair/index.html',
+    'app/static/pair/pair.css',
+    'app/static/pair/pair.js',
     'app/shared/codes/index.js',
     'app/shared/codes/index.js.sha256',
     'app/shared/subtitle-core/index.js',
@@ -451,7 +477,7 @@ if (!existsSync(join(resources, 'LICENSE')) || !existsSync(join(resources, 'NOTI
 const { getCurrentFuseWire, FuseV1Options } = require('@electron/fuses');
 // The wire's bytes: '0' off, '1' on, 'r' removed (@electron/fuses/dist/constants FuseState).
 const FuseState = { DISABLE: 48, ENABLE: 49 };
-const wire = await getCurrentFuseWire(join(builtApp, 'Contents/MacOS/JFox'));
+const wire = await getCurrentFuseWire(executable);
 const fuses = Object.fromEntries(
   Object.entries(FuseV1Options)
     .filter(([, value]) => typeof value === 'number')
@@ -461,15 +487,25 @@ const fuses = Object.fromEntries(
 const expectedFuses = { RunAsNode: 'on', EnableNodeOptionsEnvironmentVariable: 'off', EnableNodeCliInspectArguments: 'off', OnlyLoadAppFromAsar: 'on', EnableEmbeddedAsarIntegrityValidation: 'on', GrantFileProtocolExtraPrivileges: 'off' };
 for (const [name, state] of Object.entries(expectedFuses)) if (fuses[name] !== state) fail('fuse ' + name + ' is ' + fuses[name] + ', expected ' + state);
 
-const plist = run('plutil', ['-convert', 'json', '-o', '-', join(builtApp, 'Contents/Info.plist')], { capture: true }).stdout;
-const info = JSON.parse(plist);
-if (!info.ElectronAsarIntegrity?.['Resources/app.asar']?.hash) fail('Info.plist has no ElectronAsarIntegrity for app.asar');
-const iconFile = typeof info.CFBundleIconFile === 'string' && info.CFBundleIconFile ? (info.CFBundleIconFile.endsWith('.icns') ? info.CFBundleIconFile : info.CFBundleIconFile + '.icns') : '';
-if (!iconFile || !existsSync(join(resources, iconFile))) fail('Info.plist CFBundleIconFile is missing from Contents/Resources: ' + (info.CFBundleIconFile ?? '(none)'));
 // What EmbeddedAsarIntegrityValidation checks at start: the header's SHA-256 against
-// Info.plist, then every file read against the block hashes in the header.
+// Info.plist (Windows: the "Integrity" resource of the executable), then every file read
+// against the block hashes in the header.
 const rawHeader = asar.getRawHeader(join(resources, 'app.asar'));
-if (sha256(rawHeader.headerString) !== info.ElectronAsarIntegrity['Resources/app.asar'].hash) fail('the ASAR integrity hash in Info.plist is not the hash of the app.asar header');
+const headerHash = sha256(rawHeader.headerString);
+let archives;
+if (windows) {
+  const program = readFileSync(executable);
+  if (!program.includes(headerHash)) fail('JFox.exe does not carry the hash of the app.asar header');
+  archives = 1;
+} else {
+  const plist = run('plutil', ['-convert', 'json', '-o', '-', join(builtApp, 'Contents/Info.plist')], { capture: true }).stdout;
+  const info = JSON.parse(plist);
+  if (!info.ElectronAsarIntegrity?.['Resources/app.asar']?.hash) fail('Info.plist has no ElectronAsarIntegrity for app.asar');
+  const iconFile = typeof info.CFBundleIconFile === 'string' && info.CFBundleIconFile ? (info.CFBundleIconFile.endsWith('.icns') ? info.CFBundleIconFile : info.CFBundleIconFile + '.icns') : '';
+  if (!iconFile || !existsSync(join(resources, iconFile))) fail('Info.plist CFBundleIconFile is missing from Contents/Resources: ' + (info.CFBundleIconFile ?? '(none)'));
+  if (headerHash !== info.ElectronAsarIntegrity['Resources/app.asar'].hash) fail('the ASAR integrity hash in Info.plist is not the hash of the app.asar header');
+  archives = Object.keys(info.ElectronAsarIntegrity).length;
+}
 let asarEntries = 0;
 let withoutBlocks = 0;
 const countBlocks = (node) => {
@@ -484,21 +520,28 @@ const countBlocks = (node) => {
 countBlocks(rawHeader.header);
 if (withoutBlocks) fail(withoutBlocks + ' of ' + asarEntries + ' files in app.asar have no block hashes');
 const otherArchives = readdirSync(resources).filter((name) => name.endsWith('.asar') && name !== 'app.asar');
-if (otherArchives.length || Object.keys(info.ElectronAsarIntegrity).length !== 1) fail('other archives in Contents/Resources: ' + otherArchives.join(', '));
+if (otherArchives.length || archives !== 1) fail('other archives beside app.asar: ' + otherArchives.join(', '));
 
-const signature = run('codesign', ['-dv', builtApp], { capture: true, allowFailure: true });
-const signatureText = (signature.stderr + signature.stdout).trim();
-const verified = run('codesign', ['--verify', '--deep', '--strict', builtApp], { capture: true, allowFailure: true });
-if (verified.status !== 0) fail('the ad-hoc signature does not verify: ' + verified.stderr);
-if (!/Signature=adhoc/.test(signatureText)) fail('expected an ad-hoc signature only: ' + signatureText);
-if (/Authority=/.test(signatureText)) fail('the app carries a certificate signature');
-if (/flags=.*runtime/.test(signatureText)) fail('the hardened runtime is on');
-say('built app: ad-hoc signature only (no certificate), hardened runtime off, fuses ' + JSON.stringify(fuses));
+let signatureText = '';
+if (!windows) {
+  const signature = run('codesign', ['-dv', builtApp], { capture: true, allowFailure: true });
+  signatureText = (signature.stderr + signature.stdout).trim();
+  const verified = run('codesign', ['--verify', '--deep', '--strict', builtApp], { capture: true, allowFailure: true });
+  if (verified.status !== 0) fail('the ad-hoc signature does not verify: ' + verified.stderr);
+  if (!/Signature=adhoc/.test(signatureText)) fail('expected an ad-hoc signature only: ' + signatureText);
+  if (/Authority=/.test(signatureText)) fail('the app carries a certificate signature');
+  if (/flags=.*runtime/.test(signatureText)) fail('the hardened runtime is on');
+}
+say('built app: ' + (windows ? 'not signed' : 'ad-hoc signature only (no certificate), hardened runtime off') + ', fuses ' + JSON.stringify(fuses));
 
-// ---------------------------------------------------------------- 5. disk image (hdiutil)
+// ---------------------------------------------------------------- 5. what is downloaded
 
+/** The one file people download: the disk image, or the installer electron-builder made. */
 let dmg;
-if (makeDmg) {
+if (windows) {
+  dmg = join(out, installerName);
+  if (!existsSync(dmg)) fail('electron-builder produced no ' + installerName);
+} else if (makeDmg) {
   const dmgRoot = join(work, 'dmg-root');
   mkdirSync(dmgRoot, { recursive: true });
   run('rsync', ['-a', builtApp, dmgRoot + '/']);
@@ -512,13 +555,18 @@ if (makeDmg) {
 // ---------------------------------------------------------------- 6. into desktop/release
 
 mkdirSync(releaseDir, { recursive: true });
-rmSync(join(releaseDir, 'mac-arm64'), { recursive: true, force: true, maxRetries: 3 });
-mkdirSync(join(releaseDir, 'mac-arm64'), { recursive: true });
-run('rsync', ['-a', builtApp, join(releaseDir, 'mac-arm64') + '/']);
+const appFolder = windows ? 'win-x64' : 'mac-arm64';
+rmSync(join(releaseDir, appFolder), { recursive: true, force: true, maxRetries: 3 });
+if (windows) cpSync(builtApp, join(releaseDir, appFolder), { recursive: true });
+else {
+  mkdirSync(join(releaseDir, appFolder), { recursive: true });
+  run('rsync', ['-a', builtApp, join(releaseDir, appFolder) + '/']);
+}
+const download = dmg && basename(dmg);
 let dmgBytes;
 if (dmg) {
-  for (const name of readdirSync(releaseDir)) if (/^JFox-.*\.dmg$/.test(name)) rmSync(join(releaseDir, name), { force: true });
-  cpSync(dmg, join(releaseDir, 'JFox-' + versions.app + '-arm64.dmg'));
+  for (const name of readdirSync(releaseDir)) if ((windows ? /^JFox-.*-setup\.exe$/ : /^JFox-.*\.dmg$/).test(name)) rmSync(join(releaseDir, name), { force: true });
+  cpSync(dmg, join(releaseDir, download));
   dmgBytes = statSync(dmg).size;
 }
 
@@ -527,9 +575,9 @@ const buildInfo = {
   builtAt: new Date().toISOString(),
   commit,
   versions: { ...versions, chromium: '156.0.8078.129', node: '24.23.0' },
-  target: 'macOS 13+, arm64, unsigned (ad-hoc signature only), not notarised, hardened runtime off',
-  app: 'release/mac-arm64/JFox.app',
-  dmg: dmg ? 'release/JFox-' + versions.app + '-arm64.dmg' : null,
+  target: windows ? 'Windows 10+, x64, unsigned' : 'macOS 13+, arm64, unsigned (ad-hoc signature only), not notarised, hardened runtime off',
+  app: windows ? 'release/win-x64/JFox.exe' : 'release/mac-arm64/JFox.app',
+  dmg: dmg ? 'release/' + download : null,
   sizes: {
     appMB: megabytes(appBytes),
     appAsarMB: megabytes(statSync(join(resources, 'app.asar')).size),
@@ -538,7 +586,7 @@ const buildInfo = {
     dmgMB: dmgBytes ? megabytes(dmgBytes) : null,
   },
   fuses,
-  asar: { files: asarEntries, integrity: info.ElectronAsarIntegrity['Resources/app.asar'].algorithm + ' header hash in Info.plist, block hashes for every file', tracedImports: tracedFiles.length },
+  asar: { files: asarEntries, integrity: 'SHA256 header hash in ' + (windows ? 'JFox.exe' : 'Info.plist') + ', block hashes for every file', tracedImports: tracedFiles.length },
   npmPackages: [...closure.values()].sort(),
   runner: { files: shippedLock.checked, lock: sha256(readFileSync(lockFile)) },
   ui: { source: uiSource, script: uiScript, scriptSha256: uiScript ? sha256(readFileSync(join(uiBuild, uiScript))) : null },
@@ -548,5 +596,5 @@ writeFileSync(join(releaseDir, 'build-info.json'), JSON.stringify(buildInfo, nul
 mkdirSync(logDir, { recursive: true });
 writeFileSync(join(logDir, 'build-info.json'), JSON.stringify(buildInfo, null, 2) + '\n');
 
-say('done: ' + rel(join(releaseDir, 'mac-arm64/JFox.app')) + ' (' + buildInfo.sizes.appMB + ' MB)' + (dmg ? ', ' + rel(join(releaseDir, 'JFox-' + versions.app + '-arm64.dmg')) + ' (' + buildInfo.sizes.dmgMB + ' MB)' : ''));
+say('done: ' + buildInfo.app + ' (' + buildInfo.sizes.appMB + ' MB)' + (dmg ? ', ' + buildInfo.dmg + ' (' + buildInfo.sizes.dmgMB + ' MB)' : ''));
 say('next: pnpm check:release');

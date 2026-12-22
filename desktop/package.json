@@ -33,6 +33,7 @@
     "build:app": "node scripts/build-packages.mjs app",
     "test:app": "node app/scripts/test.mjs",
     "release:mac": "node scripts/build-release.mjs",
+    "release:windows": "node scripts/build-release.mjs",
     "check:release": "node scripts/check-release.mjs",
     "runner:lock": "node scripts/runner-lock.mjs --write",
     "check:runner-lock": "node scripts/runner-lock.mjs",

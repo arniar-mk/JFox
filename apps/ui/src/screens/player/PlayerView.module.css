@@ -106,9 +106,9 @@
 .top {
   position: absolute;
   top: calc(var(--s-4) + var(--safe-top));
-  /* Clear of the window buttons in the desktop shell. */
+  /* Clear of the window buttons in the desktop shell, at either end. */
   left: max(var(--s-4), var(--window-controls-w));
-  right: var(--s-4);
+  right: max(var(--s-4), calc(var(--window-controls-end-w) + var(--s-2) - var(--lines-w)));
   display: flex;
   align-items: center;
   gap: var(--s-3);
@@ -167,7 +167,7 @@
 }
 .lines {
   position: absolute;
-  top: calc(var(--shell-inset) + var(--safe-top));
+  top: max(calc(var(--shell-inset) + var(--safe-top)), calc(var(--window-controls-end-h) + var(--s-1)));
   right: var(--shell-inset);
   bottom: calc(var(--shell-inset) + var(--safe-bottom));
   width: calc(var(--lines-w) - var(--shell-inset));

@@ -85,7 +85,8 @@
 }
 .viewer .close {
   top: calc(var(--s-5) + var(--safe-top));
-  right: var(--s-5);
+  /* Beside the window's own buttons, never under them. */
+  right: max(var(--s-5), calc(var(--window-controls-end-w) + var(--s-2)));
 }
 .viewer .step {
   top: calc(50% - var(--control-lg) / 2);

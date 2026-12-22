@@ -182,7 +182,7 @@
   .window-handle {
     position: fixed;
     inset: 0 0 auto 0;
-    height: var(--window-controls-h);
+    height: max(var(--window-controls-h), var(--window-controls-end-h));
     pointer-events: none;
   }
 

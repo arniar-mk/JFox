@@ -32,6 +32,11 @@
     "hash": "#/play/JFX-204?t=2568.4",
     "click": "[data-player-panel], aside h2"
   },
+  "play-lines-windows": {
+    "hash": "?shell=win32#/play/JFX-204?t=2568.4",
+    "click": "[data-player-panel], aside h2",
+    "only": "desktop"
+  },
   "play-no-subtitles": "#/play/JFX-251",
   "play-sparse": "?kinds=all&kind=animation#/play/ani-hoshikuzu",
   "play-missing": "#/play/JFX-999",

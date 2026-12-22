@@ -143,11 +143,14 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   /*
-   * The corner of the window that its own buttons occupy, measured from the
-   * top left. Zero in a browser; set below for the desktop shell on macOS.
+   * The corners of the window that its own buttons occupy: the top left one
+   * on macOS, the top right one (`end`) on Windows. Zero in a browser; set
+   * below for the desktop shell.
    */
   --window-controls-w: 0px;
   --window-controls-h: 0px;
+  --window-controls-end-w: 0px;
+  --window-controls-end-h: 0px;
 
   /* Layers */
   --z-topbar: 20;
@@ -167,6 +170,11 @@
 html[data-shell='desktop'][data-platform='darwin']:not([data-window='fullscreen']) {
   --window-controls-w: 96px;
   --window-controls-h: 60px;
+}
+/* On Windows: three buttons of 46px, as tall as the shell asks for (`CAPTION_HEIGHT` in windows.ts). */
+html[data-shell='desktop'][data-platform='win32']:not([data-window='fullscreen']) {
+  --window-controls-end-w: 138px;
+  --window-controls-end-h: 40px;
 }
 
 @media (max-width: 999.98px) {

@@ -47,9 +47,10 @@
 .drawer[open] {
   animation: slide var(--dur-slow) var(--ease);
 }
+/* It reaches the window's top right corner: its first line stays under the window's buttons there. */
 .drawer .body {
   height: 100%;
-  padding: var(--s-5) var(--s-5) var(--s-4);
+  padding: max(var(--s-5), calc(var(--window-controls-end-h) + var(--s-2))) var(--s-5) var(--s-4);
 }
 .drawer .content {
   flex: 1;
@@ -71,6 +72,7 @@
   }
   .drawer .body {
     height: auto;
+    padding-top: var(--s-5);
     max-height: inherit;
   }
 }

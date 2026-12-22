@@ -3,12 +3,16 @@
 //
 // pnpm check:release - starts the built app as the owner will and checks it.
 //
-//   node scripts/check-release.mjs [--app <path to JFox.app>] [--idle <seconds>] [--keep]
+//   node scripts/check-release.mjs [--app <path>] [--idle <seconds>] [--keep]
+//
+// On macOS the app is JFox.app; on Windows it is the folder with JFox.exe, which is also what
+// the installer puts on the computer (--app <that folder> checks an installed one).
 //
 // What it does, in order:
-//   1. Makes a synthetic test video (colour bars and a tone, ffmpeg) and two subtitle
-//      files with invented lines (Chinese and Japanese), in desktop/.tmp/release-check/media.
-//   2. Starts release/mac-arm64/JFox.app/Contents/MacOS/JFox with an empty throw-away data
+//   1. Takes the mock source's synthetic video (colour bars and beeps, one minute) and writes
+//      two subtitle files with invented lines (Chinese and Japanese), in
+//      desktop/.tmp/release-check/media.
+//   2. Starts the app's executable with an empty throw-away data
 //      directory (--user-data-dir, which Electron honours; the packaged app reads nothing
 //      else from its command line) and the DevTools port on 127.0.0.1 (port chosen by the
 //      system). The window opens on screen, as for the owner.
@@ -24,8 +28,8 @@
 //      are handed to the page's own file input (DOM.setFileInputFiles), the page's own
 //      Play buttons are pressed, and playback, the subtitle lines on the picture and the
 //      dialogue band are checked; a screenshot of the player.
-//   4. Quits the app (SIGTERM, which takes the app's own quit path: before-quit, server,
-//      plugin runners and database closed) and checks that no process of it is left and
+//   4. Quits the app (SIGTERM; on Windows its window is asked to close, as its X does; both
+//      take the app's own quit path: before-quit, server, plugin runners and database closed) and checks that no process of it is left and
 //      both ports are closed. The data directory is removed; anything the run left in
 //      ~/Library for this app (the empty preferences file macOS writes) is removed too.
 //
@@ -35,7 +39,7 @@
 // Rule 1 of desktop/README.md: nothing here touches a third-party page. The two element
 // presses are on JFox's own buttons in JFox's own window (EXEMPT in lint-policy.mjs).
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { connect } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -48,10 +52,17 @@ const option = (name) => {
   const at = args.indexOf('--' + name);
   return at >= 0 ? args[at + 1] : undefined;
 };
-const appPath = realpathSync(option('app') ?? join(desktopRoot, 'release/mac-arm64/JFox.app'));
+const windows = process.platform === 'win32';
+const wantedApp = option('app') ?? join(desktopRoot, windows ? 'release/win-x64' : 'release/mac-arm64/JFox.app');
+if (!existsSync(wantedApp)) {
+  console.error('no app at ' + wantedApp + ' (pnpm release:' + (windows ? 'windows' : 'mac') + ' first)');
+  process.exit(1);
+}
+const appPath = realpathSync.native(wantedApp);
 const idleSeconds = Number(option('idle') ?? 20);
 const keep = args.includes('--keep');
-const executable = join(appPath, 'Contents/MacOS/JFox');
+const executable = join(appPath, windows ? 'JFox.exe' : 'Contents/MacOS/JFox');
+const resources = join(appPath, windows ? 'resources' : 'Contents/Resources');
 const out = join(desktopRoot, '.tmp/release-check');
 const media = join(out, 'media');
 const BUNDLE_ID = 'local.jfox.desktop';
@@ -65,10 +76,6 @@ const check = (name, ok, detail) => {
 };
 const say = (line) => console.log('[check] ' + line);
 
-if (!existsSync(executable)) {
-  console.error('no app at ' + appPath + ' (pnpm release:mac first)');
-  process.exit(1);
-}
 rmSync(out, { recursive: true, force: true });
 mkdirSync(media, { recursive: true });
 
@@ -76,7 +83,7 @@ mkdirSync(media, { recursive: true });
 
 const asarFiles = new Set(
   createRequire(import.meta.url)('@electron/asar')
-    .listPackage(join(appPath, 'Contents/Resources/app.asar'), { isPack: false })
+    .listPackage(join(resources, 'app.asar'), { isPack: false })
     .map((path) => path.replaceAll('\\', '/').replace(/^\//, '')),
 );
 const NEEDED = ['jfox/app/shared/codes/index.js', 'jfox/app/shared/codes/index.js.sha256', 'jfox/app/shared/subtitle-core/index.js', 'jfox/vendor/hls/hls.min.js', 'jfox/vendor/hls/hls.worker.js', 'jfox/vendor/hls/LICENSE'];
@@ -86,6 +93,11 @@ check('app.asar does not hold the hls.js package', ![...asarFiles].some((path) =
 // ---------------------------------------------------------------- helpers
 
 function processes() {
+  if (windows) {
+    const query = 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,CommandLine | ConvertTo-Json -Compress';
+    const answer = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding = [Text.Encoding]::UTF8; ' + query], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true }).stdout ?? '';
+    return JSON.parse(answer).map((row) => ({ pid: row.ProcessId, ppid: row.ParentProcessId, rssKB: Math.round((row.WorkingSetSize ?? 0) / 1024), command: row.CommandLine ?? '' }));
+  }
   const listing = spawnSync('ps', ['-axo', 'pid=,ppid=,rss=,command='], { encoding: 'utf8' }).stdout ?? '';
   return listing
     .split('\n')
@@ -109,11 +121,12 @@ function tree(rootPid) {
   return rows.filter((row) => members.has(row.pid));
 }
 /** Every process started from this app bundle or using this data directory. */
-const ofThisApp = (userData) => processes().filter((row) => (row.command.includes(appPath + '/Contents/') || (userData && row.command.includes(userData))) && !row.command.includes('check-release'));
+const ofThisApp = (userData) => processes().filter((row) => (row.command.includes(windows ? executable : appPath + '/Contents/') || (userData && row.command.includes(userData))) && !row.command.includes('check-release'));
 const kind = (command) => (command.includes('--type=') ? command.match(/--type=([a-z-]+)/)[1] + (command.match(/--utility-sub-type=([\w.]+)/)?.[1] ? ' ' + command.match(/--utility-sub-type=([\w.]+)/)[1].replace(/\.mojom\.\w+$/, '') : '') : command.includes('ELECTRON_RUN_AS_NODE') || command.includes('--permission') ? 'plugin runner' : 'main');
 
 /** Total physical footprint (MiB) of the given processes, as Activity Monitor counts memory. */
 function footprint(pids) {
+  if (windows) return {};
   const result = spawnSync('footprint', ['--noCategories', '-f', 'bytes', ...pids.flatMap((pid) => ['-p', String(pid)])], { encoding: 'utf8' });
   const text = (result.stdout ?? '') + (result.stderr ?? '');
   const total = text.match(/Footprint:\s*(\d+)\s*B/gi);
@@ -122,8 +135,16 @@ function footprint(pids) {
   return { totalMiB: Math.round((Math.max(...values) / 1048576) * 10) / 10, raw: text.trim().split('\n').filter((line) => /footprint/i.test(line)).slice(-4) };
 }
 
-/** Every Internet socket (TCP and UDP, any state) of the given processes, from lsof. */
+/** Every Internet socket (TCP and UDP, any state) of the given processes, from lsof (Windows: netstat). */
 function internetSockets(pids) {
+  if (windows) {
+    const listing = spawnSync('netstat', ['-ano'], { encoding: 'utf8', windowsHide: true }).stdout ?? '';
+    return listing
+      .split('\n')
+      .map((line) => line.trim().split(/\s+/))
+      .filter((columns) => /^(?:TCP|UDP)$/.test(columns[0]) && pids.includes(Number(columns.at(-1))))
+      .map((columns) => ({ pid: Number(columns.at(-1)), protocol: columns[0], state: columns.length > 4 ? columns[3] : '', name: columns[1] + (/^(?:0\.0\.0\.0:0|\[::\]:0|\*:\*)$/.test(columns[2]) ? '' : '->' + columns[2]) }));
+  }
   const listing = spawnSync('lsof', ['-nP', '-a', '-p', pids.join(','), '-i'], { encoding: 'utf8' }).stdout ?? '';
   return listing
     .split('\n')
@@ -189,15 +210,7 @@ class Cdp {
 // ---------------------------------------------------------------- 1. test media
 
 const clip = join(media, 'jfox-check-clip.mp4');
-const ffmpeg = spawnSync(
-  'ffmpeg',
-  ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=24', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=24', '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-shortest', '-movflags', '+faststart', clip],
-  { encoding: 'utf8' },
-);
-if (ffmpeg.status !== 0) {
-  console.error('ffmpeg failed: ' + ffmpeg.stderr);
-  process.exit(1);
-}
+cpSync(join(desktopRoot, 'tools/mock-source/media/mp4/720p.mp4'), clip);
 // Invented lines. Cue n runs from START[n] to END[n] seconds.
 const CUES = [
   [1.0, 3.5, '灯还亮着，我们再等一会儿。', 'まだ明かりがついている。もう少し待とう。'],
@@ -216,11 +229,12 @@ const zhFile = join(media, 'jfox-check-clip.zh.srt');
 const jaFile = join(media, 'jfox-check-clip.ja.srt');
 writeFileSync(zhFile, srt(2));
 writeFileSync(jaFile, srt(3));
-say('test media: ' + rel(clip) + ' (' + Math.round(statSync(clip).size / 1024) + ' KiB, 24 s, 1280x720 H.264/AAC), two .srt files with ' + CUES.length + ' lines each');
+say('test media: ' + rel(clip) + ' (' + Math.round(statSync(clip).size / 1024) + ' KiB, 60 s, 1280x720 H.264/AAC), two .srt files with ' + CUES.length + ' lines each');
 
 // ---------------------------------------------------------------- 2. launch
 
-const library = {
+// Where a run without its own data directory would write.
+const library = windows ? { AppData: join(process.env.APPDATA ?? homedir(), 'JFox') } : {
   'Application Support': join(homedir(), 'Library/Application Support/JFox'),
   Caches: join(homedir(), 'Library/Caches/' + BUNDLE_ID),
   CachesByName: join(homedir(), 'Library/Caches/JFox'),
@@ -232,7 +246,7 @@ const before = Object.fromEntries(Object.entries(library).map(([name, path]) => 
 const already = ofThisApp();
 if (!check('no process of this app runs before the check', already.length === 0, already.map((row) => row.pid))) process.exit(1);
 
-const userData = realpathSync(mkdtempSync(join(tmpdir(), 'jfox-release-check-')));
+const userData = realpathSync.native(mkdtempSync(join(tmpdir(), 'jfox-release-check-')));
 check('throw-away data directory is empty before launch', walk(userData).length === 0, userData);
 
 const started = performance.now();
@@ -287,12 +301,9 @@ const origin = readyLine.origin;
 const appPort = Number(new URL(origin).port);
 const devtoolsPort = Number(new URL(devtoolsUrl).port);
 
-const listening = spawnSync('lsof', ['-nP', '-a', '-p', String(mainPid), '-iTCP', '-sTCP:LISTEN'], { encoding: 'utf8' }).stdout ?? '';
-const sockets = listening
-  .split('\n')
-  .slice(1)
-  .filter(Boolean)
-  .map((line) => line.trim().split(/\s+/).at(-2));
+const sockets = internetSockets([mainPid])
+  .filter((socket) => socket.protocol === 'TCP' && (windows ? socket.name.indexOf('->') < 0 : / \(LISTEN\)$/.test(socket.name)))
+  .map((socket) => socket.name.replace(/ \(LISTEN\)$/, ''));
 facts.listening = sockets;
 check('every listening socket of the app is on 127.0.0.1 (app server and DevTools port)', sockets.length >= 2 && sockets.every((address) => address.startsWith('127.0.0.1:')) && sockets.includes('127.0.0.1:' + appPort) && sockets.includes('127.0.0.1:' + devtoolsPort), sockets);
 
@@ -355,7 +366,7 @@ try {
   facts.uiMs = Math.round(performance.now() - started);
   facts.home = home;
   check('the window shows the UI build that is inside the app', home.script && buildInfo.ui?.script && home.script.endsWith(buildInfo.ui.script), { served: home.script, built: buildInfo.ui?.script, uiShownMs: facts.uiMs });
-  check('the preload bridge is the frozen {shell, platform, version}', home.bridge && home.bridge.shell === 'electron' && home.bridge.platform === 'darwin' && home.bridge.version === buildInfo.versions?.app, home.bridge);
+  check('the preload bridge is the frozen {shell, platform, version}', home.bridge && home.bridge.shell === 'electron' && home.bridge.platform === process.platform && home.bridge.version === buildInfo.versions?.app, home.bridge);
   check('the window is visible', home.visibility === 'visible', home.visibility);
   // Electron has no Browser.getWindowForTarget; the page sees its window's outer size and place.
   facts.window = await evaluate('({ width: outerWidth, height: outerHeight, x: screenX, y: screenY, screen: [screen.availWidth, screen.availHeight] })');
@@ -498,7 +509,9 @@ try {
 
 cdp?.close();
 const quitAt = performance.now();
-process.kill(mainPid, 'SIGTERM');
+// Windows has no signals: without /F, taskkill asks the window to close.
+if (windows) spawnSync('taskkill', ['/pid', String(mainPid)], { windowsHide: true });
+else process.kill(mainPid, 'SIGTERM');
 const quitTimer = sleep(25_000).then(() => 'timeout');
 const outcome = await Promise.race([exit, quitTimer]);
 await sleep(1_500);

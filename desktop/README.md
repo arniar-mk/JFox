@@ -250,9 +250,10 @@ At start, each step must pass before the next one runs:
 6. **UI window** on partition `persist:jfox-ui`: sandbox and context isolation on, no Node,
    black background, minimum 960 x 600 (the UI switches to its phone layout below 860 px).
    On macOS the title bar is hidden ('hiddenInset') and the window buttons are placed at
-   (13, 13): the group is 60 x 14 px, so it spans x 13-73 and y 13-27 inside the
-   80 x 40 px corner the UI keeps free (measured in the app with the Window Controls
-   Overlay API, which `titleBarOverlay` switches on). Size, position, maximised and full
+   (23, 23), inside the 96 x 60 px corner the UI keeps free at the top left (measured in the
+   app with the Window Controls Overlay API, which `titleBarOverlay` switches on). On Windows
+   it is hidden too, and the system draws its three buttons over the 138 x 40 px corner the UI
+   keeps free at the top right; there is no menu bar. Size, position, maximised and full
    screen are kept in `<userData>/window-state.json`; a position on no connected display
    is dropped. Navigation stays on the app's origin; new windows, `<webview>` and every
    permission request except fullscreen are refused.
@@ -387,8 +388,6 @@ frames decoded, 0 dropped, 0 corrupted, and the hls.js worker loaded from
   buttons, and taking a picture of the screen needs a permission this machine has not
   given). The buttons' place is Electron's own measurement, above.
 - The soak ran in a hidden window (throttling off), not in a window on screen.
-- Windows will put its window buttons at the top right; nothing is reserved for them yet,
-  and `titleBarOverlay` is set on macOS only.
 - Packaging (M11) has started: see "The release build" below.
 - `NOTICE` lists hls.js 1.7.5 (Apache-2.0); a release build ships its `LICENSE` beside the
   two served files (`jfox/vendor/hls/`), and the other licence texts are collected in M11.
@@ -400,8 +399,9 @@ frames decoded, 0 dropped, 0 corrupted, and the hls.js worker loaded from
 
 ## The release build (milestone M11, first part)
 
-`pnpm release:mac` builds the unsigned macOS app; `pnpm check:release` starts the built app
-and checks it. The owner's guide (Chinese) is `release/README.zh-CN.md`.
+`pnpm release:mac` builds the unsigned macOS app and `pnpm release:windows` the unsigned
+Windows app, each on its own system; `pnpm check:release` starts the built app and checks it.
+GitHub does both on every push (`.github/workflows/check.yml`). The owner's guide (Chinese) is `release/README.zh-CN.md`.
 
 ### What it builds
 
@@ -459,12 +459,30 @@ and checks it. The owner's guide (Chinese) is `release/README.zh-CN.md`.
   plugin in `<userData>/self-test`: the bundled one is inside app.asar, and the sandboxed
   runner's allow-list must name real paths, as for every plugin).
 
+### Windows
+
+The same script and the same contents, with these differences:
+
+- `release/win-x64/` (the app, `JFox.exe`) and `release/JFox-<version>-x64-setup.exe`
+  (electron-builder's NSIS target, x64, Windows 10 or later): one press, for the current user
+  only, no administrator. It installs to `%LOCALAPPDATA%\Programs\jfox`; the library is in
+  `%APPDATA%\JFox` and stays when JFox is uninstalled or a newer version is installed.
+- electron-builder downloads NSIS from its own releases and checks its SHA-512.
+- No signature: SmartScreen warns before the first start. The hash of app.asar's header is a
+  resource of `JFox.exe` instead of an entry in Info.plist; the fuses are the same.
+- `.gitattributes` turns line-ending conversion off, because the vendored tree and the runner
+  closure are checked byte for byte.
+- `pnpm check:release --app <folder>` checks an installed copy. GitHub installs it silently,
+  checks it with a data directory whose path has a space and Chinese in it, and uninstalls it.
+- The check asks the window to close instead of SIGTERM, reads processes from CIM and sockets
+  from `netstat`, and does not measure memory with `footprint`.
+
 ### What the check does
 
 `pnpm check:release` takes about a minute; the window opens on screen and takes focus once.
 
-1. Makes a 24 s test video (ffmpeg `testsrc2` and a 440 Hz tone, H.264/AAC, 1280 x 720) and two
-   `.srt` files with five invented lines each (Chinese, Japanese).
+1. Takes the mock source's test video (60 s of colour bars and beeps, H.264/AAC, 1280 x 720) and
+   writes two `.srt` files with five invented lines each (Chinese, Japanese).
 2. Starts `JFox.app/Contents/MacOS/JFox --user-data-dir=<empty temporary directory>
    --remote-debugging-port=0` (Electron honours `--user-data-dir`; the packaged app reads
    nothing else from its command line) and waits for the four self-tests and
@@ -505,8 +523,9 @@ Output: `.tmp/release-check/` (`result.json`, `app.log`, `home.png`, `play-local
 
 ### Not done yet (M11)
 
-- No app icon (Electron's default); no universal or x64 build; no Windows installer; no update
-  channel; no e2e build variant.
+- No build for Intel Macs; no signature on either system, so no automatic update: the app says
+  when there is a newer version and opens the download page. No e2e build variant.
+- Nobody has used the Windows app at a real computer yet: GitHub builds, installs and checks it.
 - The release check does not tamper with the packaged app. A changed runner file makes the
   packaged app report a startup failure in a modal dialog, and a failed ASAR check crashes it
   with macOS's crash-report window; both would land on the owner's screen. The development
