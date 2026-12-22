@@ -35,7 +35,12 @@ describe('multi-source helpers and ?source= filter', () => {
     assert.equal(single.status, 200);
     assert.ok(Array.isArray(single.json.todayHot));
     assert.ok(Array.isArray(single.json.shelves));
-    assert.ok(single.json.studios.length > 0, 'a valid enabled live-action source returns studios while unknown returns empty');
+    // Only studios its titles name: the mock names one, in the details of a title, so none until those are read.
+    assert.deepEqual(single.json.studios, []);
+    const { title } = (await api.get('/api/v1/jfox/titles/MOCK-101')).json;
+    assert.equal(title.studio, 'JFox Mock Pictures');
+    const known = await api.get('/api/v1/jfox/home/shelves?kind=live-action&source=jfoxmock');
+    assert.deepEqual(known.json.studios, [title.studio]);
   });
 
   test('observe extracts actors/authors fallback, series, director, studio/publisher, and namespaced tags cleanly', () => {

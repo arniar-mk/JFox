@@ -1,5 +1,6 @@
 {
   "subtitles-loading": "?latency=hold#/subtitles",
+  "subtitles-imports": "?sync=none#/subtitles",
   "subtitles-never": "?sync=never#/subtitles",
   "subtitles-syncing": "?sync=syncing#/subtitles",
   "subtitles-failed": "?sync=failed#/subtitles",

@@ -22,7 +22,7 @@
 }
 
 /*
- * 库里没有的片 takes a file dropped on it and lights up while one is over it.
+ * The part about files of one's own takes a file dropped on it and lights up while one is over it.
  * The fill reaches a little past the content, which stays where a plain
  * section would put it.
  */
@@ -52,4 +52,9 @@
   .local {
     margin-top: calc(var(--s-8) - var(--s-3));
   }
+}
+
+/* Without a central library it is all there is: right under the screen's title. */
+.local.alone {
+  margin-top: calc(-1 * var(--s-3));
 }

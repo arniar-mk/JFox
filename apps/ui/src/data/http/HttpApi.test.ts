@@ -105,7 +105,13 @@ const lock = { enabled: true, locked: false, length: 4, biometrics: false, retry
 const catalog = {
   kinds: ['live-action'],
   client: 'computer',
-  capabilities: { browserSources: false, verificationWindow: false, subtitles: false, phoneAccess: false },
+  capabilities: {
+    browserSources: false,
+    verificationWindow: false,
+    subtitles: false,
+    subtitleSync: false,
+    phoneAccess: false,
+  },
 };
 const nobody: UserSignals = { favourites: [], follows: [], watched: [], inProgress: [] };
 

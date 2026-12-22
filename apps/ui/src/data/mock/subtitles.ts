@@ -195,6 +195,12 @@ export function createSubtitlesMock(
       }),
     };
   };
+  /** Without a central library (`capabilities.subtitleSync` false): what was imported, and nothing to sync. */
+  const importedOnly = (): SubtitleLibraryStatus => ({
+    ...status(),
+    titleCount: new Set(state.imports.map((entry) => entry.target.titleId)).size,
+    sizeBytes: state.imports.reduce((sum, entry) => sum + entry.content.length, 0),
+  });
   // Never rejects: a page that cannot verify reports a library that has never synced.
   let starting: Promise<{ publisher: Publisher; client: LibraryClient } | null> | null = null;
   const loaded = () =>
@@ -260,9 +266,11 @@ export function createSubtitlesMock(
   return {
     getSubtitlePackage: (ref) => ctx.reply(ctx.packages.get(playableKey(ref)) ?? null),
 
-    getSubtitleLibrary: () => loaded().then(() => ctx.reply(status())),
+    getSubtitleLibrary: () =>
+      ctx.capabilities.subtitleSync ? loaded().then(() => ctx.reply(status())) : ctx.reply(importedOnly()),
 
     syncSubtitleLibrary() {
+      if (!ctx.capabilities.subtitleSync) return ctx.reply(importedOnly());
       // One sync at a time: a second call joins the one in flight.
       if (stuck) return stuck;
       running ??= (async () => {

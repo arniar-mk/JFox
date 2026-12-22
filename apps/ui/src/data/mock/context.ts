@@ -131,11 +131,11 @@ export interface MockContext {
   /**
    * Every fixture title, whether or not a source has described it (`known`,
    * `pool`). Replaced entry by entry when something changes (an import).
-   * Without the subtitle library (`capabilities.subtitles` false) no title
-   * or episode has subtitles.
+   * Without a central library (`capabilities.subtitleSync` or `subtitles`
+   * false) no title or episode has subtitles of its own.
    */
   readonly records: Map<string, TitleRecord>;
-  /** Subtitle packages keyed by `playableKey`. Empty without the subtitle library. */
+  /** Subtitle packages keyed by `playableKey`. Without a central library: the imported ones. */
   readonly packages: Map<string, SubtitlePackage>;
   readonly state: MockState;
   /** Answers a content call: after the latency, or never while `hold` is on. */
@@ -202,7 +202,7 @@ function readPersisted(storage: MockStorage | null, key: string): Partial<Persis
   }
 }
 
-/** A title as a build without the subtitle library describes it: no subtitles, for the film or any episode. */
+/** A title as a build without a central subtitle library describes it: no subtitles, for the film or any episode. */
 function withoutSubtitles(record: TitleRecord): TitleRecord {
   return {
     ...record,
@@ -219,9 +219,11 @@ export function createMockContext(options: MockApiOptions = {}): MockContext {
   const now = options.now ?? Date.now;
   const started = now();
   const subtitles = options.capabilities?.subtitles ?? true;
-  // Without the subtitle library nothing has subtitles: no band, no languages, no coverage (as the M8 backend).
+  const subtitleSync = subtitles && (options.capabilities?.subtitleSync ?? true);
+  // The fixtures' subtitles are the central library's: without it nothing has any (no band, no languages, no
+  // coverage) until a file is imported.
   const records = new Map(
-    subtitles ? fixtures.records : [...fixtures.records].map(([id, record]) => [id, withoutSubtitles(record)]),
+    subtitleSync ? fixtures.records : [...fixtures.records].map(([id, record]) => [id, withoutSubtitles(record)]),
   );
   // Recently updated subtitles carry the date of their revision.
   for (const update of RECENT_UPDATES) {
@@ -281,13 +283,14 @@ export function createMockContext(options: MockApiOptions = {}): MockContext {
       browserSources: options.capabilities?.browserSources ?? true,
       verificationWindow: options.capabilities?.verificationWindow ?? true,
       subtitles,
+      subtitleSync,
       phoneAccess: options.capabilities?.phoneAccess ?? true,
     },
     now,
     syncMs: options.syncMs ?? 1600,
     options,
     records,
-    packages: new Map(subtitles ? fixtures.packages : []),
+    packages: new Map(subtitleSync ? fixtures.packages : []),
     state,
     reply: (value) => (options.hold ? new Promise(() => undefined) : answer(value)),
     replyNow: answer,

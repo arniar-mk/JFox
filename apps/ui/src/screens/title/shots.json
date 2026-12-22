@@ -1,7 +1,7 @@
 {
   "title-streams": {
     "hash": "#/title/JFX-204",
-    "scrollTo": "#title-stills",
+    "scrollTo": "#title-subtitles",
     "click": "[role=radiogroup] label:nth-of-type(3)"
   },
   "title-band-hover": {
@@ -12,6 +12,10 @@
     "hash": "#/title/JFX-204",
     "focus": "[role=slider][aria-label='对白带']",
     "press": ["ArrowRight", "ArrowRight", "PageUp"]
+  },
+  "title-stills": {
+    "hash": "#/title/JFX-204",
+    "scrollTo": "#title-stills"
   },
   "title-similar": {
     "hash": "#/title/JFX-204",
@@ -35,11 +39,11 @@
   "title-no-subtitles": "#/title/JFX-251",
   "title-no-subtitles-import": {
     "hash": "#/title/JFX-251",
-    "scrollTo": "#title-stills"
+    "scrollTo": "#title-subtitles"
   },
   "title-no-streams": {
     "hash": "#/title/JFX-143",
-    "scrollTo": "#title-stills"
+    "scrollTo": "#title-subtitles"
   },
   "title-episodic": "?kinds=all&kind=animation#/title/ani-yoru-no-eki",
   "title-episodic-subtitles": {
@@ -51,15 +55,15 @@
   "title-not-found": "#/title/JFX-000",
   "title-needs-verification": {
     "hash": "?backend=m8&sources=verify#/title/JFX-204",
-    "scrollTo": "#title-stills"
+    "scrollTo": "#title-subtitles"
   },
   "title-sources-off": {
     "hash": "?sources=off#/title/JFX-204",
-    "scrollTo": "#title-stills"
+    "scrollTo": "#title-subtitles"
   },
   "title-no-sources": {
     "hash": "?sources=removed#/title/JFX-204",
-    "scrollTo": "#title-stills"
+    "scrollTo": "#title-subtitles"
   },
   "title-not-found-no-sources": "?sources=none#/title/JFX-204"
 }

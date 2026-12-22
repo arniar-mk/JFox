@@ -1,5 +1,6 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { Button } from '../../components/Button';
+import { EmptyState } from '../../components/EmptyState';
 import { MenuButton } from '../../components/Menu';
 import { SectionHeader } from '../../components/SectionHeader';
 import { TitleList, TitleRow } from '../../components/TitleRow';
@@ -11,7 +12,7 @@ import { formatCount, formatMoment, languageName } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { href } from '../../lib/routes';
 import { SUBTITLE_EXTENSIONS, sortLocalFiles } from '../../state/localPlayback';
-import { episodeKey, useEpisodes, useFoldedRows } from './rows';
+import { episodeKey, RowSkeleton, useEpisodes, useFoldedRows } from './rows';
 import styles from './SubtitlesScreen.module.css';
 import { rowLead } from './text';
 import type { LibraryState } from './useLibrary';
@@ -19,18 +20,22 @@ import type { LibraryState } from './useLibrary';
 const carriesFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
 
 /**
- * For titles the library has nothing for: bind a subtitle file of one's own
- * to a title, or play a local video with its own subtitles. Under them, the
- * files imported on this device. A file can also be dropped here (the screen
- * takes it; the section lights up while one is over it).
+ * Subtitle files of one's own: bind one to a title, or play a local video
+ * with its own subtitles, and under them the files imported on this device.
+ * Beside a central library (`synced`) this is for the titles it has nothing
+ * for; without one it is the whole of the screen. A file can also be dropped
+ * here (the screen takes it; the section lights up while one is over it).
  */
 export function LocalSubtitles({
   library,
   kind,
+  synced,
   onFiles,
 }: {
   library: LibraryState;
   kind: ContentKind;
+  /** There is a central library above this section. */
+  synced: boolean;
   onFiles: (files: File[]) => void;
 }) {
   const toast = useToast();
@@ -53,10 +58,27 @@ export function LocalSubtitles({
     setOver(false);
   };
 
+  const actions = (
+    <div className={styles.localActions}>
+      <Button variant={synced ? 'quiet' : 'primary'} icon="import" onClick={() => picker.current?.click()}>
+        {t('subtitles.import')}
+      </Button>
+      <Button icon="play" href={href.playLocal()}>
+        {t('subtitles.local.open')}
+      </Button>
+    </div>
+  );
+  const titles = new Set(imported.map((entry) => entry.title.id)).size;
+  const heading = synced
+    ? t('subtitles.missing')
+    : titles > 0
+      ? t('subtitles.imported.count', { n: formatCount(titles) })
+      : t('subtitles.imported');
+
   return (
     <section
-      className={cx(styles.local, over && styles.dropping)}
-      aria-labelledby="subtitles-missing"
+      className={cx(styles.local, !synced && styles.alone, over && styles.dropping)}
+      aria-label={heading}
       onDragEnter={(event) => {
         if (!carriesFiles(event)) return;
         depth.current += 1;
@@ -70,21 +92,31 @@ export function LocalSubtitles({
       // The drop goes on to the screen, which takes the files.
       onDrop={leave}
     >
-      <SectionHeader
-        id="subtitles-missing"
-        className={styles.localHeader}
-        title={t('subtitles.missing')}
-        action={
-          <div className={styles.localActions}>
-            <Button icon="import" onClick={() => picker.current?.click()}>
-              {t('subtitles.import')}
+      {!synced && library.status === 'error' ? (
+        <EmptyState
+          icon="warning"
+          title={t('state.error')}
+          action={
+            <Button variant="primary" onClick={library.reload}>
+              {t('action.retry')}
             </Button>
-            <Button icon="play" href={href.playLocal()}>
-              {t('subtitles.local.open')}
-            </Button>
-          </div>
-        }
-      />
+          }
+        />
+      ) : !synced && library.status === 'ready' && imported.length === 0 ? (
+        <EmptyState icon="subtitles" title={t('subtitles.none')} action={actions} />
+      ) : (
+        <>
+          <SectionHeader className={styles.localHeader} title={heading} action={actions} />
+          {!synced && library.status === 'loading' && (
+            <TitleList label={t('state.loading')}>
+              {Array.from({ length: 4 }, (_, i) => (
+                <RowSkeleton key={i} />
+              ))}
+            </TitleList>
+          )}
+          {imported.length > 0 && <ImportedList imported={imported} />}
+        </>
+      )}
       <input
         ref={picker}
         type="file"
@@ -96,7 +128,6 @@ export function LocalSubtitles({
           event.target.value = '';
         }}
       />
-      {imported.length > 0 && <ImportedList imported={imported} />}
     </section>
   );
 }

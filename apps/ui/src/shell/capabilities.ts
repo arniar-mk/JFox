@@ -6,6 +6,7 @@ export const NO_CAPABILITIES: Capabilities = {
   browserSources: false,
   verificationWindow: false,
   subtitles: false,
+  subtitleSync: false,
   phoneAccess: false,
 };
 
@@ -21,6 +22,7 @@ export function readCapabilities(value: unknown): Capabilities {
     browserSources: given.browserSources === true,
     verificationWindow: given.verificationWindow === true,
     subtitles: given.subtitles === true,
+    subtitleSync: given.subtitleSync === true,
     phoneAccess: given.phoneAccess === true,
   };
 }

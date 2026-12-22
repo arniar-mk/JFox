@@ -130,7 +130,7 @@ describe('M8 end to end in the app window', () => {
   test('1. R17 previews the repository with hosts and permissions (spec M8 5.1); R18 installs jfoxmock and jfoxmock-meta; Home, on screen, follows', async () => {
     const catalog = await api.get('/api/v1/jfox/catalog');
     assert.equal(catalog.status, 200);
-    assert.deepEqual(catalog.json.capabilities, { browserSources: true, verificationWindow: true, subtitles: true, phoneAccess: false });
+    assert.deepEqual(catalog.json.capabilities, { browserSources: true, verificationWindow: true, subtitles: true, subtitleSync: false, phoneAccess: false });
 
     const inspected = await api.post('/api/v1/jfox/repositories/inspect', { address: mock.repositoryUrl });
     assert.equal(inspected.status, 200, inspected.text);
@@ -347,7 +347,8 @@ describe('M8 end to end in the app window', () => {
     await scrollTo(ui, '#settings-about');
     await capture(ui, 'settings-demo-off');
     await go(ui, '#/');
-    await shows(ui, ['来源上新'], { timeoutMs: 30_000 });
+    // Home leads with what was being watched: the steps before this one played two titles.
+    await shows(ui, ['接着看'], { timeoutMs: 30_000 });
     const profile = await inPage(ui, "localStorage.getItem('jfox.profile')");
     assert.ok(profile, 'the real profile exists');
     // What the switch does (Settings › 关于 writes the flag, then starts the page again); the switch itself takes a click.
@@ -362,7 +363,7 @@ describe('M8 end to end in the app window', () => {
     await inPage(ui, "localStorage.removeItem('jfox.demo'); location.reload(); true");
     await until(async () => {
       const page = await text(ui);
-      return page.includes('来源上新') && !page.includes('演示数据');
+      return page.includes('接着看') && !page.includes('演示数据');
     }, { timeoutMs: 30_000, label: 'the backend again, without the marker' });
     await capture(ui, 'home-demo-off');
     assert.equal(await inPage(ui, "localStorage.getItem('jfox.profile')"), profile, 'the demo left the real profile as it was');

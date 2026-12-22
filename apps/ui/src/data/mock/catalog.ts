@@ -124,9 +124,12 @@ export function createCatalogMock(
             .map(toSummary),
         }))
         .filter((shelf) => shelf.titles.length > 0);
-      const studios = [
-        ...new Set(pool.map((record) => record.studio).filter((s): s is string => typeof s === 'string')),
-      ].slice(0, 10);
+      const titlesOf = new Map<string, number>();
+      for (const { studio } of pool) if (studio) titlesOf.set(studio, (titlesOf.get(studio) ?? 0) + 1);
+      const studios = [...titlesOf]
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, 10)
+        .map(([studio]) => studio);
       return ctx.reply({ todayHot, shelves, studios });
     },
 

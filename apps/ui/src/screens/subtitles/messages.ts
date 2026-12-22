@@ -8,6 +8,8 @@ import type { ScreenMessages } from '../../i18n';
 export const zhCN = {
   'subtitles.title': '字幕库',
   'subtitles.unavailable': '字幕库暂不可用',
+  /** Nothing imported, and no central library to have something. */
+  'subtitles.none': '还没有导入字幕',
 
   /* Sync status */
   'subtitles.status': '同步状态',
@@ -54,6 +56,7 @@ export const zhCN = {
   'subtitles.import': '导入字幕',
   'subtitles.import.rejected': '只能导入 .srt 或 .vtt',
   'subtitles.imported': '已导入',
+  'subtitles.imported.count': '已导入 {n} 部',
   'subtitles.imported.detail': '{language} · {n} 句',
   'subtitles.imported.remove': '移除导入的字幕',
   'subtitles.imported.removed': '已移除',
@@ -104,6 +107,7 @@ export const zhCN = {
 export const en: ScreenMessages<typeof zhCN> = {
   'subtitles.title': 'Subtitles',
   'subtitles.unavailable': 'Subtitle library is unavailable',
+  'subtitles.none': 'No subtitles imported yet',
 
   'subtitles.status': 'Sync status',
   'subtitles.synced': 'Synced',
@@ -145,6 +149,7 @@ export const en: ScreenMessages<typeof zhCN> = {
   'subtitles.import': 'Import subtitles',
   'subtitles.import.rejected': 'Only .srt or .vtt files are supported',
   'subtitles.imported': 'Imported',
+  'subtitles.imported.count': '{n} imported',
   'subtitles.imported.detail': '{language} · {n} lines',
   'subtitles.imported.remove': 'Remove imported subtitles',
   'subtitles.imported.removed': 'Removed',
@@ -192,6 +197,7 @@ export const en: ScreenMessages<typeof zhCN> = {
 export const es: ScreenMessages<typeof zhCN> = {
   'subtitles.title': 'Subtítulos',
   'subtitles.unavailable': 'La biblioteca de subtítulos no está disponible',
+  'subtitles.none': 'Aún no has importado subtítulos',
 
   'subtitles.status': 'Estado de sincronización',
   'subtitles.synced': 'Sincronizado',
@@ -233,6 +239,7 @@ export const es: ScreenMessages<typeof zhCN> = {
   'subtitles.import': 'Importar subtítulos',
   'subtitles.import.rejected': 'Solo se admiten archivos .srt o .vtt',
   'subtitles.imported': 'Importados',
+  'subtitles.imported.count': '{n} importados',
   'subtitles.imported.detail': '{language} · {n} líneas',
   'subtitles.imported.remove': 'Quitar subtítulos importados',
   'subtitles.imported.removed': 'Quitado',

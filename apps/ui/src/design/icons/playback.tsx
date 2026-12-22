@@ -21,6 +21,23 @@ export const playback = {
       <path d="M5 5.2v9.6l6.8-4.8z" {...solid} />
     </>
   ),
+  /** Ten seconds back, and on: an open circle turned the way it goes, the seconds in it. */
+  back10: (
+    <>
+      <path d="M9.2 4.2a6.4 6.4 0 1 1-5.6 6.4" />
+      <path d="M11.3 1.9 8.9 4.2l2.4 2.3" />
+      <path d="M7.1 9l1.2-.8v5" strokeWidth={1.1} />
+      <rect x="10.1" y="8.2" width="3.2" height="5" rx="1.6" strokeWidth={1.1} />
+    </>
+  ),
+  forward10: (
+    <>
+      <path d="M10.8 4.2a6.4 6.4 0 1 0 5.6 6.4" />
+      <path d="M8.7 1.9l2.4 2.3-2.4 2.3" />
+      <path d="M6.7 9l1.2-.8v5" strokeWidth={1.1} />
+      <rect x="9.7" y="8.2" width="3.2" height="5" rx="1.6" strokeWidth={1.1} />
+    </>
+  ),
   fullscreen: (
     <path d="M4.5 8V5.5a1 1 0 0 1 1-1H8M12 4.5h2.5a1 1 0 0 1 1 1V8M15.5 12v2.5a1 1 0 0 1-1 1H12M8 15.5H5.5a1 1 0 0 1-1-1V12" />
   ),

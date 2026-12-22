@@ -4,6 +4,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
   type DragEvent,
   type FocusEvent,
@@ -25,12 +26,15 @@ import { Controls } from './Controls';
 import {
   useBriefNote,
   useClockValue,
+  useDebouncedEffect,
   useElementHeight,
   useFullscreen,
   useLingering,
   useStacked,
 } from './hooks';
-import { SEEK_STEP_MS, shortcutFor, stepOffset, VOLUME_STEP, type ModeOption } from './logic';
+import { LinePanel } from './LinePanel';
+import { listLanguages, SEEK_STEP_MS, shortcutFor, stepOffset, VOLUME_STEP, type ModeOption } from './logic';
+import { panelMemory } from './memory';
 import styles from './PlayerView.module.css';
 import { Subtitles } from './Subtitles';
 import type { LineWording, OffsetControl, PictureInPicture, StreamChoice } from './types';
@@ -48,7 +52,7 @@ export interface PlayerViewProps {
   pack: SubtitlePackage | null;
   /** The subtitles are still being read. */
   loadingLines?: boolean;
-  /** There are, or will be, lines: on a wide window the list is open from the start. */
+  /** There are, or will be, lines: over the picture, only then does the bar offer the list. */
   linesExpected: boolean;
   /** How the list of lines words itself for what is watched. */
   wording: LineWording;
@@ -76,9 +80,11 @@ const NO_LANGUAGES: readonly LanguageCode[] = [];
 
 /**
  * The player itself, whatever plays: the picture with the subtitles over it,
- * the way back and the title at the top left, and the controls. On a wide
- * screen the chrome floats over the picture and goes away while watching; on a
- * phone held upright the picture is on top with the controls beneath it.
+ * the way back and the title at the top left, the controls, and the list of
+ * lines. On a wide screen the chrome floats over the picture and goes away
+ * while watching, and the list opens beside the picture from the bar; on a
+ * phone held upright the picture is on top, the controls beneath it and the
+ * list beneath them.
  */
 export function PlayerView({
   clock,
@@ -87,14 +93,20 @@ export function PlayerView({
   heading,
   backFallback,
   pack,
+  loadingLines = false,
+  linesExpected,
+  wording,
   modes,
   mode,
   onMode,
   offset,
+  note,
   streams = null,
   pictureInPicture = null,
   topActions,
   failure,
+  search,
+  onSearch,
   onDropFiles,
 }: PlayerViewProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -110,6 +122,26 @@ export function PlayerView({
 
   const index = useMemo(() => createCueIndex(pack?.cues ?? []), [pack]);
   const languages = pack?.languages ?? NO_LANGUAGES;
+
+  /*
+   * The list of lines. Beside a picture that fills the window it opens on
+   * request, when the address already searches it, or when it was left open
+   * on this visit; on a phone it is part of the page.
+   */
+  const [wantsPanel, setWantsPanel] = useState(() => panelMemory.open || search !== '');
+  const beside = !stacked && linesExpected && wantsPanel;
+  const setPanel = useCallback((open: boolean) => {
+    panelMemory.open = open;
+    setWantsPanel(open);
+  }, []);
+  const collapsePanel = useCallback(() => {
+    setPanel(false);
+    // The list goes and takes the focus with it: back to the button that brings it up again.
+    root.current?.querySelector<HTMLElement>('[data-player-panel]')?.focus({ preventScroll: true });
+  }, [setPanel]);
+  const [query, setQuery] = useState(search);
+  useDebouncedEffect(query, 400, onSearch);
+  const rowLanguages = useMemo(() => listLanguages(mode, languages), [mode, languages]);
 
   /* What keeps the chrome up although nothing moves: the pointer resting on it, the keyboard in it, a menu open. */
   const holds = useRef({ pointer: false, focus: false, menu: false });
@@ -267,6 +299,7 @@ export function PlayerView({
       className={cx(
         styles.player,
         stacked ? styles.stacked : styles.floating,
+        beside && styles.beside,
         away && styles.idle,
       )}
       style={{ '--dock-h': `${Math.round(dockHeight)}px` } as CSSProperties}
@@ -360,11 +393,28 @@ export function PlayerView({
           streams={stacked ? null : streams}
           pictureInPicture={stacked ? null : pictureInPicture}
           fullscreen={fullscreen}
-          panel={null}
+          panel={linesExpected ? { open: beside, toggle: () => setPanel(!beside) } : null}
           onMenuOpen={holdMenu}
           onHold={holdPointer}
         />
       </div>
+
+      {(stacked || beside) && (
+        <aside className={styles.lines} aria-label={t('player.lines')}>
+          <LinePanel
+            clock={clock}
+            index={index}
+            offsetMs={offset.totalMs}
+            languages={rowLanguages}
+            loading={loadingLines}
+            wording={wording}
+            query={query}
+            onQuery={setQuery}
+            note={note}
+            onCollapse={stacked ? undefined : collapsePanel}
+          />
+        </aside>
+      )}
     </div>
   );
 }

@@ -3,7 +3,7 @@
   "sources": {
     "apps/ui/src/data/api.ts": "25283f33b78e9578f0ccff709f7ea40dbd16f20eb67b1b8e6aa3420ec130d15c",
     "apps/ui/src/data/http/wire.ts": "401f1c3755372508d1a519f240197319eec042325daf89676f56dc283a0f46e9",
-    "apps/ui/src/data/types/feed.ts": "c4cec1ce9f3972bcc2f4316f3633c6fc276477916fed1d8c2ce73fe022ef39c5",
+    "apps/ui/src/data/types/feed.ts": "0bfd78c359906883d317f6770afbcc5052784195f7063cd654e7ef22985da9e3",
     "apps/ui/src/data/types/index.ts": "26a68bf9e6a3f6fa2a9987b9d42dc96d0bced14ea6ced691f4b6f2c910e318e8",
     "apps/ui/src/data/types/search.ts": "c0ea56d659f15b27db150f752e41a7195da305b4f6f1324449e35abc29761070",
     "apps/ui/src/data/types/streams.ts": "9b76b860e448e5561b2313e578d74769f570815cd6b9bb3fb20b3bbc6e470bda",

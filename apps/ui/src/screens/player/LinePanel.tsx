@@ -47,8 +47,6 @@ export interface LinePanelProps {
   onQuery: (query: string) => void;
   /** Quiet lines under the list: how the subtitles were aligned to this stream. */
   note?: ReactNode;
-  /** The panel is on screen: only then does it keep the current line in view. */
-  shown: boolean;
   /** Puts the panel away. Absent where the list is part of the page. */
   onCollapse?: () => void;
 }
@@ -78,7 +76,6 @@ export const LinePanel = memo(function LinePanel({
   query,
   onQuery,
   note,
-  shown,
   onCollapse,
 }: LinePanelProps) {
   const headingId = useId();
@@ -100,7 +97,7 @@ export const LinePanel = memo(function LinePanel({
   // Keeps the line being spoken (or the last one spoken) in view, a little below the top.
   useLayoutEffect(() => {
     const box = scroller.current;
-    if (!box || !shown || searching) {
+    if (!box || searching) {
       settled.current = false;
       return;
     }
@@ -122,7 +119,7 @@ export const LinePanel = memo(function LinePanel({
     const glide = settled.current && !calm && distance < box.clientHeight;
     box.scrollTo({ top, behavior: glide ? 'smooth' : 'auto' });
     settled.current = true;
-  }, [anchor, searching, shown, index, loading]);
+  }, [anchor, searching, index, loading]);
 
   /*
    * The list is one stop for Tab, however long the film: the row last

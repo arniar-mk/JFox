@@ -684,6 +684,20 @@ export class TitleStore {
     return this.store.all('SELECT * FROM titles t WHERE kind = ? AND superseded_by IS NULL AND EXISTS (SELECT 1 FROM works w WHERE w.title_id = t.id) ORDER BY id', kind);
   }
 
+  /** How many titles of a kind these sources have from each studio, as the titles name it. */
+  studioCounts(kind: ContentKind, sources: readonly string[]): Array<{ readonly studio: string; readonly titles: number }> {
+    if (!sources.length) return [];
+    return this.store
+      .all(
+        `SELECT t.studio AS studio, COUNT(DISTINCT t.id) AS titles FROM titles t JOIN works w ON w.title_id = t.id
+          WHERE t.kind = ? AND t.superseded_by IS NULL AND t.studio IS NOT NULL AND w.source IN (${sources.map(() => '?').join(', ')})
+          GROUP BY t.studio`,
+        kind,
+        ...sources,
+      )
+      .map((row) => ({ studio: String(row.studio), titles: Number(row.titles) }));
+  }
+
   /** Distinct source count and latest seen_at timestamp per title id across works. */
   workStats(): Map<string, { readonly sourceCount: number; readonly seenAt: string | null }> {
     const map = new Map<string, { readonly sourceCount: number; readonly seenAt: string | null }>();

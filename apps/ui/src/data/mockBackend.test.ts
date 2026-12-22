@@ -30,7 +30,13 @@ function memory(): MockStorage & { data: Record<string, string> } {
 const make = (options: MockApiOptions = {}) => new MockApi({ now: () => NOW, syncMs: 0, ...options });
 
 /** What the desktop backend of M8 can do: none of the capabilities. */
-const M8: Capabilities = { browserSources: false, verificationWindow: false, subtitles: false, phoneAccess: false };
+const M8: Capabilities = {
+  browserSources: false,
+  verificationWindow: false,
+  subtitles: false,
+  subtitleSync: false,
+  phoneAccess: false,
+};
 
 const SRT = '1\n00:00:01,000 --> 00:00:03,000\n好久不见。\n\n2\n00:00:04,000 --> 00:00:06,000\n先进来吧。\n';
 
@@ -295,7 +301,7 @@ describe('search', () => {
  * that asks for its human check.
  */
 
-const NONE = { browserSources: false, verificationWindow: false, subtitles: false, phoneAccess: false } as const;
+const NONE = M8;
 const nobody = { favourites: [], follows: [], watched: [], inProgress: [] };
 
 describe('capabilities', () => {
@@ -304,14 +310,33 @@ describe('capabilities', () => {
       browserSources: true,
       verificationWindow: true,
       subtitles: true,
+      subtitleSync: true,
       phoneAccess: true,
     });
     expect((await make({ capabilities: { subtitles: false } }).getCatalog()).capabilities).toEqual({
       browserSources: true,
       verificationWindow: true,
       subtitles: false,
+      subtitleSync: false,
       phoneAccess: true,
     });
+  });
+
+  it('without a central subtitle library: the library holds what is imported, and there is nothing to sync', async () => {
+    const api = make({ capabilities: { subtitleSync: false } });
+    const target = { titleId: 'JFX-204' };
+    const nothing = { state: 'idle', titleCount: 0, lastSyncedAt: null, indexRevision: null, recent: [], imported: [] };
+    expect(await api.getSubtitleLibrary()).toMatchObject(nothing);
+    expect(await api.getSubtitlePackage(target)).toBeNull();
+    await api.importSubtitles({ target, filename: 'a.srt', content: SRT, language: 'zh' });
+    const held = { titleCount: 1, lastSyncedAt: null, lastSync: null, recent: [] };
+    expect(await api.getSubtitleLibrary()).toMatchObject(held);
+    expect((await api.getSubtitleLibrary()).imported.map((entry) => entry.title.id)).toEqual(['JFX-204']);
+    expect(await api.syncSubtitleLibrary()).toMatchObject(held);
+    expect((await api.getSubtitlePackage(target))?.cues).toHaveLength(2);
+    await api.removeImportedSubtitles(target);
+    expect(await api.getSubtitleLibrary()).toMatchObject(nothing);
+    expect(await api.getSubtitlePackage(target)).toBeNull();
   });
 
   it('without the subtitle library: its methods are unavailable and no title has a package', async () => {

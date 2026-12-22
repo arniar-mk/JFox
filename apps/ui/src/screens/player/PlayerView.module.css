@@ -2,12 +2,15 @@
  * The player owns the viewport. Two layouts:
  *
  *   floating  the picture fills the window; the way back and the controls
- *             float over it on the translucent material
+ *             float over it on the translucent material. Opened, the list of
+ *             lines stands beside the picture, which makes room for it
  *   stacked   a phone held upright: the picture on top, the controls beneath
- *             it, on the page itself
+ *             it, then the list of lines, on the page itself
  */
 .player {
   --inset: var(--s-5);
+  /* What the list beside the picture takes of the window: nothing while it is away. */
+  --lines-w: 0px;
   position: relative;
   height: 100vh;
   height: 100dvh;
@@ -24,7 +27,7 @@
 
 .stage {
   position: absolute;
-  inset: 0;
+  inset: 0 var(--lines-w) 0 0;
 }
 
 .picture {
@@ -149,11 +152,28 @@
 .dock {
   position: absolute;
   left: var(--inset);
-  right: var(--inset);
+  right: calc(var(--inset) + var(--lines-w));
   bottom: calc(var(--inset) + var(--safe-bottom));
   display: flex;
   justify-content: center;
   pointer-events: none;
+}
+
+/* ------------------------------------------------------- the list of lines */
+
+/* Opaque, beside the picture and never over it: text to read, not chrome. */
+.beside {
+  --lines-w: calc(clamp(300px, 26vw, 360px) + var(--shell-inset));
+}
+.lines {
+  position: absolute;
+  top: calc(var(--shell-inset) + var(--safe-top));
+  right: var(--shell-inset);
+  bottom: calc(var(--shell-inset) + var(--safe-bottom));
+  width: calc(var(--lines-w) - var(--shell-inset));
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  overflow: hidden;
 }
 
 /* ------------------------------------------------------------------ stacked */
@@ -200,5 +220,16 @@
     flex: none;
     padding: var(--s-3) var(--s-4) var(--s-1);
     pointer-events: auto;
+  }
+
+  /* On the page itself, down to its lower edge. */
+  .lines {
+    position: static;
+    flex: 1;
+    min-height: 0;
+    width: auto;
+    padding-bottom: var(--safe-bottom);
+    border-radius: 0;
+    background: none;
   }
 }

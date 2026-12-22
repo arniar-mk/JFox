@@ -4,13 +4,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--s-4);
-  margin-bottom: var(--s-6);
+  /* The title stands where `Page` puts one (shell/Page.module.css), in its type. */
+  margin: var(--s-5) 0 var(--s-6);
 }
 
 .title {
-  margin: 0;
-  font: 700 var(--text-2xl) / var(--leading-tight) var(--font-display);
-  letter-spacing: var(--tracking-heading);
+  font: 700 var(--text-2xl) / var(--leading-snug) var(--font-display);
+  letter-spacing: var(--tracking-display);
 }
 
 .controls {

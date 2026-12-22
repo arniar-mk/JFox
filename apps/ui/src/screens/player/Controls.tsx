@@ -26,6 +26,7 @@ import {
   PREVIOUS_LINE_GRACE_MS,
   resolveMode,
   SEEK_STEP_MS,
+  SKIP_STEP_MS,
   shiftBand,
   shownCue,
   type ModeOption,
@@ -53,7 +54,7 @@ export interface ControlsProps {
   streams: StreamChoice | null;
   pictureInPicture: PictureInPicture | null;
   fullscreen: Fullscreen;
-  /** The list of lines beside the picture; `null` where it is always there. */
+  /** The list of lines beside the picture; `null` where there are no lines to list. Stacked, the list is always there. */
   panel: PanelControl | null;
   /** A menu of the bar opened or closed: the bar must stay up meanwhile. */
   onMenuOpen: (open: boolean) => void;
@@ -396,7 +397,11 @@ function useLineBegan(clock: MediaClock, index: CueIndex, offsetMs: number, time
   return began;
 }
 
-/** Previous line, play or pause, next line. */
+/**
+ * Play or pause, ten seconds back and on, and outside them the previous and
+ * the next line. On a phone the list of lines is right beneath, and a press
+ * on a line goes there: the row keeps to the seconds.
+ */
 function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportProps) {
   const paused = useClockValue(clock, (snapshot) => snapshot.paused);
   const playable = useClockValue(clock, (snapshot) => snapshot.duration > 0 && snapshot.status !== 'error');
@@ -411,19 +416,32 @@ function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportPr
     const line = lineUnderWay(index, toSubtitleTime(target, offsetMs));
     began.current = { line, at: clock.playing ? performance.now() : -Infinity };
   };
+  const skip = (direction: 1 | -1) =>
+    clock.seek(Math.min(clock.duration, Math.max(0, clock.currentTime + direction * SKIP_STEP_MS)));
   const noLines = index.length === 0 || !playable;
   const size = prominent ? 'lg' : 'md';
   const tooltip = prominent ? false : 'top';
   return (
     <div className={cx(styles.transport, prominent && styles.prominent)}>
+      {!prominent && (
+        <IconButton
+          variant="plain"
+          className={styles.line}
+          icon="previousLine"
+          label={t('player.previousLine')}
+          tooltip={tooltip}
+          disabled={noLines}
+          onClick={() => step(-1)}
+        />
+      )}
       <IconButton
         variant="plain"
         size={size}
-        icon="previousLine"
-        label={t('player.previousLine')}
+        icon="back10"
+        label={t('player.back10')}
         tooltip={tooltip}
-        disabled={noLines}
-        onClick={() => step(-1)}
+        disabled={!playable}
+        onClick={() => skip(-1)}
       />
       <IconButton
         variant="plain"
@@ -439,12 +457,23 @@ function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportPr
       <IconButton
         variant="plain"
         size={size}
-        icon="nextLine"
-        label={t('player.nextLine')}
+        icon="forward10"
+        label={t('player.forward10')}
         tooltip={tooltip}
-        disabled={noLines}
-        onClick={() => step(1)}
+        disabled={!playable}
+        onClick={() => skip(1)}
       />
+      {!prominent && (
+        <IconButton
+          variant="plain"
+          className={styles.line}
+          icon="nextLine"
+          label={t('player.nextLine')}
+          tooltip={tooltip}
+          disabled={noLines}
+          onClick={() => step(1)}
+        />
+      )}
     </div>
   );
 }

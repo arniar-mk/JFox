@@ -42,7 +42,7 @@ pnpm --filter @jfox/<name> typecheck            # one library
 | `?sources=verify` · `?sources=unsupported` | the sites ask for their human check (`MockApi` `challenge`: a check finds `needs-verification`, playing rejects it, a search that matches nothing known rejects it, the sources' front pages show nothing: no 来源上新) · one demo source `error` / `unsupported` |
 | `?sources=off` · `?sources=removed` | the demo's five, every one switched off · no source left after sources had described the catalogue: the titles the viewer keeps are still known (orphans), nothing is found or plays |
 | `?backend=m8` | what the desktop backend can do today: every capability off (no browser-mode sources, verification window, subtitle library or phone access) and no weekly chart. The sources stay as the other switches say. |
-| `?sync=never\|syncing\|failed\|tampered` | the subtitle library never synced · a real sync of index 318 stuck at 42% (the host stops sending) · every sync failing (the host does not answer) · every sync refused (the host serves an index changed after it was signed) |
+| `?sync=none\|never\|syncing\|failed\|tampered` | no central subtitle library, only imports (what the desktop app has today) · the library never synced · a real sync of index 318 stuck at 42% (the host stops sending) · every sync failing (the host does not answer) · every sync refused (the host serves an index changed after it was signed) |
 | `?phone=off\|empty\|pending\|several\|offline` | phone access off · nothing paired · a phone waiting · phones and tablets, two waiting · no network address |
 | `?client=phone` | this browser is a paired phone, not the computer (`Catalog.client`, `PhoneAccess.canManage` are false) |
 | `?seed=empty` | nobody: no history, favourites or follows. With `?sources=none` it is a first run (it no longer implies it: `?backend=m8&seed=empty` is nobody with the demo's sources, the 来源上新 lead) |
@@ -79,7 +79,7 @@ scripts/       shots.mjs, build.mjs, format.mjs, webkit-shots.swift
 - Content kind: `useContentKind()` → `{ kind, kinds, setKind }` (`shell/CatalogContext.tsx`). **Never read `preferences.contentKind`**: it may name a kind that is not offered. Pass `kind` to Api queries and to the selectors below; word kind-dependent strings with `tKind`.
 - Loading: `useAsync(() => api.x(a), [api, a])` → `{ status: 'loading'｜'ready'｜'error', data, error, refreshing, reload }`; for things that change on their own `useWatched('phone-access', (api) => api.getPhoneAccess(), [])`. `useStable(value)` keeps a derived object's identity while its content is equal. A screen that throws is caught by `ScreenBoundary`; the shell survives.
 - Desktop shell: an immersive screen has no sidebar, so it keeps its own top left corner clear of the window buttons; the strip across its top is what the window is dragged by. See "Desktop shell".
-- **What the build can do**: `useCapabilities()` (`shell/CatalogContext.tsx`, from `Catalog.capabilities`) → `{ browserSources, verificationWindow, subtitles, phoneAccess }`. A capability that is false takes its feature out of view; nothing is simulated (see "Capabilities").
+- **What the build can do**: `useCapabilities()` (`shell/CatalogContext.tsx`, from `Catalog.capabilities`) → `{ browserSources, verificationWindow, subtitles, subtitleSync, phoneAccess }`. A capability that is false takes its feature out of view; nothing is simulated (see "Capabilities").
 - **Who may do what is never decided by screen size.** `useIsComputer()` (`shell/CatalogContext.tsx`, from `Catalog.client`) says whether this client is the computer the app runs on; only the computer sets the app up (phone access, a source's verification window). `PhoneAccess.canManage` says the same for phone access. `useCompact()` is for layout only. `desktopShell()` only says whether the page runs inside Electron (window buttons, drag strips), not what it may do: a browser on the computer is the computer too.
 - **Only what works without the mock ships.** A feature whose Api does not exist yet is left out (or shown as unavailable), not simulated in the screen: no timers that pretend to download, no fixtures that answer for a backend, no preview switches of your own.
 - Done means: `pnpm typecheck`, `test`, `lint`, `build` and `shots` pass (errors under other people's folders aside), your `shots.json` covers the states you built (including one episodic and one sparse title where the screen shows titles), keyboard and reduced motion work, no sideways scrolling at 1440x900 or 390x844, and your folder is formatted.
@@ -142,7 +142,7 @@ Pure black base. White is the only accent: one white primary button per view, th
 | `EpisodeList` + `EpisodeRow` | `episode` `to` `progress?: { positionMs, completed }` `current?` `actions?` — label (`formatEpisode`), name (at least 8em), the episode's own band, runtime; folds below 720px. |
 | `LineList` + `LineRow` | `startMs` `text` `languages?` `ranges?` `unclear?` `current?` `context?` `href?｜onClick?` — a line of dialogue with search hits marked. The time column is a fixed 58px (`--line-time` to change it), so lines start at one edge. |
 | `SectionHeader` | `title action? level? id?` |
-| `Shelf` | Pages horizontally through four cards at a time. Pass `renderHeader` to put paging controls in the heading. Otherwise `coverRatio?` (default `16 / 9`) centres the arrows over the covers. |
+| `Shelf` | Pages horizontally through four cards at a time. Pass `renderHeader` to put paging controls in the heading. Otherwise `coverRatio?` (default `16 / 9`) centres the arrows over the covers. On a phone it folds into two rows; `singleRow` keeps it to one (the stills of a title). |
 | `Grid` | Wraps results onto new rows using the same columns as `Shelf`. For other content, `minColumn?` sets a minimum width in pixels and fills the available space. |
 
 Home, Find, Library and title details share the catalogue spacing in `design/tokens.css`. Both cover orientations use four columns (`--catalog-columns`), with 22px between columns, 32px between rows and 42px between sections. Below 1000px the column and section gaps shrink to 18px and 36px. At 680px and below cards use two columns, with gaps of 16px, 22px and 30px respectively. Each shelf page then has two rows of two.
@@ -183,12 +183,13 @@ Home places a featured title beside today's top five. A featured title keeps its
 
 ### Capabilities (`Catalog.capabilities`, `useCapabilities()`)
 
-What this build of the backend can do. `MockApi` grants all four (`?backend=m8` none); the desktop backend of M8 grants none; a catalogue that cannot be read grants none. A false capability takes its feature out of view; nothing is simulated:
+What this build of the backend can do. `MockApi` grants all five (`?backend=m8` none, `?sync=none` all but `subtitleSync`); the desktop backend grants `browserSources`, `verificationWindow` and `subtitles`; a catalogue that cannot be read grants none. A false capability takes its feature out of view; nothing is simulated:
 
 | Capability | When false |
 | --- | --- |
 | `phoneAccess` | Phone leaves the sidebar and the tab bar's More; `#/phone` is `EmptyState` 手机访问暂不可用 |
 | `subtitles` | `#/subtitles` is `EmptyState` 字幕库暂不可用 with 打开本地视频 (a local video with its own subtitles needs no library); Find has no 台词 tab and no 只看有字幕, offers no 对白最多, suggests no request about subtitles or dialogue (试试: the release and the length), and leaves such a condition out of a request (the search field then says only what is left); the title page offers no import. No title has subtitles: the band shows 暂无字幕. `searchSubtitles` and the library methods reject `unavailable`, `getSubtitlePackage` resolves `null` |
+| `subtitleSync` | there is no central library to download from, so nothing on `#/subtitles` speaks of a sync: it is the files imported on this device (已导入 3 部, else 还没有导入字幕) with 导入字幕 and 打开本地视频. `syncSubtitleLibrary` only reads them again |
 | `verificationWindow` | Sources says 需要验证 and offers no 打开验证窗口; `verifySource` rejects `unavailable` |
 | `browserSources` | a plugin (new or update) with the `browser` permission is listed with 需要更新版本的 JFox and left out of `installable()`; an installed one is `error` / `unsupported` |
 

@@ -24,7 +24,7 @@ describe('catalogue routes R1-R7', () => {
     const catalog = await api.get('/api/v1/jfox/catalog');
     assert.equal(catalog.status, 200);
     assert.equal(catalog.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(catalog.json, { kinds: ['live-action'], client: 'computer', capabilities: { browserSources: false, verificationWindow: false, subtitles: true, phoneAccess: false } });
+    assert.deepEqual(catalog.json, { kinds: ['live-action'], client: 'computer', capabilities: { browserSources: false, verificationWindow: false, subtitles: true, subtitleSync: false, phoneAccess: false } });
   });
 
   test('first run: nothing installed, nothing answered, nothing sent anywhere (spec M8 3.10)', async () => {

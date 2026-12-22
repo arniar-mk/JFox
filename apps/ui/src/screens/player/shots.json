@@ -17,11 +17,12 @@
   },
   "play-lines-keys": {
     "hash": "#/play/JFX-204?t=2568.4",
+    "click": "[data-player-panel], aside h2",
     "focus": "aside input",
     "press": ["Tab", "ArrowDown", "ArrowDown"]
   },
   "play-search": "#/play/JFX-204?t=2568.4&q=雨",
-  "play-collapsed": {
+  "play-lines": {
     "hash": "#/play/JFX-204?t=2568.4",
     "click": "[data-player-panel], aside h2"
   },

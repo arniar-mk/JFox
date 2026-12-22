@@ -13,7 +13,12 @@ describe('mockOptions', () => {
 
   it('?backend=m8: every capability off and no chart, the sources left as they are', () => {
     expect(options('?backend=m8')).toMatchObject({ capabilities: M8_CAPABILITIES, chart: false, sources: 'demo' });
-    expect(Object.values(M8_CAPABILITIES)).toEqual([false, false, false, false]);
+    expect(Object.values(M8_CAPABILITIES)).toEqual([false, false, false, false, false]);
+  });
+
+  it('?sync=none: a library of imports only, everything else as the demo has it', () => {
+    expect(options('?sync=none')).toMatchObject({ capabilities: { subtitleSync: false }, library: undefined });
+    expect(options('?backend=m8&sync=none').capabilities).toBe(M8_CAPABILITIES);
   });
 
   it('?sources=verify starts with the sites asking for their check; ?sources=unsupported with one source left behind', () => {

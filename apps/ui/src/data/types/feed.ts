@@ -92,6 +92,7 @@ export interface HomeShelfSection {
 export interface HomeShelves {
   readonly todayHot: readonly TitleSummary[];
   readonly shelves: readonly HomeShelfSection[];
+  /** The studios the enabled sources have the most titles from, most first. Empty when they name none. */
   readonly studios: readonly string[];
 }
 
@@ -117,6 +118,13 @@ export interface Capabilities {
    * `null`.
    */
   readonly subtitles: boolean;
+  /**
+   * The library is made centrally and downloaded, so there is something to
+   * sync. False: it holds what was imported on this device and nothing else;
+   * `syncSubtitleLibrary` only reads that again, and nothing is called a
+   * sync.
+   */
+  readonly subtitleSync: boolean;
   /**
    * Phones and tablets on the home network (M10). False: `getPhoneAccess`
    * resolves the off state with no devices and `canManage: false`; the other

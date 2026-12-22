@@ -60,6 +60,13 @@ describe('studio inference from real JAV prefixes', () => {
     store.run("UPDATE titles SET studio = NULL WHERE id = 'SNOS-458'");
     titles.backfillStudios();
     assert.equal(titles.features(titles.resolve('SNOS-458')).studio, 'S1 NO.1 STYLE');
+
+    // What Home names studios by: the titles the given sources have, and nothing from the known list.
+    titles.absorb([{ source: 'jable', workId: 'snos-460', mediaKind: 'video', workCode: 'SNOS-460', title: 'S1 sample 2' }], 1);
+    const counts = titles.studioCounts('live-action', ['jable']).sort((a, b) => b.titles - a.titles);
+    assert.deepEqual(counts.map((row) => [row.studio, row.titles]), [['S1 NO.1 STYLE', 2], ['Explicit Studio', 1]]);
+    assert.deepEqual(titles.studioCounts('live-action', ['another-source']), []);
+    assert.deepEqual(titles.studioCounts('live-action', []), []);
     store.close();
   });
 });

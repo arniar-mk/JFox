@@ -19,12 +19,13 @@ import { useLibrary } from './useLibrary';
 const carriesFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
 
 /**
- * Subtitle library (#/subtitles). Subtitles are made centrally and only
- * downloaded: the screen shows how current the local copy is, syncs it and
- * says when it syncs on its own, lists what changed lately, and, for titles
- * the library has nothing for, binds a subtitle file of the user's own to a
- * title. There is no upload anywhere. Which languages show is chosen in
- * Settings and in the player.
+ * Subtitle library (#/subtitles): the subtitle files the user imported,
+ * each bound to a title. Where the build has a central library as well
+ * (`subtitleSync`), subtitles are made there and only downloaded: the screen
+ * then leads with how current the local copy is, syncs it, says when it
+ * syncs on its own and lists what changed lately, and importing is for the
+ * titles it has nothing for. There is no upload anywhere. Which languages
+ * show is chosen in Settings and in the player.
  */
 export default function SubtitlesScreen() {
   // Without the library (a backend that has none yet) only a local video with its own subtitles is left.
@@ -48,6 +49,7 @@ export default function SubtitlesScreen() {
 
 function Library() {
   const library = useLibrary();
+  const synced = useCapabilities().subtitleSync;
   const { kind } = useContentKind();
   const toast = useToast();
   // The file being imported. `turn` gives the drawer a fresh state with every file.
@@ -69,7 +71,7 @@ function Library() {
     [toast],
   );
 
-  // A file dropped anywhere on the screen is taken; 库里没有的片 lights up while one is over it.
+  // A file dropped anywhere on the screen is taken; the part about files of one's own lights up while one is over it.
   const onDrop = (event: DragEvent) => {
     if (event.defaultPrevented || !carriesFiles(event)) return;
     event.preventDefault();
@@ -85,13 +87,16 @@ function Library() {
         }}
         onDrop={onDrop}
       >
-        <div className={styles.lead}>
-          <SyncStatus library={library} />
-          <SyncSchedule />
-        </div>
-
-        <RecentUpdates library={library} kind={kind} />
-        <LocalSubtitles library={library} kind={kind} onFiles={receive} />
+        {synced && (
+          <>
+            <div className={styles.lead}>
+              <SyncStatus library={library} />
+              <SyncSchedule />
+            </div>
+            <RecentUpdates library={library} kind={kind} />
+          </>
+        )}
+        <LocalSubtitles library={library} kind={kind} synced={synced} onFiles={receive} />
 
         <ImportDrawer
           key={picked.turn}

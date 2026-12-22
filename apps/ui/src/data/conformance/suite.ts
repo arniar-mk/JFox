@@ -163,12 +163,18 @@ export function conformanceCases(): readonly ConformanceCase[] {
   const cases: ConformanceCase[] = [
     {
       id: 'C01',
-      name: 'the catalogue: kinds, the computer as client, four capabilities',
+      name: 'the catalogue: kinds, the computer as client, five capabilities',
       async run({ api }, check: Check) {
         const catalog = await api.getCatalog();
         check.ok(catalog.kinds.length > 0, 'kinds on offer');
         check.equal(catalog.client, 'computer');
-        for (const flag of ['browserSources', 'verificationWindow', 'subtitles', 'phoneAccess'] as const) {
+        for (const flag of [
+          'browserSources',
+          'verificationWindow',
+          'subtitles',
+          'subtitleSync',
+          'phoneAccess',
+        ] as const) {
           check.equal(typeof catalog.capabilities[flag], 'boolean', `capabilities.${flag}`);
         }
         shared.catalog = catalog;

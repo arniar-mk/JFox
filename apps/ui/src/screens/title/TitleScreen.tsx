@@ -237,17 +237,6 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
             </section>
           )}
 
-          {title.stills.length > 0 && (
-            <section aria-labelledby="title-stills">
-              <SectionHeader id="title-stills" title={t('title.stills')} />
-              <Grid labelledBy="title-stills">
-                {title.stills.slice(0, 6).map((still, index) => (
-                  <Cover key={index} cover={still} seed={`${title.id}/still-${index}`} ratio="16 / 9" radius="md" />
-                ))}
-              </Grid>
-            </section>
-          )}
-
           <div className={styles.pair}>
             <section className={styles.subtitles} aria-labelledby="title-subtitles">
               <SectionHeader id="title-subtitles" title={t('title.subtitles')} />
@@ -322,6 +311,17 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
               )}
             </section>
           </div>
+
+          {title.stills.length > 0 && (
+            <section aria-labelledby="title-stills">
+              <SectionHeader id="title-stills" title={t('title.stills')} />
+              <Shelf labelledBy="title-stills" coverRatio="16 / 9" singleRow>
+                {title.stills.map((still, index) => (
+                  <Cover key={index} cover={still} seed={`${title.id}/still-${index}`} ratio="16 / 9" radius="md" />
+                ))}
+              </Shelf>
+            </section>
+          )}
 
           {(allSimilar.length > 0 ||
             ((activeSim.hasMore || activeSim.loading || activeSim.error) && api.getMoreSimilar)) && (
@@ -415,13 +415,19 @@ function TitleSkeleton() {
     <div className={styles.view} role="status" aria-label={t('state.loading')}>
       <TitleHeaderSkeleton />
       <div className={styles.sections}>
-        <div>
-          <Skeleton width={44} height={22} className={styles.skeletonHeading} />
-          <Grid>
-            {Array.from({ length: 6 }, (_, index) => (
-              <Skeleton key={index} ratio="16 / 9" radius="md" />
-            ))}
-          </Grid>
+        <div className={styles.pair}>
+          <div className={styles.subtitles}>
+            <Skeleton width={44} height={22} className={styles.skeletonHeading} />
+            <Skeleton width="min(100%, 180px)" height={15} />
+          </div>
+          <div className={styles.streams}>
+            <Skeleton width={88} height={22} className={styles.skeletonHeading} />
+            <div className={styles.streamsLoading}>
+              <Skeleton height={44} radius="md" />
+              <Skeleton height={44} radius="md" />
+              <Skeleton height={44} radius="md" />
+            </div>
+          </div>
         </div>
       </div>
     </div>

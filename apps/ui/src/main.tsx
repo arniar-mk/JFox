@@ -61,7 +61,8 @@ import {
  *                     ?sources=verify: the sites ask for their check; ?sources=unsupported: one source left behind;
  *                     ?sources=off: the five, all switched off; ?sources=removed: every source removed again
  *   ?backend=m8       what the desktop backend can do today: every capability off, no weekly chart
- *   ?sync=never       the subtitle library: never | syncing | failed | tampered (a signed index changed on the way)
+ *   ?sync=never       the subtitle library: none (imports only, as the app is today) | never | syncing | failed |
+ *                     tampered (a signed index changed on the way)
  *   ?phone=pending    phone access: off | empty | pending | several | offline
  *   ?client=phone     this browser is a paired phone, not the computer (cannot manage phone access)
  *   ?seed=empty       nobody: no history, favourites or follows (with ?sources=none: a first run)

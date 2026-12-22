@@ -162,7 +162,6 @@ export interface HomeShelvesCacheEntry {
   readonly fingerprint: string;
   readonly todayHot: readonly TitleSummary[];
   readonly shelves: readonly CachedHomeShelf[];
-  readonly studios: readonly string[];
 }
 /** How long a word searched live is not searched again (spec M8 3.7). */
 export const WORD_TTL_MS = 10 * 60 * 1000;

@@ -61,6 +61,7 @@ export interface Capabilities {
     readonly browserSources: boolean;
     readonly verificationWindow: boolean;
     readonly subtitles: boolean;
+    readonly subtitleSync: boolean;
     readonly phoneAccess: boolean;
 }
 export interface Catalog {

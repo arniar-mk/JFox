@@ -57,23 +57,44 @@
   }
 }
 
-/* A narrow bar (a small window with the list open) gives up what the keyboard and the seek bar already say. */
+/*
+ * A narrow bar (a small window with the list open) stays on one line: it
+ * gives up what the keyboard, the seek bar and the open list already do, the
+ * least missed first. The widths leave room for every button there can be.
+ */
 .bar {
   container-type: inline-size;
 }
-@container (max-width: 640px) {
+@container (max-width: 750px) {
   .volume {
     display: none;
   }
 }
-@container (max-width: 540px) {
+@container (max-width: 670px) {
   .total {
     display: none;
   }
 }
-@container (max-width: 460px) {
+@container (max-width: 550px) {
+  .line {
+    display: none;
+  }
+}
+@container (max-width: 470px) {
   .mute {
     display: none;
+  }
+}
+@media (pointer: coarse) {
+  @container (max-width: 600px) {
+    .line {
+      display: none;
+    }
+  }
+  @container (max-width: 520px) {
+    .mute {
+      display: none;
+    }
   }
 }
 

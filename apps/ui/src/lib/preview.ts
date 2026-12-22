@@ -48,11 +48,12 @@ export const PREVIEW_SWITCHES = {
    */
   backend: ['m8'],
   /**
-   * The subtitle library: never synced, a sync under way (stuck at 42%),
+   * The subtitle library: `none`, no central one, only what is imported (as
+   * the app is today); never synced, a sync under way (stuck at 42%),
    * every sync failing (the host does not answer), or every sync refused
    * (the host serves an index changed after it was signed).
    */
-  sync: ['never', 'syncing', 'failed', 'tampered'],
+  sync: ['none', 'never', 'syncing', 'failed', 'tampered'],
   /** Phone access at the start. */
   phone: ['off', 'empty', 'pending', 'several', 'offline'],
   /** Who this client is: the computer (may manage phone access) or a paired phone. */

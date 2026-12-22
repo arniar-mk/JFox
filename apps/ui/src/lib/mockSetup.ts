@@ -7,6 +7,7 @@ export const M8_CAPABILITIES: Capabilities = {
   browserSources: false,
   verificationWindow: false,
   subtitles: false,
+  subtitleSync: false,
   phoneAccess: false,
 };
 
@@ -44,9 +45,15 @@ export function mockOptions(preview: Partial<Record<PreviewSwitch, string>>, set
           ? preview.sources
           : 'demo',
     challenge: preview.sources === 'verify' || undefined,
-    capabilities: m8 ? M8_CAPABILITIES : undefined,
+    // `?sync=none`: no central library, as the app is today; the library holds what was imported.
+    capabilities: m8 ? M8_CAPABILITIES : preview.sync === 'none' ? { subtitleSync: false } : undefined,
     chart: m8 ? false : undefined,
-    library: preview.sync === 'failed' ? 'failing' : (preview.sync as MockApiOptions['library']),
+    library:
+      preview.sync === 'failed'
+        ? 'failing'
+        : preview.sync === 'none'
+          ? undefined
+          : (preview.sync as MockApiOptions['library']),
     phone: preview.phone as MockApiOptions['phone'],
     client: preview.client ? (preview.client as 'computer' | 'phone') : setup.client,
     appVersion: setup.appVersion || undefined,

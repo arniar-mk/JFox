@@ -121,7 +121,7 @@ function asCatalog(body: unknown): Catalog {
   const capabilities = record<Record<string, unknown>>(body, 'capabilities');
   const kinds = list<ContentKind>(body, 'kinds');
   const client = isRecord(body) ? body.client : undefined;
-  const flags = ['browserSources', 'verificationWindow', 'subtitles', 'phoneAccess'] as const;
+  const flags = ['browserSources', 'verificationWindow', 'subtitles', 'subtitleSync', 'phoneAccess'] as const;
   if (kinds.length === 0 || (client !== 'computer' && client !== 'device')) throw transportError('BAD_RESPONSE');
   if (!flags.every((flag) => typeof capabilities[flag] === 'boolean')) throw transportError('BAD_RESPONSE');
   return body as Catalog;

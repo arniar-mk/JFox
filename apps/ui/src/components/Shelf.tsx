@@ -11,6 +11,8 @@ export interface ShelfProps {
   labelledBy?: string;
   /** Picture aspect ratio for centring the paging buttons. */
   coverRatio?: CoverRatio;
+  /** One row on a phone too, where a shelf of titles folds into two: for pictures without words under them. */
+  singleRow?: boolean;
   /** Supply a heading with its own controls instead of covering the pictures with arrows. */
   renderHeader?: (paging: { before: boolean; after: boolean; page: (direction: 1 | -1) => void }) => ReactNode;
   className?: string;
@@ -22,6 +24,7 @@ export function Shelf({
   label,
   labelledBy,
   coverRatio = coverRatioFor('live-action'),
+  singleRow = false,
   renderHeader,
   className,
 }: ShelfProps) {
@@ -71,7 +74,13 @@ export function Shelf({
     <div className={cx(styles.wrap, className)} style={{ '--cover-ratio': aspect } as CSSProperties}>
       {renderHeader?.({ ...more, page })}
       {/* data-scroll-memory: Back brings the row back to where it was scrolled (lib/scrollMemory.ts). */}
-      <ul ref={list} className={styles.shelf} aria-label={label} aria-labelledby={labelledBy} data-scroll-memory="">
+      <ul
+        ref={list}
+        className={cx(styles.shelf, singleRow && styles.single)}
+        aria-label={label}
+        aria-labelledby={labelledBy}
+        data-scroll-memory=""
+      >
         {Children.map(
           children,
           (child) => child != null && child !== false && <li className={styles.item}>{child}</li>,

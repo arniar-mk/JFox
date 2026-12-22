@@ -34,7 +34,7 @@ const KINDS: readonly ContentKind[] = ['live-action', 'animation'];
 export const CATALOG: CatalogResponse = Object.freeze({
   kinds: ['live-action' as const],
   client: 'computer',
-  capabilities: { browserSources: false, verificationWindow: false, subtitles: false, phoneAccess: false },
+  capabilities: { browserSources: false, verificationWindow: false, subtitles: false, subtitleSync: false, phoneAccess: false },
 });
 
 const kindOf = (value: unknown): ContentKind => {
@@ -82,6 +82,23 @@ function dedupeValues(values: Iterable<string>, fold: (value: string) => string)
     out.push(label);
   }
   return out;
+}
+
+/** The studios these sources have the most titles from, under their usual spelling; none they have nothing from. */
+function popularStudios(jfox: Jfox, kind: ContentKind, sources: readonly SourceInfo[], limit: number): string[] {
+  const usual = new Map(KNOWN_STUDIOS.map((name) => [foldStudioKey(name), name]));
+  const counts = new Map<string, { readonly label: string; readonly titles: number }>();
+  for (const { studio, titles } of jfox.titles.studioCounts(kind, sources.map((source) => source.key))) {
+    const label = cleanEntityDisplay(studio);
+    const key = foldStudioKey(label);
+    if (!key) continue;
+    const known = counts.get(key);
+    counts.set(key, { label: usual.get(key) ?? known?.label ?? label, titles: titles + (known?.titles ?? 0) });
+  }
+  return [...counts.values()]
+    .sort((a, b) => b.titles - a.titles || a.label.localeCompare(b.label))
+    .slice(0, limit)
+    .map((entry) => entry.label);
 }
 
 function actressBoardOf(source: SourceInfo): string | null {
@@ -578,7 +595,8 @@ async function loadLiveCategories(jfox: Jfox, call: InnerCall, session?: string,
   return jfox.categoryCache?.fingerprint === fp ? jfox.categoryCache.items : [];
 }
 
-function materializeHomeShelves(jfox: Jfox, kind: ContentKind, entry: HomeShelvesCacheEntry): HomeShelvesResponse {
+/** `studios` is counted for every answer, not kept with the shelves: a title's studio is often only known once its details are. */
+function materializeHomeShelves(jfox: Jfox, kind: ContentKind, entry: HomeShelvesCacheEntry, studios: readonly string[]): HomeShelvesResponse {
   const initialSeen = new Set<string>(entry.todayHot.map((item) => item.id));
   for (const shelf of entry.shelves) {
     for (const item of shelf.titles) initialSeen.add(item.id);
@@ -622,7 +640,7 @@ function materializeHomeShelves(jfox: Jfox, kind: ContentKind, entry: HomeShelve
       ...(nextCursor ? { nextCursor } : {}),
     };
   });
-  return { todayHot: entry.todayHot, shelves, studios: entry.studios };
+  return { todayHot: entry.todayHot, shelves, studios };
 }
 
 /** Consensus ranking for todayHot: items present in multiple sources rank first, then round-robin. */
@@ -1194,6 +1212,8 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
         browserSources: jfox.capabilities.browserSources,
         verificationWindow: jfox.capabilities.verificationWindow,
         subtitles: jfox.capabilities.subtitles,
+        // No central library to download from yet: ours holds what was imported on this device.
+        subtitleSync: false,
         phoneAccess: false,
       },
     };
@@ -1764,7 +1784,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     const fp = fingerprint(eligible);
     const cached = jfox.homeShelvesCache.get(cacheKey);
     if (cached && cached.fingerprint === fp && jfox.now() - cached.at < WORD_TTL_MS) {
-      return materializeHomeShelves(jfox, kind, cached);
+      return materializeHomeShelves(jfox, kind, cached, popularStudios(jfox, kind, eligible, 10));
     }
 
     const deadline = jfox.now() + 20_000;
@@ -2023,12 +2043,11 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
       fingerprint: fp,
       todayHot,
       shelves: cachedShelves,
-      studios: kind === 'live-action' ? KNOWN_STUDIOS.slice(0, 10) : [],
     };
     if (todayHot.length > 0 || cachedShelves.length > 0) {
       jfox.homeShelvesCache.set(cacheKey, entry);
     }
-    return materializeHomeShelves(jfox, kind, entry);
+    return materializeHomeShelves(jfox, kind, entry, popularStudios(jfox, kind, eligible, 10));
   }, any);
 
   // R5

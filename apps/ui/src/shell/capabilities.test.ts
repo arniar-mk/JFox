@@ -4,7 +4,7 @@ import { UTILITY_DESTINATIONS } from './destinations';
 
 describe('readCapabilities', () => {
   it('grants what the catalogue says is true, and nothing else', () => {
-    const all = { browserSources: true, verificationWindow: true, subtitles: true, phoneAccess: true };
+    const all = { browserSources: true, verificationWindow: true, subtitles: true, subtitleSync: true, phoneAccess: true };
     expect(readCapabilities(all)).toEqual(all);
     expect(readCapabilities({ subtitles: true, phoneAccess: 'yes', extra: true })).toEqual({
       ...NO_CAPABILITIES,
