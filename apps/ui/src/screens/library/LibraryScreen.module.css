@@ -67,9 +67,12 @@
   grid-template-columns: repeat(auto-fill, minmax(max(200px, var(--column)), 1fr));
   gap: var(--s-2) var(--catalog-gap);
 }
-/* The control is drawn a size larger for a finger (controlSize.ts). */
+/* The control is drawn a size larger for a finger (controlSize.ts), and stands in line with those of the rows below. */
 .followList.followListTouch {
   --action: calc(var(--control-md) + var(--s-3));
+}
+.followListTouch .follow {
+  margin-right: calc(-1 * var(--pad));
 }
 
 .follow {
@@ -211,24 +214,29 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.whenShort {
-  display: none;
-}
 .whenDate {
   color: var(--fg-faint);
   font-size: var(--text-sm);
 }
 /*
- * A narrow line (a small phone): where it stopped as the time alone, and not
- * when (the list is in that order anyway), so the name keeps its room.
+ * On a phone it follows the code on one line: when, and 已看完. How far is what
+ * the bar on the cover shows; the words stay for a screen reader.
  */
-@container (max-width: 359.98px) {
-  .whenFull,
-  .whenDate {
-    display: none;
-  }
-  .whenShort {
+@container (max-width: 520px) {
+  .when {
     display: inline;
+  }
+  .whenDate {
+    color: inherit;
+  }
+  .whenDone + .whenDate::before {
+    content: '\00a0·\00a0';
+  }
+  .whenPlace {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
 }
 

@@ -66,3 +66,16 @@
 .remove:focus-visible {
   outline-offset: 1px;
 }
+
+/* For a finger: the whole height of the token is the label's, and the cross's own area ends where the label does. */
+@media (pointer: coarse) {
+  .token {
+    height: 36px;
+  }
+  .toggle {
+    align-self: stretch;
+  }
+  .remove {
+    margin-inline-start: var(--s-2h);
+  }
+}

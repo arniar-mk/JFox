@@ -20,7 +20,7 @@ export function rowEndWidth(): number {
 export function RowSkeleton() {
   return (
     <li className={styles.skeletonRow} role="status" aria-label={t('state.loading')}>
-      <Skeleton width={40} height={60} radius="xs" />
+      <Skeleton width={88} height={50} radius="xs" />
       <span className={styles.skeletonText}>
         <Skeleton width={132} height={14} />
         <Skeleton width={64} height={12} />

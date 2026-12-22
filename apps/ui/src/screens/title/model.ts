@@ -119,17 +119,30 @@ export function pickStream(streams: readonly Stream[], lastStreamId: string | nu
   return streams.find((stream) => stream.id === lastStreamId) ?? streams[0] ?? null;
 }
 
-/** Whether a title has anything in its facts list at all (the sparse title has none). */
-export function hasFacts(title: TitleDetail): boolean {
+/** Whether anything is known of who made a title and what it is about. */
+export function hasCredits(title: TitleDetail): boolean {
   return (
     title.cast.length > 0 ||
     title.series !== null ||
     title.studio !== null ||
     title.director !== null ||
-    title.releaseDate !== null ||
-    title.runtimeMinutes !== null ||
     title.genres.length > 0
   );
+}
+
+/** Whether a title has anything in its facts list at all (the sparse title has none). */
+export function hasFacts(title: TitleDetail): boolean {
+  return hasCredits(title) || title.releaseDate !== null || title.runtimeMinutes !== null;
+}
+
+/** How much room a name takes: one line even on a phone, a line or two of large type, a few lines, more than that. */
+export type NameLength = 'line' | 'short' | 'long' | 'endless';
+
+/** Sources give names of 5 characters and of 400. A CJK character is as wide as two others. */
+export function nameLength(name: string): NameLength {
+  let width = 0;
+  for (const char of name) width += char > '\u2e7f' ? 2 : 1;
+  return width <= 28 ? 'line' : width <= 68 ? 'short' : width <= 140 ? 'long' : 'endless';
 }
 
 /** The other language's name of a title, shown under the one in the interface language; `null` when there is one name only. */

@@ -44,9 +44,10 @@ export const PREVIEW_SWITCHES = {
   /**
    * How much the sources hold. `large`: a hundred titles more, so that lists
    * have further pages. `broken`: as `large`, and the first request for each
-   * further page fails.
+   * further page fails. `long`: the titles under names as long as sources
+   * give them, some with nothing else known.
    */
-  catalogue: ['large', 'broken'],
+  catalogue: ['large', 'broken', 'long'],
   /**
    * What the backend of a milestone can do. `m8`: every capability off
    * (no browser-mode sources, verification window, subtitle library or

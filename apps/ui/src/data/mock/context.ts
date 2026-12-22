@@ -33,9 +33,11 @@ export type SourcesScenario = 'demo' | 'none' | 'error' | 'unsupported' | 'off' 
 /**
  * How much the sources hold. `demo`: the fixtures. `large`: some hundred
  * titles more, so that lists have further pages. `broken`: as `large`, but
- * the first request for each further page fails.
+ * the first request for each further page fails. `long`: the fixtures under
+ * names as long as the ones sources give (55 characters are usual, over 400
+ * happen), some with nothing else known of them.
  */
-export type CatalogueScenario = 'demo' | 'large' | 'broken';
+export type CatalogueScenario = 'demo' | 'large' | 'broken' | 'long';
 
 export interface MockApiOptions {
   /** Artificial delay for every call, ms. Default 0 (still asynchronous). */
@@ -242,6 +244,41 @@ function moreTitles(fixtures: readonly TitleRecord[]): TitleRecord[] {
   });
 }
 
+const LONG_ZH = [
+  '下着雨的夜晚末班车已经开走，那位忽然来敲门的访客说只想借一把伞，却一直坐到天亮都没有离开的故事',
+  '搬到海边小镇的第一个夏天，隔壁房间的邻居每天傍晚都会在阳台上放同一张旧唱片',
+  '【完整版】同学会结束以后只剩下两个人留在车站，十年前没有说出口的那句话终于在末班电车进站之前说了出来，而那时雪也刚好开始下了起来，谁都没有带伞',
+] as const;
+const LONG_JA = [
+  '雨の降る夜、終電がもう行ってしまったあとに突然ドアを叩いた訪問者は傘を一本借りたいだけだと言ったのに、夜が明けるまでずっと帰らなかった話',
+  '海辺の小さな町に引っ越して最初の夏、隣の部屋の人は毎日夕方になるとベランダで同じ古いレコードをかけていた',
+  '【完全版】同窓会が終わったあと駅に残ったのは二人だけで、十年前に言えなかった一言を終電がホームに入ってくる前にようやく言えたとき、ちょうど雪が降りはじめた',
+] as const;
+const LONG_EN = [
+  'The Visitor Who Knocked After the Last Train Had Gone, Asked Only to Borrow an Umbrella, and Stayed Until the Morning',
+  'The First Summer in a Small Town by the Sea, Where the Neighbour Played the Same Old Record on the Balcony Every Evening',
+  '[Complete Edition] Only Two of Them Were Left at the Station After the Reunion, and the Words Unsaid for Ten Years Came Out Just Before the Last Train Pulled In',
+] as const;
+
+/** The same titles as sources describe them: long names (one of over 400 characters), every third one with nothing more. */
+function longNames(fixtures: readonly TitleRecord[]): TitleRecord[] {
+  return fixtures.map((record, i) => {
+    const long = (names: readonly string[], name: string | undefined) => {
+      const text = `${name ?? ''} ${names[i % names.length]!}`.trim();
+      return record.id === 'JFX-251'
+        ? Array.from({ length: Math.ceil(400 / text.length) }, () => text).join(' ')
+        : text;
+    };
+    return {
+      ...record,
+      name: { zh: long(LONG_ZH, record.name.zh), ja: long(LONG_JA, record.name.ja), en: long(LONG_EN, record.name.en) },
+      ...(i % 3 === 2
+        ? { cast: [], series: null, studio: null, director: null, genres: [], runtimeMinutes: null }
+        : {}),
+    };
+  });
+}
+
 export function createMockContext(options: MockApiOptions = {}): MockContext {
   const fixtures = getFixtureCatalog();
   const latencyMs = options.latencyMs ?? 0;
@@ -257,6 +294,9 @@ export function createMockContext(options: MockApiOptions = {}): MockContext {
   );
   if (options.catalogue === 'large' || options.catalogue === 'broken') {
     for (const record of moreTitles([...records.values()])) records.set(record.id, record);
+  }
+  if (options.catalogue === 'long') {
+    for (const record of longNames([...records.values()])) records.set(record.id, record);
   }
   // Recently updated subtitles carry the date of their revision.
   for (const update of RECENT_UPDATES) {

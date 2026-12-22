@@ -13,7 +13,7 @@ import type { ActressEntry, ActressSort } from '../../data/types';
 import { Icon } from '../../design/icons';
 import { t } from '../../i18n';
 import { localizeContentText } from '../../i18n/content';
-import { formatCount } from '../../i18n/format';
+import { formatTitleCount } from '../../i18n/format';
 import { needsVerification } from '../../lib/apiErrors';
 import { nextBatch } from '../../lib/batch';
 import { useKept } from '../../lib/kept';
@@ -81,7 +81,7 @@ function ActressCard({
       <div className={styles.meta}>
         <span className={styles.name}>{displayName}</span>
         {entry.workCount !== undefined && entry.workCount > 0 && (
-          <span className={`${styles.count} num`}>{t('unit.titles', { n: formatCount(entry.workCount) })}</span>
+          <span className={`${styles.count} num`}>{formatTitleCount(entry.workCount)}</span>
         )}
       </div>
     </Link>
@@ -205,7 +205,7 @@ export default function ActressesScreen() {
         <div className={styles.grid} aria-busy="true">
           {Array.from({ length: 12 }, (_, index) => (
             <div key={index} className={styles.skeletonCard}>
-              <Skeleton radius="lg" height="220px" />
+              <Skeleton radius="lg" className={styles.skeletonPortrait} />
               <Skeleton width="72%" height="14px" />
               <Skeleton width="42%" height="12px" />
             </div>

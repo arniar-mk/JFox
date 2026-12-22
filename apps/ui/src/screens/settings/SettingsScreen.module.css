@@ -205,7 +205,7 @@
   }
 }
 
-@media (max-width: 859.98px) {
+@media (max-width: 859.98px), (max-width: 1023.98px) and (max-height: 480px) {
   .columns,
   .column {
     row-gap: var(--s-8);

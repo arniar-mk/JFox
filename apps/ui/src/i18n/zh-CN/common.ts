@@ -26,7 +26,9 @@ export const common = {
 
   'search.label': '搜索',
   'search.placeholder.live-action': '搜索片名、番号，或直接描述想看的',
+  'search.placeholder.short.live-action': '搜索片名、番号或演员',
   'search.placeholder.animation': '搜索片名，或直接描述想看的',
+  'search.placeholder.short.animation': '搜索片名或声优',
   'search.clear': '清除',
 
   'incognito.label': '无痕模式',
@@ -63,6 +65,7 @@ export const common = {
   'unit.seasonEpisode': '第 {s} 季第 {n} 集',
   'unit.special': '特别篇',
   'unit.titles': '{n} 部',
+  'unit.titles.one': '1 部',
   'unit.seconds': '{n} 秒',
   'date.monthDay': '{m} 月 {d} 日',
   'date.full': '{y} 年 {m} 月 {d} 日',

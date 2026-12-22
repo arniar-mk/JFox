@@ -16,6 +16,7 @@
 }
 
 .sourceTab {
+  composes: target from '../../design/touch.module.css';
   appearance: none;
   display: inline-flex;
   align-items: center;

@@ -114,6 +114,11 @@ export function formatCount(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }
 
+/** `3 部`, `1 title`, `1,024 titles` */
+export function formatTitleCount(n: number): string {
+  return n === 1 ? t('unit.titles.one') : t('unit.titles', { n: formatCount(n) });
+}
+
 /** `46 MB` */
 export function formatBytes(bytes: number): string {
   const units = ['B', 'KB', 'MB', 'GB'];

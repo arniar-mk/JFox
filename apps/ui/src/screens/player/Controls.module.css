@@ -262,3 +262,18 @@
   width: 28px;
   height: 28px;
 }
+
+/* The narrowest phones: every button keeps its size, the room between them goes. */
+@media (max-width: 349.98px) {
+  .side,
+  .prominent {
+    gap: 0;
+  }
+  .prominent {
+    margin: 0;
+  }
+  .prominent .play {
+    width: 48px;
+    height: 48px;
+  }
+}

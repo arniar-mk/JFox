@@ -19,5 +19,7 @@ export default defineConfig({
     exclude: ['**/node_modules/**', '**/dist/**', '**/._*'],
     // The property tests take seconds, and several times that on a busy or a small machine.
     testTimeout: 30_000,
+    // A style sheet read as text is the text (`lib/compact.test.ts`); all others stay empty.
+    css: { include: /\.css\?raw$/ },
   },
 });

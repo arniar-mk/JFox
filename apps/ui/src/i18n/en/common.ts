@@ -26,7 +26,9 @@ export const common: Readonly<Record<keyof typeof zh, string>> = {
 
   'search.label': 'Search',
   'search.placeholder.live-action': 'Search titles, codes, or describe what you want',
+  'search.placeholder.short.live-action': 'Titles, codes or people',
   'search.placeholder.animation': 'Search titles, or describe what you want',
+  'search.placeholder.short.animation': 'Titles or people',
   'search.clear': 'Clear',
 
   'incognito.label': 'Incognito',
@@ -63,6 +65,7 @@ export const common: Readonly<Record<keyof typeof zh, string>> = {
   'unit.seasonEpisode': 'S{s} E{n}',
   'unit.special': 'Special',
   'unit.titles': '{n} titles',
+  'unit.titles.one': '1 title',
   'unit.seconds': '{n} s',
   'date.monthDay': '{m} {d}',
   'date.full': '{m} {d}, {y}',

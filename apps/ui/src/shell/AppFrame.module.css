@@ -54,7 +54,7 @@
   transform: none;
 }
 
-@media (max-width: 859.98px) {
+@media (max-width: 859.98px), (max-width: 1023.98px) and (max-height: 480px) {
   .column {
     margin-left: 0;
     padding-bottom: calc(var(--tabbar-h) + var(--shell-inset) + var(--s-10) + var(--safe-bottom));

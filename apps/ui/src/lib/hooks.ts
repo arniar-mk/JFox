@@ -2,8 +2,12 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Re
 import { isUnavailable } from './apiErrors';
 import { connection } from './connection';
 
-/** Below this width the layout is compact: tab bar instead of sidebar. Mirrors tokens.css. */
-export const COMPACT_QUERY = '(max-width: 859.98px)';
+/**
+ * Where the layout is compact, with a tab bar instead of the sidebar: below
+ * 860px, and on a large phone held sideways, which is wide enough for the
+ * sidebar but too low for it. Mirrors tokens.css.
+ */
+export const COMPACT_QUERY = '(max-width: 859.98px), (max-width: 1023.98px) and (max-height: 480px)';
 
 export function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(

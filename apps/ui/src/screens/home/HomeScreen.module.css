@@ -7,6 +7,7 @@
 }
 
 .sourcePill {
+  composes: target from '../../design/touch.module.css';
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -328,6 +329,7 @@
 }
 
 .viewAllLink {
+  composes: target from '../../design/touch.module.css';
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -413,6 +415,19 @@
   }
 }
 
+/* A phone held sideways: the lead and what it is played with fit under the top bar. */
+@media (max-width: 1023.98px) and (max-height: 480px) {
+  .bento {
+    padding-top: var(--s-3);
+  }
+  .spotlight {
+    min-height: 224px;
+  }
+  .topItem:nth-child(n + 4) {
+    display: none;
+  }
+}
+
 @media (max-width: 680px) {
   .shortcutGroup {
     column-gap: var(--s-1h);
@@ -422,7 +437,21 @@
   }
   .bento {
     grid-template-columns: minmax(0, 1fr);
-    padding-top: var(--s-2);
+    padding-top: var(--s-3);
+  }
+  /* One line of sources, however many: a finger moves it. */
+  .sourceBar {
+    flex-wrap: nowrap;
+    margin: 0 calc(-1 * var(--page-pad-end)) 0 calc(-1 * var(--page-pad-start));
+    padding: var(--s-2h) var(--page-pad-end) 0 var(--page-pad-start);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sourceBar::-webkit-scrollbar {
+    display: none;
+  }
+  .sourcePill {
+    flex: none;
   }
   .spotlight {
     min-height: clamp(224px, 58vw, 300px);
@@ -431,11 +460,23 @@
     padding: var(--s-5);
   }
   .topItem {
-    grid-template-columns: 19px 76px minmax(0, 1fr);
+    grid-template-columns: 19px 88px minmax(0, 1fr);
     gap: var(--s-3);
   }
-  .topList[data-expanded='false'] .topItem:not(:first-child),
-  .bento[role='status'] .topPanel > :nth-child(n + 3) {
+  .topTitle {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    font-size: var(--text-md);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .topMeta {
+    font-size: var(--text-sm);
+  }
+  .topList[data-expanded='false'] .topItem:nth-child(n + 4),
+  .bento[role='status'] .topPanel > :nth-child(n + 5) {
     display: none;
   }
   .expand {

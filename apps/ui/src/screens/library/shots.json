@@ -1,4 +1,5 @@
 {
+  "library-long": "?catalogue=long&seed=many#/library",
   "library-animation": "?kinds=all&kind=animation#/library",
   "library-first-run": "?seed=empty&sources=none#/library",
   "library-loading": "?latency=hold#/library",

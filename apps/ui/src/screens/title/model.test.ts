@@ -7,9 +7,11 @@ import { EMPTY_USER_STATE, type Progress, type UserState } from '../../state/use
 import {
   alignmentOf,
   bandFacts,
+  hasCredits,
   hasFacts,
   inPhrase,
   leadInDifference,
+  nameLength,
   originalName,
   pickStream,
   pickTarget,
@@ -117,6 +119,33 @@ describe('the episode the page plays', () => {
     expect(target.episode?.label).toBe('OVA 1');
     expect(target.subtitles).toBeNull();
     expect(target.durationMs).toBe(42 * 60_000);
+  });
+});
+
+describe('how much room a name takes', () => {
+  it('counts a Chinese or Japanese character as two others', () => {
+    expect(nameLength('夜の駅')).toBe('line');
+    expect(nameLength('一'.repeat(14))).toBe('line');
+    expect(nameLength('一'.repeat(15))).toBe('short');
+    expect(nameLength('a'.repeat(28))).toBe('line');
+    expect(nameLength('a'.repeat(29))).toBe('short');
+  });
+
+  it('goes on to the names of real sources', () => {
+    expect(nameLength('一'.repeat(55))).toBe('long');
+    expect(nameLength('一'.repeat(111))).toBe('endless');
+    expect(nameLength('a'.repeat(400))).toBe('endless');
+  });
+});
+
+describe('what is known of a title', () => {
+  it('tells who made it from when it came out and how long it is', () => {
+    const known = detail('JFX-204');
+    const bare: TitleDetail = { ...known, cast: [], series: null, studio: null, director: null, genres: [] };
+    expect(hasCredits(known)).toBe(true);
+    expect(hasCredits(bare)).toBe(false);
+    expect(hasFacts(bare)).toBe(true);
+    expect(hasFacts({ ...bare, releaseDate: null, runtimeMinutes: null })).toBe(false);
   });
 });
 

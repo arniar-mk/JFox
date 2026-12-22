@@ -54,7 +54,7 @@
   display: block;
 }
 
-/* Two sizes on a card: the name, and the line under it. Each keeps to one line. */
+/* Two sizes on a card: the name, and the line under it. Each keeps to one line; on a phone the name has two. */
 .name,
 .meta {
   padding: 0 2px;
@@ -73,6 +73,20 @@
   margin-top: 3px;
   color: var(--fg-dim);
   font-size: var(--text-xs);
+}
+
+/* A card half a phone wide shows ten characters to a line; names are five times that. */
+@media (max-width: 680px) {
+  .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    margin-top: var(--s-2h);
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .skeletonTitle {

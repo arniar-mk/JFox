@@ -1,4 +1,10 @@
 {
+  "title-long": { "hash": "?catalogue=long#/title/JFX-204", "sideways": true },
+  "title-endless": "?catalogue=long#/title/JFX-251",
+  "title-endless-open": {
+    "hash": "?catalogue=long#/title/JFX-251",
+    "click": "[data-title-head] button[aria-expanded]"
+  },
   "title-streams": {
     "hash": "#/title/JFX-204",
     "scrollTo": "#title-subtitles",

@@ -19,9 +19,10 @@
   column-gap: var(--s-7);
 }
 
+/* Beside a name that is taller than it, the poster starts where the name does. */
 .poster {
   grid-area: poster;
-  align-self: end;
+  align-self: start;
 }
 /* A copy of it is on its way here from the card that was pressed (lib/openTitle.ts). */
 :global(html[data-cover-flight]) .poster {
@@ -39,17 +40,54 @@
   font-weight: 500;
 }
 
+/* Sources give names of 5 characters and of 400: the longer the name, the smaller its type. */
 .name {
+  --size: var(--text-display);
+  --lines: 5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  line-clamp: var(--lines);
+  overflow: hidden;
   margin: var(--s-1) 0 var(--s-1h);
-  font: 700 var(--text-display) / var(--leading-tight) var(--font-display);
+  font: 700 var(--size) / var(--leading-tight) var(--font-display);
   letter-spacing: var(--tracking-display);
   text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.name[data-length='long'] {
+  --size: 30px;
+  line-height: 1.24;
+}
+.name[data-length='endless'] {
+  --size: 22px;
+  line-height: var(--leading-snug);
+  letter-spacing: var(--tracking-heading);
+}
+.name[data-open] {
+  display: block;
 }
 
-.original {
+/* Under the name: the code and the dates in the compact layout, and the button that opens a name cut short. */
+.under {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--control-sm);
+}
+/* Its mark stands on the page's edge, not the space around it. */
+.unfold {
+  margin-right: -6px;
   color: var(--fg-dim);
-  font-size: var(--text-lg);
-  line-height: var(--leading-snug);
+}
+.unfold:first-child {
+  margin-left: -6px;
+}
+.unfold svg {
+  transition: transform var(--dur) var(--ease);
+}
+.unfolded svg {
+  transform: rotate(180deg);
 }
 
 /* Facts: two lines of label and value, people first. Each wraps on its own where it has to. */
@@ -201,35 +239,123 @@
     grid-template-columns: clamp(200px, 34cqw, 320px) minmax(0, 1fr);
   }
 }
-/* Small: a smaller poster beside the name; the actions come next, then the facts across the whole width. */
+/*
+ * The compact layout has no back button above the poster: that is in the top
+ * bar. What to do comes before who made it, so that it stands on the screen.
+ */
+@media (max-width: 859.98px), (max-width: 1023.98px) and (max-height: 480px) {
+  .top {
+    padding-top: var(--s-2);
+  }
+  .head {
+    grid-template-areas:
+      'poster names'
+      'poster actions'
+      'poster facts';
+    grid-template-rows: auto auto 1fr;
+  }
+  .names {
+    align-self: start;
+  }
+  .actions {
+    margin-top: var(--s-4);
+  }
+  .name[data-length='long'] {
+    --size: 24px;
+  }
+  .name[data-length='endless'] {
+    --size: 20px;
+  }
+}
+
+@media (max-width: 1023.98px) and (max-height: 480px) {
+  .head.portrait {
+    grid-template-columns: 164px minmax(0, 1fr);
+  }
+}
+
+/*
+ * Small: the poster across the whole width, then the name, what to do with
+ * it, and who made it. A portrait poster would fill the screen by itself: it
+ * stays small, with the name beside it.
+ */
 @container (max-width: 559.98px) {
   .head {
-    grid-template-columns: 140px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'poster'
+      'names'
+      'actions'
+      'facts';
+    grid-template-rows: none;
+  }
+  .names {
+    margin-top: var(--s-4);
+  }
+  .head.portrait {
+    grid-template-columns: 124px minmax(0, 1fr);
     grid-template-areas:
       'poster names'
       'actions actions'
       'facts facts';
-    grid-template-rows: auto auto auto;
     column-gap: var(--s-4);
   }
-  /* Two columns of label and value. A fact with more to say than half the width holds takes the whole line. */
+  .portrait .names {
+    margin-top: 0;
+  }
+  .name {
+    --lines: 4;
+    margin: 0 0 var(--s-1);
+  }
+  .name[data-length='line'] {
+    --size: 26px;
+  }
+  .name:not([data-length='line']) {
+    --size: var(--text-xl);
+    line-height: var(--leading-snug);
+    letter-spacing: var(--tracking-heading);
+    text-wrap: wrap;
+  }
+  .kicker {
+    flex: 1;
+  }
+
+  .play {
+    flex: 1;
+  }
+
+  /* One fact to a line, the names at one edge and the follow buttons at the other. */
   .facts {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--s-4);
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: var(--s-5);
     margin-top: var(--s-4);
   }
-  .factRow {
+  .factRow,
+  .fact {
     display: contents;
   }
-  .wide {
-    grid-column: 1 / -1;
+  .factLabel {
+    line-height: 44px;
   }
-}
-
-@media (max-width: 859.98px) {
-  .back {
-    padding: 0 0 var(--s-3);
+  .factValue {
+    flex-flow: column nowrap;
+    align-items: stretch;
+    justify-content: center;
+    gap: 0;
+    min-height: 44px;
+  }
+  .factValue > .followable {
+    justify-content: space-between;
+    min-height: 44px;
+  }
+  /* The mark, not the button around it, stands on the page's edge. */
+  .factValue > .followable .followBtn {
+    margin-right: -9px;
+    opacity: 0.64;
+  }
+  .genres {
+    padding-block: 11px;
   }
 }
 
@@ -238,4 +364,7 @@
 }
 .skeletonLine {
   margin: var(--s-2) 0 var(--s-3);
+}
+.skeletonPlay {
+  min-width: 136px;
 }

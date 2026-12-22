@@ -186,8 +186,11 @@ html[data-shell='desktop'][data-platform='win32']:not([data-window='fullscreen']
   }
 }
 
-/* Compact layout: below 860px the sidebar becomes a bottom tab bar. */
-@media (max-width: 859.98px) {
+/*
+ * Compact layout: the sidebar becomes a bottom tab bar. Below 860px, and on a
+ * large phone held sideways: wide enough for the sidebar, but too low for it.
+ */
+@media (max-width: 859.98px), (max-width: 1023.98px) and (max-height: 480px) {
   :root {
     --text-display: 32px;
     --text-2xl: 24px;
@@ -195,6 +198,13 @@ html[data-shell='desktop'][data-platform='win32']:not([data-window='fullscreen']
     --page-pad-start: 16px;
     --page-pad-end: 16px;
     --gutter: 14px;
+  }
+}
+
+/* A phone held sideways has no height to spare. */
+@media (max-width: 1023.98px) and (max-height: 480px) {
+  :root {
+    --tabbar-h: 46px;
   }
 }
 

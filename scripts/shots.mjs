@@ -41,7 +41,9 @@
  *                 combine with --scale=2 to inspect details
  *   --scale=2     device pixel ratio (default 1). Judge the translucent material at 1:
  *                 without a GPU, Chrome can skip backdrop blur at higher ratios
- *   --only=phone  one viewport only (desktop | phone | sideways)
+ *   --only=phone  one viewport only (desktop | phone | sideways); `sideways` asked
+ *                 for by name shoots every state it is given
+ *   --phone=360x740  the phone's size (default 390x844); `sideways` is the same phone turned
  *   --dist=<dir>  screenshot an existing build instead of building
  *   --list        print the registered routes and exit
  *
@@ -200,6 +202,17 @@ const clip = flags.has('clip') ? String(flags.get('clip')).split(',').map(Number
 if (clip && (clip.length !== 4 || clip.some((n) => !Number.isFinite(n)))) {
   console.error('--clip needs four numbers: x,y,width,height');
   process.exit(2);
+}
+const phone = /^(\d{3,4})x(\d{3,4})$/.exec(String(flags.get('phone') ?? ''));
+if (flags.has('phone') && !phone) {
+  console.error('--phone needs a size: 360x740');
+  process.exit(2);
+}
+if (phone) {
+  const size = { width: Number(phone[1]), height: Number(phone[2]) };
+  const turned = { width: size.height, height: size.width };
+  Object.assign(VIEWPORTS.phone, size, { screen: size });
+  Object.assign(VIEWPORTS.sideways, turned, { screen: turned });
 }
 const viewports = Object.entries(VIEWPORTS).filter(([name]) => !only || only === name);
 if (viewports.length === 0) {
@@ -566,7 +579,10 @@ try {
   const cdp = await Protocol.connect(await devtoolsEndpoint());
   for (const [name, state] of targets) {
     for (const [viewportName, viewport] of viewports) {
-      if (state.only ? state.only !== viewportName : viewportName === 'sideways' && !state.sideways) continue;
+      if (
+        state.only ? state.only !== viewportName : viewportName === 'sideways' && !state.sideways && only !== 'sideways'
+      )
+        continue;
       const file = join(outDir, `${name}-${viewportName}.png`);
       const problems = await capture(cdp, state, viewport, file);
       console.log(file);

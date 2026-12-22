@@ -33,6 +33,9 @@ import { useLibraryTitles } from '../library/useLibraryTitles';
 import styles from './HomeScreen.module.css';
 import { homeLayout, SHELF_FROM, type ShelfPage } from './layout';
 
+/** How many of today's titles a phone shows until 展开 is pressed (HomeScreen.module.css hides the others). */
+const TOP_SHORT = 3;
+
 /** How many titles 接着看 lists after the one the page opens with. */
 const CONTINUE_LIMIT = 12;
 
@@ -759,7 +762,7 @@ function TopFivePanel({ items }: { items: readonly TitleSummary[] }) {
     <aside className={styles.topPanel} aria-labelledby="home-top5">
       <div className={styles.topHeading}>
         <h2 id="home-top5">{t('home.todayHot')}</h2>
-        {items.length > 1 && (
+        {items.length > TOP_SHORT && (
           <button
             className={styles.expand}
             type="button"

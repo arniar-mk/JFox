@@ -9,7 +9,7 @@
 .item {
   /* A landscape thumbnail: 88 by 50 at desktop width. */
   --cover-w: 88px;
-  --cover-w-compact: 80px;
+  --cover-w-compact: 88px;
   display: flex;
   align-items: center;
   border-radius: var(--r-lg);
@@ -108,19 +108,28 @@
   }
 }
 
-/* Narrow (phone): cover, then name over code, runtime at the end. */
+/*
+ * Narrow (phone): the name has the width beside the cover to itself, two
+ * lines of it, and what stood at the end of the row follows the code under it.
+ */
 @container (max-width: 520px) {
   .row {
-    grid-template-columns: 16px var(--cover-w-compact) minmax(0, 1fr) auto;
-    grid-template-areas: 'rank cover main end';
-    column-gap: var(--s-3);
-    row-gap: 9px;
+    grid-template-columns: 28px calc(var(--cover-w-compact) + var(--s-3)) auto minmax(0, 1fr);
+    grid-template-areas:
+      'rank cover name name'
+      'rank cover code end';
+    gap: 2px 0;
     min-height: 0;
     padding-block: var(--s-2h);
   }
   .unranked {
-    grid-template-columns: var(--cover-w-compact) minmax(0, 1fr) auto;
-    grid-template-areas: 'cover main end';
+    grid-template-columns: calc(var(--cover-w-compact) + var(--s-3)) auto minmax(0, 1fr);
+    grid-template-areas:
+      'cover name name'
+      'cover code end';
+  }
+  .item:has(.actions) .row {
+    padding-right: 0;
   }
   .rank {
     grid-area: rank;
@@ -130,13 +139,30 @@
     width: var(--cover-w-compact);
   }
   .main {
-    grid-area: main;
-    align-self: center;
+    display: contents;
+  }
+  .name {
+    grid-area: name;
+    align-self: end;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .code {
+    grid-area: code;
+    align-self: start;
   }
   .end {
     grid-area: end;
-    align-self: center;
-    padding-top: 1px;
+    align-self: start;
     font-size: var(--text-sm);
+    text-align: left;
+  }
+  .main:has(.code) ~ .end:not(:empty)::before {
+    content: '\00a0·\00a0';
   }
 }

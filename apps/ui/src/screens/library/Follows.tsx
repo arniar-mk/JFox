@@ -11,6 +11,7 @@ import { useApi } from '../../data/ApiContext';
 import { sameFollow, type ContentKind, type FollowKind, type FollowTarget } from '../../data/types';
 import { t, tKind } from '../../i18n';
 import { followLabel } from '../../i18n/content';
+import { formatTitleCount } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { useAsync, useMediaQuery, useStable } from '../../lib/hooks';
 import { Link } from '../../lib/navigation';
@@ -157,7 +158,7 @@ export function Follows({ follows, kind, id }: FollowsProps) {
                           <span className={styles.dot} aria-hidden="true">
                             ·
                           </span>
-                          <span className="num">{t('unit.titles', { n: count })}</span>
+                          <span className="num">{formatTitleCount(count)}</span>
                         </>
                       )}
                     </span>

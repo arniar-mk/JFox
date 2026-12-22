@@ -11,12 +11,12 @@
 }
 
 /* Beside the sidebar the toast centres on the content, not on the window. */
-@media (min-width: 860px) {
+@media (min-width: 1024px), (min-width: 860px) and (min-height: 480.02px) {
   :global(html:not([data-immersive])) .region {
     left: calc(var(--shell-inset) * 2 + var(--sidebar-w));
   }
 }
-@media (max-width: 859.98px) {
+@media (max-width: 859.98px), (max-width: 1023.98px) and (max-height: 480px) {
   .region {
     bottom: calc(var(--tabbar-h) + var(--s-6) + var(--safe-bottom));
   }

@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
-import { Cover, coverRatioFor } from '../../components/Cover';
+import { Cover, coverRatioFor, ratioValue } from '../../components/Cover';
 import { IconButton } from '../../components/IconButton';
 import { MetaLine } from '../../components/MetaLine';
 import { Skeleton } from '../../components/Skeleton';
@@ -17,7 +17,7 @@ import { TITLE_HEAD_ATTRIBUTE } from '../../lib/openTitle';
 import { href } from '../../lib/routes';
 import { useUserState, useUserStore } from '../../state/UserStoreContext';
 import { isFavourite, isFollowing } from '../../state/userStore';
-import { hasFacts, inPhrase, type PlayTarget } from './model';
+import { hasCredits, hasFacts, inPhrase, nameLength, type PlayTarget } from './model';
 import styles from './TitleHeader.module.css';
 
 export interface TitleHeaderProps {
@@ -33,13 +33,15 @@ export interface TitleHeaderProps {
 /**
  * The head of the title page: the poster, one shelf column wide like Home's
  * lead, and beside it what the work is called, who made it and what to do
- * with it: play it, keep it. Whatever a title lacks is left out, so a work with
- * a name and nothing else still stands.
+ * with it: play it, keep it. On a phone the poster takes the whole width and
+ * the rest stands under it, the button that plays first. Whatever a title
+ * lacks is left out, so a work with a name and nothing else still stands.
  */
 export function TitleHeader({ title, target, streamId, playable }: TitleHeaderProps) {
   const store = useUserStore();
   const state = useUserState();
   const toast = useToast();
+  const compact = useCompact();
   const favourite = isFavourite(state, title.id);
   const { kind } = title;
 
@@ -53,10 +55,10 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
     <div className={styles.top}>
       <BackButton />
 
-      <div className={styles.head} {...HEAD}>
+      <div className={cx(styles.head, isPortrait(title) && styles.portrait)} {...HEAD}>
         <Identity title={title} />
 
-        {hasFacts(title) && (
+        {(compact ? hasCredits(title) : hasFacts(title)) && (
           <div className={styles.facts}>
             <dl className={styles.factRow}>
               {title.cast.length > 0 && (
@@ -83,12 +85,13 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
               )}
             </dl>
             <dl className={styles.factRow}>
-              {title.releaseDate && (
+              {/* In the compact layout both stand under the name (Identity). */}
+              {!compact && title.releaseDate && (
                 <Fact label={tKind('meta.released', kind)} numeric>
                   {formatDate(title.releaseDate)}
                 </Fact>
               )}
-              {title.runtimeMinutes !== null && (
+              {!compact && title.runtimeMinutes !== null && (
                 <Fact label={t('meta.runtime')} numeric>
                   {formatRuntime(title.runtimeMinutes)}
                 </Fact>
@@ -104,6 +107,8 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
                         label={genreLabel(genre)}
                         title={title}
                         className={styles.genre}
+                        // Up to twenty of them: on a phone the names alone, and Find offers to follow the one opened.
+                        followable={!compact}
                       />
                     ))}
                   </span>
@@ -118,6 +123,7 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
             variant="primary"
             size="lg"
             icon="play"
+            className={styles.play}
             disabled={!playable}
             // No time in the link: the player goes on from the progress it keeps (继续播放), or starts (播放).
             href={href.play(title.id, { episode: target.ref.episodeId, stream: streamId })}
@@ -141,30 +147,85 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
 /** Where the cover that opened the page lands (lib/openTitle.ts). */
 const HEAD = { [TITLE_HEAD_ATTRIBUTE]: '' };
 
-/** What the card that opened the page already said: the cover, the code and the name. */
+/** A poster taller than it is wide keeps the name beside it on a phone too. */
+function isPortrait({ kind }: Pick<TitleSummary, 'kind'>): boolean {
+  return ratioValue(coverRatioFor(kind)) < 1;
+}
+
+/**
+ * What the card that opened the page already said: the cover, the name, the
+ * code. The longer the name the smaller its type, and one that is longer than
+ * a few lines opens in full with the button after it.
+ */
 function Identity({ title }: { title: TitleSummary }) {
+  const compact = useCompact();
+  const name = titleName(title);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const element = heading.current;
+    if (!element || open) return;
+    const measure = () => setCut(element.scrollHeight > element.clientHeight + 4);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [name, open]);
+
+  const meta = (
+    <MetaLine
+      size="sm"
+      separator={compact ? 'dot' : 'space'}
+      className={styles.kicker}
+      items={[
+        title.code && { text: <span className="selectable">{title.code}</span>, numeric: true },
+        title.episodeCount !== null && { text: t('unit.episodes', { n: title.episodeCount }), numeric: true },
+        compact && title.releaseDate && { text: formatDate(title.releaseDate), numeric: true },
+        compact && title.runtimeMinutes !== null && { text: formatRuntime(title.runtimeMinutes), numeric: true },
+      ]}
+    />
+  );
   return (
     <>
       <Cover cover={title.cover} seed={title.id} ratio={coverRatioFor(title.kind)} eager className={styles.poster} />
       <div className={styles.names}>
-        <MetaLine
-          size="sm"
-          className={styles.kicker}
-          items={[
-            title.code && { text: <span className="selectable">{title.code}</span>, numeric: true },
-            title.episodeCount !== null && { text: t('unit.episodes', { n: title.episodeCount }), numeric: true },
-          ]}
-        />
-        <h1 className={styles.name} lang={titleDisplayLang(title.name)}>
-          {titleName(title)}
+        {!compact && meta}
+        <h1
+          ref={heading}
+          id="title-name"
+          className={styles.name}
+          lang={titleDisplayLang(title.name)}
+          data-length={nameLength(name)}
+          data-open={open ? '' : undefined}
+        >
+          {name}
         </h1>
+        {(compact || cut) && (
+          <div className={styles.under}>
+            {compact && meta}
+            {cut && (
+              <IconButton
+                variant="plain"
+                size="sm"
+                icon="chevronDown"
+                className={cx(styles.unfold, open && styles.unfolded)}
+                label={t(open ? 'title.name.less' : 'title.name.more')}
+                aria-expanded={open}
+                aria-controls="title-name"
+                onClick={() => setOpen(!open)}
+              />
+            )}
+          </div>
+        )}
       </div>
     </>
   );
 }
 
-/** Back to where the viewer came from; Home when the app opened on this page. */
+/** Back to where the viewer came from; Home when the app opened on this page. The compact layout has it in the top bar. */
 export function BackButton() {
+  if (useCompact()) return null;
   return (
     <div className={styles.back}>
       <IconButton icon="chevronLeft" label={t('action.back')} tooltip="right" onClick={() => goBack(href.home())} />
@@ -174,28 +235,34 @@ export function BackButton() {
 
 /** The head while the title loads: the same grid, with what is `known` of it and placeholders for the rest. */
 export function TitleHeaderSkeleton({ known }: { known: TitleSummary | null }) {
+  const compact = useCompact();
   return (
     <div className={styles.top}>
       <BackButton />
-      <div className={styles.head} {...HEAD}>
+      <div className={cx(styles.head, known && isPortrait(known) && styles.portrait)} {...HEAD}>
         {known ? (
           <Identity title={known} />
         ) : (
           <>
             <Skeleton ratio={coverRatioFor('live-action')} radius="lg" className={styles.poster} />
             <div className={styles.names}>
-              <Skeleton width={64} height={13} />
+              {!compact && <Skeleton width={64} height={13} />}
               <Skeleton width="min(100%, 260px)" height={44} radius="md" className={styles.skeletonName} />
-              <Skeleton width="min(100%, 150px)" height={15} />
+              <Skeleton width={compact ? 'min(100%, 200px)' : 'min(100%, 150px)'} height={15} />
             </div>
           </>
         )}
-        <div className={styles.facts}>
-          <Skeleton width="min(100%, 440px)" height={14} className={styles.skeletonLine} />
-          <Skeleton width="min(100%, 320px)" height={14} className={styles.skeletonLine} />
-        </div>
+        {!compact && (
+          <div className={styles.facts}>
+            <Skeleton width="min(100%, 440px)" height={14} className={styles.skeletonLine} />
+            <Skeleton width="min(100%, 320px)" height={14} className={styles.skeletonLine} />
+          </div>
+        )}
         <div className={styles.actions}>
-          <Skeleton width={136} height={42} radius="full" />
+          <div className={cx(styles.play, styles.skeletonPlay)}>
+            <Skeleton height={42} radius="full" />
+          </div>
+          <Skeleton width={42} height={42} radius="full" />
         </div>
       </div>
     </div>
@@ -238,12 +305,15 @@ function Followable({
   label,
   title,
   className,
+  followable = true,
 }: {
   kind: FollowKind;
   name: string;
   label?: string;
   title: TitleDetail;
   className?: string;
+  /** False: the name alone. */
+  followable?: boolean;
 }) {
   const displayName = label ?? name;
   const store = useUserStore();
@@ -255,19 +325,21 @@ function Followable({
   return (
     <span className={cx(styles.followable, className)}>
       <FindLink token={{ type: kind, value: name }}>{displayName}</FindLink>
-      <IconButton
-        variant="plain"
-        size={compact ? 'md' : 'sm'}
-        className={cx(styles.followBtn, following && styles.followBtnActive)}
-        icon={following ? 'check' : 'plus'}
-        label={t(following ? 'title.unfollow' : 'title.follow', { name: displayName })}
-        pressed={following}
-        pressedLook="glyph"
-        onClick={() => {
-          store.setFollowing({ kind, name, contentKind: title.kind }, !following);
-          toast(t(following ? 'title.unfollowed' : 'title.followed', { name: displayName }));
-        }}
-      />
+      {followable && (
+        <IconButton
+          variant="plain"
+          size={compact ? 'md' : 'sm'}
+          className={cx(styles.followBtn, following && styles.followBtnActive)}
+          icon={following ? 'check' : 'plus'}
+          label={t(following ? 'title.unfollow' : 'title.follow', { name: displayName })}
+          pressed={following}
+          pressedLook="glyph"
+          onClick={() => {
+            store.setFollowing({ kind, name, contentKind: title.kind }, !following);
+            toast(t(following ? 'title.unfollowed' : 'title.followed', { name: displayName }));
+          }}
+        />
+      )}
     </span>
   );
 }

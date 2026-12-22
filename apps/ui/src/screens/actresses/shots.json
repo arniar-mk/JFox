@@ -1,4 +1,5 @@
 {
+  "actresses": { "hash": "#/actresses", "sideways": true },
   "actresses-needs-verification": "?backend=m8&sources=verify#/actresses",
   "actresses-more-failed": {
     "hash": "?catalogue=broken#/actresses",

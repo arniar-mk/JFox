@@ -175,13 +175,9 @@ function HistoryRow({
       saysWatched
       trailing={
         <span className={styles.when}>
-          {latest.completed && <span>{t('episode.watched')}</span>}
+          {latest.completed && <span className={styles.whenDone}>{t('episode.watched')}</span>}
           {resumable && (
-            <>
-              <span className={styles.whenFull}>{t('band.position', { time: formatClock(latest.positionMs) })}</span>
-              {/* Where a line is narrow, the bar on the cover says "watched to"; the time alone is enough. */}
-              <span className={styles.whenShort}>{formatClock(latest.positionMs)}</span>
-            </>
+            <span className={styles.whenPlace}>{t('band.position', { time: formatClock(latest.positionMs) })}</span>
           )}
           {watchedAt && <span className={styles.whenDate}>{watchedAt}</span>}
         </span>

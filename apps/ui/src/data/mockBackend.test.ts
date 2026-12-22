@@ -489,6 +489,16 @@ describe('home the M8 way', () => {
     expect(next.latest).toHaveLength(12);
   });
 
+  it('can name its titles as long as real sources do, and know little of some', async () => {
+    const plain = await make({}).getTitles(['JFX-204', 'JFX-251', 'JFX-231']);
+    const long = await make({ catalogue: 'long' }).getTitles(['JFX-204', 'JFX-251', 'JFX-231']);
+    expect(long.map((t) => t.id)).toEqual(plain.map((t) => t.id));
+    const length = (title: (typeof long)[number]) => title.name.zh?.length ?? 0;
+    expect(length(long[0]!)).toBeGreaterThan(40);
+    expect(length(long[1]!)).toBeGreaterThan(400);
+    expect(long.some((t) => t.cast.length === 0 && t.runtimeMinutes === null)).toBe(true);
+  });
+
   it('can refuse each further page once', async () => {
     const api = make({ catalogue: 'broken' });
     const { nextCursor } = await api.getHomeFeed({ kind: 'live-action', signals: nobody });

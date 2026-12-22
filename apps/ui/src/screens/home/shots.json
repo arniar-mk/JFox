@@ -1,4 +1,5 @@
 {
+  "home-long": { "hash": "?catalogue=long#/", "sideways": true },
   "home-animation": "?kinds=all&kind=animation#/",
   "home-continue": "?seed=several#/",
   "home-continue-many": "?seed=many#/",

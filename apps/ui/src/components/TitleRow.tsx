@@ -68,7 +68,8 @@ export interface TitleRowProps {
 
 /**
  * A title as a row: rank, a small cover with how far it was watched, name and
- * code, cast, runtime. A narrow container leaves the cast out. Must be a
+ * code, cast, runtime. A narrow container leaves the cast out; on a phone the
+ * name has two lines, and the runtime follows the code under it. Must be a
  * child of `TitleList`.
  */
 export function TitleRow({
