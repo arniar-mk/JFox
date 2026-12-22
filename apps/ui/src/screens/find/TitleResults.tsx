@@ -4,7 +4,7 @@ import { Button } from '../../components/Button';
 import { coverRatioFor } from '../../components/Cover';
 import { EmptyState } from '../../components/EmptyState';
 import { Grid } from '../../components/Shelf';
-import { HomeCardSkeleton, TitleCard } from '../../components/TitleCard';
+import { TitleCard, TitleCardSkeleton } from '../../components/TitleCard';
 import type { FilterToken, TitleSearchResult, TitleSummary } from '../../data/types';
 import { t } from '../../i18n';
 import { formatCount } from '../../i18n/format';
@@ -91,7 +91,7 @@ export function TitleResults(props: TitleResultsProps) {
     <>
       <Grid label={t('find.tab.titles')}>
         {titles.map((title) => (
-          <TitleCard variant="home" key={title.id} title={title} note={factOf(title, fact)} />
+          <TitleCard key={title.id} title={title} note={factOf(title, fact)} />
         ))}
       </Grid>
       {hasMore && (
@@ -192,7 +192,7 @@ function TitleSkeleton() {
     <div role="status" aria-label={t('state.loading')}>
       <Grid>
         {Array.from({ length: 12 }, (_, i) => (
-          <HomeCardSkeleton key={i} ratio={ratio} />
+          <TitleCardSkeleton key={i} ratio={ratio} />
         ))}
       </Grid>
     </div>

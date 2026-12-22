@@ -41,6 +41,7 @@ export function RecentUpdates({ library, kind }: { library: LibraryState; kind: 
               <TitleRow
                 key={`${update.title.id}#${update.episodeId ?? ''}#${update.revision}`}
                 title={update.title}
+                episodeId={update.episodeId}
                 lead={rowLead(update.title, episode, change, folded)}
                 detail={t('subtitles.change.revision', { change, n: update.revision })}
                 subtitles={episode ? episode.subtitles : undefined}

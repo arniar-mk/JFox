@@ -1,0 +1,36 @@
+/* A short fade under the bar keeps it legible on a bright cover. */
+.scrim {
+  --inset: var(--s-2h);
+  position: absolute;
+  inset: auto 0 0;
+  /* Over the cover's vignette and grain. */
+  z-index: 3;
+  display: block;
+  padding: var(--s-6) var(--inset) var(--inset);
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
+  pointer-events: none;
+}
+.small {
+  --inset: 5px;
+  padding-top: var(--s-3);
+}
+
+.track {
+  display: block;
+  height: 3px;
+  border-radius: var(--r-full);
+  background: rgba(255, 255, 255, 0.32);
+  overflow: hidden;
+}
+.small .track {
+  height: 2px;
+}
+
+/* Barely begun is still visibly begun. */
+.fill {
+  display: block;
+  min-width: 3px;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}

@@ -40,6 +40,9 @@
   width: 64px;
   margin: 0 var(--s-2) 0 var(--s-1);
 }
+.volume [role='slider'] {
+  width: 100%;
+}
 
 /* The speed, once it is not the normal one, in place of the speed glyph. */
 .rate {

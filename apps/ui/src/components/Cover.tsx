@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { ContentKind, CoverArt } from '../data/types';
 import { cx } from '../lib/cx';
 import { coverBackground, quietPalette } from '../lib/cover';
@@ -36,7 +36,11 @@ export interface CoverProps {
   radius?: 'xs' | 'sm' | 'md' | 'lg';
   /** Describes a real image. Generated covers are decorative. */
   alt?: string;
+  /** The page's own large cover: loaded and drawn with the page, not after it. */
+  eager?: boolean;
   className?: string;
+  /** Drawn over the picture: how far it was watched (`WatchProgress`). */
+  children?: ReactNode;
 }
 
 /**
@@ -49,7 +53,16 @@ export interface CoverProps {
  * cover after all) leaves the generated cover in its place, never a broken
  * image.
  */
-export function Cover({ cover, seed, ratio = '2 / 3', radius = 'lg', alt = '', className }: CoverProps) {
+export function Cover({
+  cover,
+  seed,
+  ratio = '2 / 3',
+  radius = 'lg',
+  alt = '',
+  eager,
+  className,
+  children,
+}: CoverProps) {
   const [blur] = usePreference('coverBlur');
   const { src: image, onError } = useRetryableImage(cover.imageUrl);
   const background = useMemo(() => {
@@ -61,6 +74,7 @@ export function Cover({ cover, seed, ratio = '2 / 3', radius = 'lg', alt = '', c
     <div
       className={cx(styles.cover, !background && styles.neutral, className)}
       style={{ aspectRatio: ratio, borderRadius: `var(--r-${radius})`, background }}
+      data-cover=""
       data-blur={image && blur ? '' : undefined}
     >
       {image && (
@@ -68,12 +82,13 @@ export function Cover({ cover, seed, ratio = '2 / 3', radius = 'lg', alt = '', c
           className={styles.image}
           src={image}
           alt={alt}
-          loading="lazy"
-          decoding="async"
+          loading={eager ? 'eager' : 'lazy'}
+          decoding={eager ? 'sync' : 'async'}
           draggable={false}
           onError={onError}
         />
       )}
+      {children}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 {
   "settings-subtitles": { "hash": "#/settings", "scrollTo": "#settings-subtitles" },
   "settings-playback": { "hash": "#/settings", "scrollTo": "#settings-playback" },
+  "settings-network": { "hash": "#/settings", "scrollTo": "#settings-network" },
+  "settings-proxy": { "hash": "#/settings", "click": "#settings-network section button, #settings-network button" },
   "settings-about": { "hash": "#/settings", "scrollTo": "#settings-about" },
   "settings-lock-set": {
     "hash": "#/settings",

@@ -6,12 +6,14 @@ import { IconButton } from '../../components/IconButton';
 import { SectionHeader } from '../../components/SectionHeader';
 import { Grid, Shelf } from '../../components/Shelf';
 import { Skeleton } from '../../components/Skeleton';
-import { HomeCardSkeleton, TitleCard } from '../../components/TitleCard';
+import { TitleCard, TitleCardSkeleton } from '../../components/TitleCard';
+import { TitleLink } from '../../components/TitleLink';
 import { TitleList, TitleRow } from '../../components/TitleRow';
 import { useToast } from '../../components/Toast';
+import { WatchProgress } from '../../components/WatchProgress';
 import { useApi, useWatched } from '../../data/ApiContext';
 import { encodeTokens } from '../../data/filters';
-import type { HomeFeed, HomeShelfSection, HomeShelves, TitleDetail, TitleSummary } from '../../data/types';
+import type { Episode, HomeFeed, HomeShelfSection, HomeShelves, TitleDetail, TitleSummary } from '../../data/types';
 import { Icon } from '../../design/icons';
 import { t, tKind } from '../../i18n';
 import { followLabel, localizeContentText, shelfTitle } from '../../i18n/content';
@@ -23,9 +25,13 @@ import { sourceGap, wayToPlay } from '../../lib/sourceState';
 import { useContentKind } from '../../shell/CatalogContext';
 import { Page } from '../../shell/Page';
 import { useCanonicalTitle, useUserState, useUserStore } from '../../state/UserStoreContext';
-import { isFavourite, selectContinueWatching, selectSignals, type Progress } from '../../state/userStore';
+import { isFavourite, selectSignals, selectUnfinished, selectWatched, type Progress } from '../../state/userStore';
+import { useLibraryTitles } from '../library/useLibraryTitles';
 import styles from './HomeScreen.module.css';
 import { firstPage, homeLayout, SHELF_FROM, type ShelfPage } from './layout';
+
+/** How many titles 接着看 lists after the one the page opens with. */
+const CONTINUE_LIMIT = 12;
 
 const EMPTY_FEED: HomeFeed = { recommendations: [], fromFollows: [], chart: [], latest: [] };
 const EMPTY_SHELVES: HomeShelves = { todayHot: [], shelves: [], studios: [] };
@@ -35,7 +41,7 @@ export default function HomeScreen() {
   const api = useApi();
   const state = useUserState();
   const { kind } = useContentKind();
-  const resume = selectContinueWatching(state, kind);
+  const [resume = null, ...unfinished] = selectUnfinished(state, kind).slice(0, 1 + CONTINUE_LIMIT);
   const signals = useStable(selectSignals(state));
   const coverRatio = coverRatioFor(kind);
 
@@ -60,6 +66,19 @@ export default function HomeScreen() {
   const lead = useAsync(async () => (resumeId ? api.getTitle(resumeId) : null), [api, resumeId]);
   const leadTitle = lead.status === 'ready' && resume && lead.data?.id === resume.titleId ? lead.data : null;
   useCanonicalTitle(resumeId ?? '', lead.status === 'ready' && !lead.refreshing ? (lead.data?.id ?? null) : null);
+
+  // What else was left part-way. One the catalogue no longer knows cannot be gone on with.
+  const library = useLibraryTitles(
+    unfinished.map((unit) => unit.titleId),
+    unfinished.filter((unit) => unit.episodeId !== null).map((unit) => unit.titleId),
+    kind,
+  );
+  const continuing = unfinished.flatMap((unit) => {
+    const title = library.get(unit.titleId);
+    if (title ? !library.known(unit.titleId) : library.status === 'error') return [];
+    return [{ unit, title }];
+  });
+  const continuingIds = useStable(continuing.map(({ unit }) => unit.titleId));
 
   const way = sources.status === 'ready' ? wayToPlay(sources.data) : null;
   const gap = sources.status === 'ready' ? sourceGap(sources.data) : null;
@@ -105,8 +124,8 @@ export default function HomeScreen() {
     discovery,
     seen: shownAboveLatest,
   } = useMemo(
-    () => homeLayout(feedData ?? EMPTY_FEED, shelvesData, leadTitle, shelfPaging, hiddenIds),
-    [feedData, shelvesData, leadTitle, shelfPaging, hiddenIds],
+    () => homeLayout(feedData ?? EMPTY_FEED, shelvesData, leadTitle, shelfPaging, hiddenIds, continuingIds),
+    [feedData, shelvesData, leadTitle, shelfPaging, hiddenIds, continuingIds],
   );
 
   useEffect(() => {
@@ -373,6 +392,54 @@ export default function HomeScreen() {
             </div>
           )}
 
+          {continuing.length > 0 && (
+            <section className={styles.section} aria-labelledby="home-continue">
+              <HomeShelf
+                id="home-continue"
+                title={t('home.continue')}
+                rows={
+                  continuing.length < SHELF_FROM && (
+                    <TitleList labelledBy="home-continue" endWidth={104}>
+                      {continuing.map(({ unit, title }) =>
+                        title ? (
+                          <TitleRow
+                            key={unit.titleId}
+                            title={title}
+                            episodeId={unit.episodeId}
+                            lead={episodeLabel(library.episodes(title.id), unit)}
+                            trailing={remainingOf(unit)}
+                            saysWatched
+                            to={continueHref(unit, way)}
+                          />
+                        ) : (
+                          <li key={unit.titleId} role="status" aria-label={t('state.loading')}>
+                            <Skeleton height={76} radius="lg" />
+                          </li>
+                        ),
+                      )}
+                    </TitleList>
+                  )
+                }
+              >
+                {continuing.map(({ unit, title }) =>
+                  title ? (
+                    <TitleCard
+                      key={unit.titleId}
+                      title={title}
+                      meta={[episodeLabel(library.episodes(title.id), unit) ?? title.code, remainingOf(unit)]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      to={continueHref(unit, way)}
+                      coverRatio={coverRatio}
+                    />
+                  ) : (
+                    <TitleCardSkeleton key={unit.titleId} ratio={coverRatio} />
+                  ),
+                )}
+              </HomeShelf>
+            </section>
+          )}
+
           {recommendations.length > 0 && (
             <section className={styles.section} aria-labelledby="home-recommended">
               <HomeShelf
@@ -390,7 +457,6 @@ export default function HomeScreen() {
               >
                 {recommendations.map(({ title, reason }) => (
                   <TitleCard
-                    variant="home"
                     key={title.id}
                     title={title}
                     note={describeReason(reason)}
@@ -422,7 +488,6 @@ export default function HomeScreen() {
               >
                 {fromFollows.map(({ title, follow }) => (
                   <TitleCard
-                    variant="home"
                     key={title.id}
                     title={title}
                     coverRatio={coverRatio}
@@ -523,7 +588,7 @@ export default function HomeScreen() {
                 }
               >
                 {items.map((title) => (
-                  <TitleCard variant="home" key={title.id} title={title} coverRatio={coverRatio} />
+                  <TitleCard key={title.id} title={title} coverRatio={coverRatio} />
                 ))}
                 {cursor && api.getMoreLatest && (
                   <button
@@ -575,7 +640,7 @@ export default function HomeScreen() {
               <SectionHeader id="home-latest" title={t('home.exploreMore')} />
               <Grid labelledBy="home-latest">
                 {latest.map((title) => (
-                  <TitleCard variant="home" key={title.id} title={title} coverRatio={coverRatio} />
+                  <TitleCard key={title.id} title={title} coverRatio={coverRatio} />
                 ))}
               </Grid>
               {(activePaging.cursor || activePaging.loading || activePaging.error) && (
@@ -599,6 +664,22 @@ export default function HomeScreen() {
       )}
     </Page>
   );
+}
+
+/** Which episode a unit is; nothing for a film, or while the episodes are being read. */
+function episodeLabel(episodes: readonly Episode[], unit: Progress): string | undefined {
+  const episode = unit.episodeId ? episodes.find((entry) => entry.id === unit.episodeId) : undefined;
+  return episode && formatEpisode(episode);
+}
+
+function remainingOf(unit: Progress): string {
+  const minutes = Math.max(1, Math.ceil((unit.durationMs - unit.positionMs) / 60_000));
+  return t('home.remaining', { time: formatRuntime(minutes) });
+}
+
+/** On from where it was left; to the title's own page while no source could play it. */
+function continueHref(unit: Progress, way: ReturnType<typeof wayToPlay>): string {
+  return way === null ? href.play(unit.titleId, { episode: unit.episodeId }) : href.title(unit.titleId);
 }
 
 /** Short lists keep their compact rows. Full shelves share four columns and controls above the covers. */
@@ -634,7 +715,7 @@ function HomeShelf({
             <div className={styles.shelfActions}>
               {action}
               {(before || after) && (
-                <>
+                <span className={styles.paging}>
                   <IconButton
                     size="sm"
                     icon="chevronLeft"
@@ -649,7 +730,7 @@ function HomeShelf({
                     disabled={!after}
                     onClick={() => page(1)}
                   />
-                </>
+                </span>
               )}
             </div>
           }
@@ -753,6 +834,7 @@ function BentoSpotlight({
 }
 
 function TopFivePanel({ items }: { items: readonly TitleSummary[] }) {
+  const state = useUserState();
   const [expanded, setExpanded] = useState(false);
   return (
     <aside className={styles.topPanel} aria-labelledby="home-top5">
@@ -773,14 +855,22 @@ function TopFivePanel({ items }: { items: readonly TitleSummary[] }) {
       </div>
       <div className={styles.topList} id="home-ranking" data-expanded={expanded}>
         {items.map((title, index) => {
-          const meta = title.code ?? (title.runtimeMinutes !== null ? formatRuntime(title.runtimeMinutes) : null);
+          const watched = selectWatched(state, { titleId: title.id });
+          const meta = [
+            title.code ?? (title.runtimeMinutes !== null ? formatRuntime(title.runtimeMinutes) : null),
+            watched?.completed ? t('episode.watched') : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
           return (
-            <Link key={title.id} to={href.title(title.id)} className={styles.topItem}>
+            <TitleLink key={title.id} title={title} className={styles.topItem}>
               <span className={`${styles.topRank} num`} aria-label={t('chart.rank', { n: index + 1 })}>
                 {String(index + 1).padStart(2, '0')}
               </span>
               <div className={styles.topThumb}>
-                <Cover cover={title.cover} seed={title.id} ratio="16 / 9" />
+                <Cover cover={title.cover} seed={title.id} ratio="16 / 9">
+                  {watched && !watched.completed && <WatchProgress size="sm" fraction={watched.fraction} />}
+                </Cover>
               </div>
               <div className={styles.topInfo}>
                 <div className={styles.topTitle} lang={titleDisplayLang(title.name)} title={titleName(title)}>
@@ -788,7 +878,7 @@ function TopFivePanel({ items }: { items: readonly TitleSummary[] }) {
                 </div>
                 {meta && <div className={`${styles.topMeta} num`}>{meta}</div>}
               </div>
-            </Link>
+            </TitleLink>
           );
         })}
       </div>
@@ -875,7 +965,7 @@ function ShelvesSkeleton({ ratio }: { ratio: CoverRatio }) {
       <Skeleton width={96} height={22} className={styles.skeletonHeading} />
       <Grid>
         {Array.from({ length: 4 }, (_, i) => (
-          <HomeCardSkeleton key={i} ratio={ratio} />
+          <TitleCardSkeleton key={i} ratio={ratio} />
         ))}
       </Grid>
     </div>

@@ -4,11 +4,14 @@ import type { Side } from '../lib/anchor';
 import { cx } from '../lib/cx';
 import { rectOf, useAnchored } from '../lib/floating';
 import floating from './Floating.module.css';
+import { Kbd } from './Kbd';
 import styles from './Tooltip.module.css';
 
 export interface TooltipProps {
   /** Short text. The wrapped control must still carry its own accessible name. */
   label: string;
+  /** The key that does the same, shown after the label: `F`, `←`. */
+  shortcut?: string;
   /** Where the bubble sits. Default `bottom`. It flips when there is no room. */
   side?: Side;
   /** Shows nothing; the wrapper stays, so the control inside is never remounted. */
@@ -25,7 +28,7 @@ const HOVER_DELAY_MS = 500;
  * container such as a shelf. Not shown for touch, and not while the control
  * it describes has its menu or popover open.
  */
-export function Tooltip({ label, side = 'bottom', disabled, children, className }: TooltipProps) {
+export function Tooltip({ label, shortcut, side = 'bottom', disabled, children, className }: TooltipProps) {
   const wrap = useRef<HTMLSpanElement>(null);
   const timer = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
@@ -72,6 +75,7 @@ export function Tooltip({ label, side = 'bottom', disabled, children, className 
         createPortal(
           <span ref={ref} style={style} className={floating.tip} aria-hidden="true">
             {label}
+            {shortcut && <Kbd className={styles.key}>{shortcut}</Kbd>}
           </span>,
           document.body,
         )}

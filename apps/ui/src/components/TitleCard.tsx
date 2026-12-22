@@ -1,32 +1,29 @@
-import type { ReactNode } from 'react';
-import { hasSubtitles, type TitleSummary } from '../data/types';
+import type { TitleSummary } from '../data/types';
 import { t } from '../i18n';
-import { editionLabel, localizeContentText } from '../i18n/content';
-import { formatList, formatRuntime, keepRefsTogether, titleDisplayLang, titleName } from '../i18n/format';
+import { editionLabel } from '../i18n/content';
+import { formatClock, formatRuntime, titleDisplayLang, titleName } from '../i18n/format';
 import { cx } from '../lib/cx';
-import { Link } from '../lib/navigation';
-import { href } from '../lib/routes';
 import { useUserState, useUserStore } from '../state/UserStoreContext';
-import { isFavourite } from '../state/userStore';
+import { isFavourite, selectWatched } from '../state/userStore';
 import { Cover, coverRatioFor, type CoverRatio } from './Cover';
 import { IconButton } from './IconButton';
 import { Skeleton } from './Skeleton';
 import styles from './TitleCard.module.css';
+import { TitleLink } from './TitleLink';
 import { useToast } from './Toast';
 import { Tooltip } from './Tooltip';
+import { WatchProgress } from './WatchProgress';
 
 export interface TitleCardProps {
   title: TitleSummary;
-  /** One quiet line under the metadata: the reason for a recommendation, who it is from. */
-  note?: ReactNode;
-  /** Draws a playhead on the band, ms. For history and continue-watching lists. */
-  positionMs?: number | null;
+  /** Why the card is here (the reason for a recommendation, who it is from): said on hover and to a screen reader. */
+  note?: string;
+  /** Replaces the line under the name (code, runtime, editions): what is left of it. */
+  meta?: string;
   /** Where the card leads. Default: the title page. */
   to?: string;
   /** Shape of the cover. Default: by the title's kind (`coverRatioFor`). */
   coverRatio?: CoverRatio;
-  /** Home and Find keep the cover clear and put the code and runtime below the name. */
-  variant?: 'default' | 'home';
   /** The library provides its own remove action with undo. */
   hideFavourite?: boolean;
   className?: string;
@@ -49,8 +46,8 @@ function FavouriteButton({ title }: { title: TitleSummary }) {
   );
 }
 
-/** Loading placeholder for the cards shared by Home and Find. */
-export function HomeCardSkeleton({ ratio }: { ratio: CoverRatio }) {
+/** The card while its title loads. */
+export function TitleCardSkeleton({ ratio }: { ratio: CoverRatio }) {
   return (
     <div>
       <Skeleton ratio={ratio} radius="lg" />
@@ -60,104 +57,57 @@ export function HomeCardSkeleton({ ratio }: { ratio: CoverRatio }) {
   );
 }
 
-export function TitleCard({
-  title,
-  note,
-  to,
-  coverRatio,
-  variant = 'default',
-  hideFavourite,
-  className,
-}: TitleCardProps) {
+/**
+ * A title as a cover with its name and one line under it. The cover stays
+ * clear but for how far the title was watched and the button that keeps it;
+ * a film watched to its end says so in the line.
+ */
+export function TitleCard({ title, note, meta: metaText, to, coverRatio, hideFavourite, className }: TitleCardProps) {
   const name = titleName(title);
-  const ratio = coverRatio ?? coverRatioFor(title.kind);
-  const isLandscape = ratio === '16 / 9';
   const lead = title.code ?? (title.episodeCount ? t('unit.episodes', { n: title.episodeCount }) : null);
-  const runtime = title.runtimeMinutes !== null ? formatRuntime(title.runtimeMinutes) : null;
-  const lang = titleDisplayLang(title.name);
-  const cover = <Cover cover={title.cover} seed={title.id} ratio={ratio} className={styles.cover} />;
-
-  if (variant === 'home') {
-    const meta = [lead === name ? null : lead, runtime].filter(Boolean).join(' · ');
-    const hint = typeof note === 'string' && note ? `${name}\n${note}` : undefined;
-    const link = (
-      <Link to={to ?? href.title(title.id)} className={styles.card}>
-        <div className={styles.thumb}>{cover}</div>
-        <div className={cx(styles.name, styles.homeName)} lang={lang} title={hint ? undefined : name}>
-          {name}
-        </div>
-        {meta && <div className={cx(styles.subline, styles.homeMeta, 'num')}>{meta}</div>}
-        {note && <span className="visually-hidden">{note}</span>}
-      </Link>
-    );
-    return (
-      <div className={cx(styles.tile, className)}>
-        {hint ? (
-          <Tooltip className={styles.hint} label={hint}>
-            {link}
-          </Tooltip>
-        ) : (
-          link
-        )}
-        {!hideFavourite && <FavouriteButton title={title} />}
+  const watched = selectWatched(useUserState(), { titleId: title.id });
+  const meta =
+    metaText ??
+    [
+      // A title without a name goes by its code: said once.
+      lead === name ? null : lead,
+      title.runtimeMinutes !== null ? formatRuntime(title.runtimeMinutes) : null,
+      watched?.completed ? t('episode.watched') : null,
+      ...(title.editions ?? []).slice(0, 2).map((edition) => editionLabel(edition)),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const hint = note ? `${name}\n${note}` : undefined;
+  const link = (
+    <TitleLink title={title} to={to} className={styles.card}>
+      <div className={styles.thumb}>
+        <Cover
+          cover={title.cover}
+          seed={title.id}
+          ratio={coverRatio ?? coverRatioFor(title.kind)}
+          className={styles.cover}
+        />
+        {watched && !watched.completed && <WatchProgress fraction={watched.fraction} />}
       </div>
-    );
-  }
-
-  const noSubtitles = !hasSubtitles(title);
-
-  const fallbackMeta =
-    title.cast.length > 0
-      ? formatList(title.cast.slice(0, 2).map((person) => localizeContentText(person)))
-      : title.series
-        ? localizeContentText(title.series)
-        : null;
-  const subline = note ?? fallbackMeta;
-
+      <div className={styles.name} lang={titleDisplayLang(title.name)} title={hint ? undefined : name}>
+        {name}
+      </div>
+      {meta && <div className={cx(styles.meta, 'num')}>{meta}</div>}
+      {watched && !watched.completed && (
+        <span className="visually-hidden">{t('band.position', { time: formatClock(watched.positionMs) })}</span>
+      )}
+      {note && <span className="visually-hidden">{note}</span>}
+    </TitleLink>
+  );
   return (
     <div className={cx(styles.tile, className)}>
-      <Link to={to ?? href.title(title.id)} className={styles.card}>
-        <div className={styles.thumb}>
-          {cover}
-          {isLandscape && lead && <span className={cx(styles.badge, styles.codeBadge, 'num')}>{lead}</span>}
-          {isLandscape && (
-            <span className={styles.bottomBadges}>
-              {title.editions?.slice(0, 2).map((edition) => (
-                <span key={edition} className={cx(styles.badge, styles.editionBadge)}>
-                  {editionLabel(edition)}
-                </span>
-              ))}
-              {runtime && <span className={cx(styles.badge, styles.durationBadge, 'num')}>{runtime}</span>}
-            </span>
-          )}
-        </div>
-        <div className={cx(styles.name, isLandscape && styles.nameLandscape)} lang={lang}>
-          {name}
-        </div>
-        {isLandscape && subline && (
-          <div className={styles.subline} title={typeof subline === 'string' ? subline : undefined}>
-            {typeof subline === 'string' ? keepRefsTogether(subline) : subline}
-          </div>
-        )}
-        {!isLandscape && (lead || runtime) && (
-          <div className={cx(styles.meta, 'num')}>
-            {/* Without a code the runtime leads the line instead of hanging at its end. */}
-            {lead && <span className={styles.clip}>{lead}</span>}
-            {runtime && <span>{runtime}</span>}
-          </div>
-        )}
-        {!isLandscape && (note || noSubtitles) && (
-          <div className={styles.note}>
-            {note && (
-              <span className={styles.noteText} title={typeof note === 'string' ? note : undefined}>
-                {/* The note wraps; a title named in it does not. */}
-                {typeof note === 'string' ? keepRefsTogether(note) : note}
-              </span>
-            )}
-            {noSubtitles && <span className={styles.state}>{t('band.none')}</span>}
-          </div>
-        )}
-      </Link>
+      {hint ? (
+        <Tooltip className={styles.hint} label={hint}>
+          {link}
+        </Tooltip>
+      ) : (
+        link
+      )}
       {!hideFavourite && <FavouriteButton title={title} />}
     </div>
   );

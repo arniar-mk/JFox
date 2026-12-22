@@ -560,11 +560,11 @@ export default function KitScreen() {
       </section>
 
       <section className={styles.block} id="kit-cards">
-        <SectionHeader title="TitleCard in Shelf: full, no note, no subtitles, bare" level={3} />
+        <SectionHeader title="TitleCard in Shelf: with a reason, plain, with editions, bare" level={3} />
         <Shelf>
-          <TitleCard title={demo} note="和你收藏的 JFX-188 同属夜话系列" positionMs={position} />
+          <TitleCard title={demo} note="和你收藏的 JFX-188 同属夜话系列" />
           <TitleCard title={fixtureSummary('JFX-231')} />
-          <TitleCard title={noSubtitles} note="演员戊 · 11 月 28 日" />
+          <TitleCard title={{ ...noSubtitles, editions: ['中字', '无码流出'] }} note="演员戊 · 11 月 28 日" />
           <TitleCard title={noSubtitles} />
           <TitleCard
             title={{
@@ -593,7 +593,7 @@ export default function KitScreen() {
       <section className={styles.block} id="kit-rows">
         <SectionHeader title="TitleRow in TitleList: ranked, with actions, animation" level={3} />
         <TitleList ordered>
-          <TitleRow rank={1} title={demo} positionMs={position} />
+          <TitleRow rank={1} title={demo} />
           <TitleRow rank={2} title={noSubtitles} />
           <TitleRow rank={3} title={fixtureSummary('ani-yoru-no-eki')} />
           <TitleRow rank={4} title={sparse} />

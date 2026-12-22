@@ -53,14 +53,19 @@
   color: var(--fg);
 }
 
-/* Align each avatar with the left edge of the cover below it. */
+/*
+ * Align each avatar with the left edge of the cover below it. Where a cover's
+ * column is too narrow for a name there are fewer: one on a phone.
+ */
 .followList {
   --pad: var(--s-3);
   /* Room the control at the end of a line takes once it shows. */
   --action: calc(var(--control-sm) + var(--s-3));
   display: grid;
-  grid-template-columns: repeat(var(--catalog-columns), minmax(0, 1fr));
-  gap: var(--catalog-row-gap) var(--catalog-gap);
+  /* A hair less than a column, so that rounding never takes the last one away. */
+  --column: calc((100% - var(--catalog-gap) * (var(--catalog-columns) - 1)) / var(--catalog-columns) - 0.5px);
+  grid-template-columns: repeat(auto-fill, minmax(max(200px, var(--column)), 1fr));
+  gap: var(--s-2) var(--catalog-gap);
 }
 /* The control is drawn a size larger for a finger (controlSize.ts). */
 .followList.followListTouch {
@@ -68,7 +73,6 @@
 }
 
 .follow {
-  container-type: inline-size;
   position: relative;
   display: flex;
   min-width: 0;
@@ -169,23 +173,6 @@
   }
 }
 
-/* In a narrow cell the control stays beside the avatar, above the name. */
-@container (max-width: 200px) {
-  .followLink {
-    --action: var(--s-2);
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--s-2);
-  }
-  .followText {
-    max-width: 100%;
-  }
-  .followActions {
-    bottom: auto;
-    height: 56px;
-  }
-}
-
 /* ------------------------------------------------------------------ 收藏 */
 
 .favourite {
@@ -207,10 +194,6 @@
   .favourite:focus-within .favouriteAction {
     opacity: 1;
   }
-}
-
-.skeletonLine {
-  margin-top: var(--s-2);
 }
 
 /* -------------------------------------------------------------- 最近看过 */

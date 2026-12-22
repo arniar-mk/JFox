@@ -169,6 +169,7 @@ function ImportedList({ imported }: { imported: readonly ImportedSubtitles[] }) 
             <TitleRow
               key={`${entry.title.id}#${episodeId ?? ''}`}
               title={entry.title}
+              episodeId={episodeId}
               lead={rowLead(entry.title, episode, fact, folded)}
               detail={fact}
               subtitles={episode ? episode.subtitles : undefined}

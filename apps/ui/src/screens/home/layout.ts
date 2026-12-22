@@ -15,23 +15,29 @@ export function firstPage(seed: HomeShelfSection): ShelfPage {
   return { seed, extra: [], cursor: seed.nextCursor, loading: false, error: false };
 }
 
-/** Rankings keep their places even when a ranked title is also the viewer's pick. */
+/**
+ * Rankings keep their places even when a ranked title is also the viewer's
+ * pick. The titles listed to go on with (`continuing`) come right under the
+ * lead, so nothing below repeats them.
+ */
 export function homeLayout(
   feed: HomeFeed,
   shelves: HomeShelves,
   resume: TitleSummary | null,
   paging: Readonly<Record<string, ShelfPage>>,
   hidden: readonly string[] = [],
+  continuing: readonly string[] = [],
 ) {
   const topFive = shelves.todayHot.slice(0, 5);
   const pick = resume ? null : pickLead(feed);
   const spotlight = resume ?? pick?.title ?? topFive[0] ?? null;
   const personal = shelvesWithout(feed, spotlight?.id ?? null);
-  const recommendations = personal.recommendations;
+  const listed = new Set(continuing);
+  const recommendations = personal.recommendations.filter(({ title }) => !listed.has(title.id));
   const recommended = new Set(recommendations.map(({ title }) => title.id));
-  const fromFollows = personal.fromFollows.filter(({ title }) => !recommended.has(title.id));
+  const fromFollows = personal.fromFollows.filter(({ title }) => !recommended.has(title.id) && !listed.has(title.id));
 
-  const seen = new Set([...hidden, ...recommended]);
+  const seen = new Set([...hidden, ...listed, ...recommended]);
   if (spotlight) seen.add(spotlight.id);
   for (const title of topFive) seen.add(title.id);
   for (const { title } of fromFollows) seen.add(title.id);

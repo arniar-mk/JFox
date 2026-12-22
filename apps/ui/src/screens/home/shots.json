@@ -1,5 +1,8 @@
 {
   "home-animation": "?kinds=all&kind=animation#/",
+  "home-continue": "?seed=several#/",
+  "home-continue-many": "?seed=many#/",
+  "home-search-recent": { "hash": "?seed=several#/", "focus": "header input[type=search]" },
   "home-ranking-expanded": {
     "hash": "#/",
     "only": "phone",
@@ -20,6 +23,7 @@
     "hash": "#/",
     "scrollY": 460
   },
+  "home-more": { "hash": "#/", "click": "nav button[aria-haspopup=dialog]", "only": "phone" },
   "home-first-run": "?backend=m8&sources=none&seed=empty#/",
   "home-loading": "?latency=hold#/",
   "home-first-run-loading": "?seed=empty&sources=none&latency=hold#/",

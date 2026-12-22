@@ -37,7 +37,7 @@ import {
   subtitleModes,
   type StartRequest,
 } from './logic';
-import { audioMemory, rememberAudio } from './memory';
+import { keepAudio } from './memory';
 import { PlayerView } from './PlayerView';
 import { RecoveryBudget } from './recovery';
 import { Still } from './Still';
@@ -395,6 +395,7 @@ function Playback({
   const mediaType = media?.mimeType ?? null;
   useEffect(() => {
     const from = carry.current!;
+    const { volume, muted } = store.getState().preferences;
     let next: MediaClock & { dispose(): void };
     let release = () => {};
     // Whether playback was wanted before anything failed: a retry goes on as it was.
@@ -404,8 +405,8 @@ function Playback({
       const video = new VideoElementClock(element, {
         startMs: from.positionMs,
         rate: from.rate,
-        volume: audioMemory.volume,
-        muted: audioMemory.muted,
+        volume,
+        muted,
       });
       // Nothing here plays this kind of stream: said at once, never retried.
       let unplayable = false;
@@ -466,23 +467,24 @@ function Playback({
         speed: config.demoClockSpeed,
         rate: from.rate,
       });
-      simulated.setVolume(audioMemory.volume);
-      simulated.setMuted(audioMemory.muted);
+      simulated.setVolume(volume);
+      simulated.setMuted(muted);
       if (from.playing) simulated.play();
       next = simulated;
     }
     setClock(next);
+    const stopKeepingAudio = keepAudio(next, store);
     return () => {
       const failed = next.status === 'error';
       carry.current = { positionMs: next.currentTime, playing: failed ? wanted : !next.paused, rate: next.rate };
-      rememberAudio(next);
+      stopKeepingAudio();
       // Pausing first lets whoever still listens hear where playback stopped.
       next.pause();
       next.dispose();
       release();
       setClock(null);
     };
-  }, [durationMs, stream.id, stream.sourceId, stream.sourceName, mediaUrl, mediaType, element, attempt, onAddress, toast]);
+  }, [durationMs, stream.id, stream.sourceId, stream.sourceName, mediaUrl, mediaType, element, attempt, onAddress, toast, store]);
   const pictureInPicture = usePictureInPicture(mediaUrl !== null ? element : null);
   const error = useClockValue(clock ?? IDLE_CLOCK, (snapshot) => snapshot.error?.code ?? null);
 

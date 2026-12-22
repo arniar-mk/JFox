@@ -39,6 +39,9 @@ export interface Preferences {
   readonly subtitleSize: SubtitleSize;
   /** The rate playback starts at. */
   readonly playbackRate: PlaybackRate;
+  /** How loud the player was last left, 0..1. */
+  readonly volume: number;
+  readonly muted: boolean;
   /** At the end of an episode, go on to the next one. */
   readonly autoplayNext: boolean;
   /** Open a title where it was left. Off: from the beginning, unless a link names a time. */
@@ -49,7 +52,7 @@ export interface Preferences {
   readonly subtitleSync: 'daily' | 'manual';
   /** Blur real cover images until hovered. */
   readonly coverBlur: boolean;
-  /** While on, nothing is written to progress or history. */
+  /** While on, nothing is written to progress, history or searches. */
   readonly incognito: boolean;
   readonly locale: Locale;
   /**
@@ -107,6 +110,8 @@ export interface UserState {
   readonly localFiles: Readonly<Record<string, LocalFileMemory>>;
   /** Titles the user asked not to be recommended again. Most recent first. */
   readonly hidden: readonly string[];
+  /** What was searched for, as it was typed. Most recent first, no duplicates. */
+  readonly searches: readonly string[];
   readonly preferences: Preferences;
 }
 
@@ -166,6 +171,12 @@ export interface UserStore {
   /** Hides a title from recommendations (`true`) or shows it again. */
   setHidden(titleId: string, hidden: boolean): void;
   /**
+   * Remembers a search that was run; one run before moves to the front. Kept
+   * for the last `SEARCHES_LIMIT`. Ignored while incognito.
+   */
+  rememberSearch(text: string): void;
+  clearSearches(): void;
+  /**
    * The `Api` answered title `from` under another id `to` (a code as typed,
    * an id that was superseded): everything kept under `from` moves to `to`
    * (see `rekeyState`). Does nothing when nothing is kept under `from`.
@@ -211,11 +222,15 @@ export const RESUME_MIN_MS = 30_000;
 const HISTORY_LIMIT = 500;
 /** How many local files are remembered. */
 export const LOCAL_FILES_LIMIT = 200;
+/** How many searches are remembered. */
+export const SEARCHES_LIMIT = 6;
 
 export const DEFAULT_PREFERENCES: Preferences = {
   subtitleMode: { primary: 'zh', secondary: 'ja' },
   subtitleSize: 'standard',
   playbackRate: 1,
+  volume: 1,
+  muted: false,
   autoplayNext: true,
   rememberPosition: true,
   autoTranslate: true,
@@ -235,6 +250,7 @@ export const EMPTY_USER_STATE: UserState = {
   subtitleOffsets: {},
   localFiles: {},
   hidden: [],
+  searches: [],
   preferences: DEFAULT_PREFERENCES,
 };
 
@@ -272,9 +288,49 @@ export function selectHistory(state: UserState, kind?: ContentKind): Progress[] 
   return kind ? all.filter((p) => p.kind === kind) : all;
 }
 
+/**
+ * What there is to go on with (of a kind), most recent first: units neither
+ * finished nor barely started, and of each title only the one played last.
+ */
+export function selectUnfinished(state: UserState, kind?: ContentKind): Progress[] {
+  const seen = new Set<string>();
+  return selectHistory(state, kind).filter((p) => {
+    if (p.completed || p.positionMs < RESUME_MIN_MS || seen.has(p.titleId)) return false;
+    seen.add(p.titleId);
+    return true;
+  });
+}
+
 /** The most recently played unit (of a kind) that is neither finished nor barely started. */
 export function selectContinueWatching(state: UserState, kind?: ContentKind): Progress | null {
-  return selectHistory(state, kind).find((p) => !p.completed && p.positionMs >= RESUME_MIN_MS) ?? null;
+  return selectUnfinished(state, kind)[0] ?? null;
+}
+
+/** How far something was watched, as its cover shows it. */
+export interface Watched {
+  readonly positionMs: number;
+  /** 0..1 of its runtime. */
+  readonly fraction: number;
+  readonly completed: boolean;
+}
+
+/**
+ * How far a title was watched, or one episode of it when `ref` names one;
+ * `null` when it was not, or barely. A series stands where the episode
+ * played last stands; one finished episode does not make the series watched.
+ */
+export function selectWatched(state: UserState, ref: PlayableRef): Watched | null {
+  const key = playableKey(ref);
+  const latest =
+    ref.episodeId || key in state.progress ? key : state.history.find((entry) => entry.startsWith(`${ref.titleId}#`));
+  const unit = latest === undefined ? undefined : state.progress[latest];
+  if (!unit || !(unit.durationMs > 0)) return null;
+  if (unit.completed ? unit.episodeId !== null && !ref.episodeId : unit.positionMs < RESUME_MIN_MS) return null;
+  return {
+    positionMs: unit.positionMs,
+    fraction: unit.completed ? 1 : Math.min(1, unit.positionMs / unit.durationMs),
+    completed: unit.completed,
+  };
 }
 
 /**
@@ -463,6 +519,11 @@ export function parseUserState(json: string | null, fallback: UserState): UserSt
       : fallback.preferences.subtitleMode,
     subtitleSize: SUBTITLE_SIZES.find((size) => size === stored.subtitleSize) ?? fallback.preferences.subtitleSize,
     playbackRate: PLAYBACK_RATES.find((rate) => rate === stored.playbackRate) ?? fallback.preferences.playbackRate,
+    volume:
+      typeof stored.volume === 'number' && stored.volume >= 0 && stored.volume <= 1
+        ? stored.volume
+        : fallback.preferences.volume,
+    muted: flag(stored.muted, fallback.preferences.muted),
     autoplayNext: flag(stored.autoplayNext, fallback.preferences.autoplayNext),
     rememberPosition: flag(stored.rememberPosition, fallback.preferences.rememberPosition),
     autoTranslate: flag(stored.autoTranslate, fallback.preferences.autoTranslate),
@@ -488,6 +549,8 @@ export function parseUserState(json: string | null, fallback: UserState): UserSt
     subtitleOffsets: offsets,
     localFiles,
     hidden: isStringArray(raw.hidden) ? [...new Set(raw.hidden)] : fallback.hidden,
+    // Absent in state stored before searches were kept.
+    searches: isStringArray(raw.searches) ? raw.searches.slice(0, SEARCHES_LIMIT) : fallback.searches,
     preferences,
   };
 }
@@ -651,6 +714,18 @@ export function createUserStore(options: UserStoreOptions = {}): UserStore {
       const rest = state.hidden.filter((id) => id !== titleId);
       if (hidden === (rest.length !== state.hidden.length)) return;
       commit({ ...state, hidden: hidden ? [titleId, ...rest] : rest });
+    },
+
+    rememberSearch(text) {
+      const search = text.trim();
+      if (search === '' || state.preferences.incognito || state.searches[0] === search) return;
+      const same = search.toLowerCase();
+      const rest = state.searches.filter((entry) => entry.toLowerCase() !== same);
+      commit({ ...state, searches: [search, ...rest].slice(0, SEARCHES_LIMIT) });
+    },
+
+    clearSearches() {
+      if (state.searches.length > 0) commit({ ...state, searches: [] });
     },
 
     rekeyTitle(from, to) {

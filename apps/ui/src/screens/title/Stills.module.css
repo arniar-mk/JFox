@@ -1,0 +1,124 @@
+.thumbnail {
+  display: block;
+  width: 100%;
+  border-radius: var(--r-md);
+  -webkit-tap-highlight-color: transparent;
+}
+.cover {
+  transition: filter var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .thumbnail:hover .cover {
+    filter: brightness(1.1);
+  }
+}
+.thumbnail:active .cover {
+  filter: brightness(0.92);
+}
+
+/* The whole window, on black. */
+.viewer {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--fg);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.viewer:focus-visible {
+  outline: none;
+}
+.viewer[open] {
+  animation: appear var(--dur) var(--ease);
+}
+
+.stage {
+  /* Clear of the row with the count, and of the buttons at the sides. */
+  --edge-y: calc(var(--s-5) + var(--control-lg) + var(--s-3));
+  --edge-x: calc(var(--s-5) + var(--control-lg) + var(--s-5));
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: calc(var(--edge-y) + var(--safe-top)) var(--edge-x) calc(var(--edge-y) + var(--safe-bottom));
+  /* A sideways drag is a swipe here; two fingers still zoom. */
+  touch-action: pan-y pinch-zoom;
+}
+
+.picture {
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--r-md);
+  object-fit: contain;
+  animation: appear var(--dur-fast) var(--ease);
+}
+/* Drawn, it has no size of its own: the largest 16:9 that fits. */
+.drawn {
+  width: min(100%, (100dvh - 2 * var(--edge-y) - var(--safe-top) - var(--safe-bottom)) * 16 / 9);
+}
+
+.count {
+  position: absolute;
+  top: calc(var(--s-5) + var(--safe-top));
+  left: 50%;
+  display: grid;
+  place-items: center;
+  height: var(--control-lg);
+  color: var(--fg-dim);
+  font-size: var(--text-md);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+/* The buttons are positioned already; these say where. */
+.viewer .close,
+.viewer .step {
+  position: absolute;
+}
+.viewer .close {
+  top: calc(var(--s-5) + var(--safe-top));
+  right: var(--s-5);
+}
+.viewer .step {
+  top: calc(50% - var(--control-lg) / 2);
+}
+.viewer .previous {
+  left: var(--s-5);
+}
+.viewer .next {
+  right: var(--s-5);
+}
+
+/* A phone held upright: the picture gets the width, the buttons go under it. */
+@media (max-width: 680px) {
+  .stage {
+    --edge-x: 0px;
+  }
+  .picture {
+    border-radius: 0;
+  }
+  .viewer .step {
+    top: auto;
+    bottom: calc(var(--s-5) + var(--safe-bottom));
+  }
+  .viewer .previous {
+    left: calc(50% - var(--control-lg) - var(--s-3));
+  }
+  .viewer .next {
+    right: calc(50% - var(--control-lg) - var(--s-3));
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

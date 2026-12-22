@@ -4,8 +4,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { IconButton } from '../../components/IconButton';
 import { SectionHeader } from '../../components/SectionHeader';
 import { Grid } from '../../components/Shelf';
-import { Skeleton } from '../../components/Skeleton';
-import { TitleCard } from '../../components/TitleCard';
+import { TitleCard, TitleCardSkeleton } from '../../components/TitleCard';
 import { TitleList, TitleRow } from '../../components/TitleRow';
 import { useToast } from '../../components/Toast';
 import type { TitleSummary } from '../../data/types';
@@ -14,7 +13,7 @@ import { titleName } from '../../i18n/format';
 import { href } from '../../lib/routes';
 import { useContentKind } from '../../shell/CatalogContext';
 import { useUserState, useUserStore } from '../../state/UserStoreContext';
-import { getProgress, RESUME_MIN_MS, type Favourite } from '../../state/userStore';
+import { selectWatched, type Favourite } from '../../state/userStore';
 import { useControlSize } from './controlSize';
 import { keepFocusNear } from './focus';
 import styles from './LibraryScreen.module.css';
@@ -58,12 +57,6 @@ export function Favourites({ favourites, titles, id }: FavouritesProps) {
     });
   };
 
-  /** Where a film stopped part-way, for the playhead on its band; `null` when it was not started or was finished. */
-  const positionOf = (title: TitleSummary): number | null => {
-    const progress = getProgress(state, { titleId: title.id });
-    return progress && !progress.completed && progress.positionMs >= RESUME_MIN_MS ? progress.positionMs : null;
-  };
-
   const unfavourite = (title: TitleSummary) => (
     <IconButton
       variant={favourites.length < COVERS_FROM ? 'plain' : 'glass'}
@@ -89,12 +82,11 @@ export function Favourites({ favourites, titles, id }: FavouritesProps) {
           {favourites.map((favourite) => {
             const title = titles.get(favourite.titleId);
             if (!title) return <RowSkeleton key={favourite.titleId} />;
-            const position = positionOf(title);
+            const watched = selectWatched(state, { titleId: title.id });
             return (
               <TitleRow
                 key={favourite.titleId}
                 title={title}
-                positionMs={position}
                 actions={
                   <span className={styles.rowActions}>
                     {titles.known(title.id) && (
@@ -102,7 +94,7 @@ export function Favourites({ favourites, titles, id }: FavouritesProps) {
                         variant="plain"
                         size={size}
                         icon="play"
-                        label={position !== null ? t('action.resume') : t('action.play')}
+                        label={watched && !watched.completed ? t('action.resume') : t('action.play')}
                         href={href.play(title.id)}
                       />
                     )}
@@ -120,7 +112,7 @@ export function Favourites({ favourites, titles, id }: FavouritesProps) {
             if (!title) return <CardSkeleton key={favourite.titleId} />;
             return (
               <div key={favourite.titleId} className={styles.favourite}>
-                <TitleCard title={title} positionMs={positionOf(title)} hideFavourite />
+                <TitleCard title={title} hideFavourite />
                 {/* Over the cover's corner, beside the card's link and not inside it. */}
                 <span className={styles.favouriteAction}>{unfavourite(title)}</span>
               </div>
@@ -136,9 +128,7 @@ function CardSkeleton() {
   const { kind } = useContentKind();
   return (
     <div role="status" aria-label={t('state.loading')}>
-      <Skeleton ratio={coverRatioFor(kind)} radius="lg" />
-      <Skeleton width="62%" height={14} className={styles.skeletonLine} />
-      <Skeleton width="100%" height={12} className={styles.skeletonLine} />
+      <TitleCardSkeleton ratio={coverRatioFor(kind)} />
     </div>
   );
 }

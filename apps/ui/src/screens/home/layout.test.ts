@@ -48,6 +48,31 @@ describe('home layout', () => {
     expect(homeLayout(personal, empty, title('JFX-117'), {}).recommendations).toEqual(personal.recommendations);
   });
 
+  it('repeats nothing that is listed to go on with', () => {
+    const personal: HomeFeed = {
+      ...feed,
+      recommendations: ['JFX-209', 'JFX-188', 'JFX-117'].map((id) => ({
+        title: title(id),
+        reason: { kind: 'sameCast', name: '演员戊' },
+      })),
+      fromFollows: [{ title: title('JFX-240'), follow: { kind: 'person', name: '演员戊' } }],
+    };
+    const shelf = category('full', latest);
+    const layout = homeLayout(
+      personal,
+      { ...empty, todayHot: latest, shelves: [shelf] },
+      title('JFX-204'),
+      {},
+      [],
+      ['JFX-188', 'JFX-240'],
+    );
+    expect(layout.recommendations.map((r) => r.title.id)).toEqual(['JFX-209', 'JFX-117']);
+    expect(layout.fromFollows).toEqual([]);
+    // The ranking is a ranking: it keeps its five.
+    expect(layout.topFive).toEqual(latest.slice(0, 5));
+    expect(layout.seen.has('JFX-188')).toBe(true);
+  });
+
   it('keeps short categories as shortcuts, listing each of their unique titles once', () => {
     const a = category('a', [title('JFX-251'), title('JFX-240')]);
     const b = category('b', [title('JFX-240'), title('JFX-231')]);

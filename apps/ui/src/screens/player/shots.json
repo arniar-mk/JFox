@@ -9,6 +9,12 @@
     "focus": "[data-player-subtitles]",
     "press": ["Enter"]
   },
+  "play-shortcut-hint": {
+    "hash": "#/play/JFX-204?t=2568.4",
+    "only": "desktop",
+    "hover": "[data-player-play]",
+    "wait": 650
+  },
   "play-line": "#/play/JFX-204?line=2566.9&stream=video-b:1080",
   "play-speed": {
     "hash": "#/play/JFX-204?t=2568.4",

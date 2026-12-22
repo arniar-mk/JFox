@@ -14,6 +14,7 @@
 /* The content stops growing at the page maximum. */
 .main {
   max-width: var(--page-max);
+  animation: arrive var(--dur) var(--ease);
 }
 /* Focused by the skip link only as a starting point: it shows no ring of its own. */
 .main:focus,
@@ -26,6 +27,14 @@
   min-height: 100vh;
   min-height: 100dvh;
   background: var(--bg);
+  animation: arrive var(--dur) var(--ease);
+}
+
+/* Opacity alone: a transform would become the frame of everything fixed inside the screen. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
 }
 
 .skip {

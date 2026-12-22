@@ -13,6 +13,7 @@ import {
   originalName,
   pickStream,
   pickTarget,
+  swipeStep,
 } from './model';
 import { groupStreamsBySource, streamOptionLabel } from './StreamPicker';
 
@@ -240,5 +241,15 @@ describe('multi-source stream grouping', () => {
     expect(streamOptionLabel(list[0]!)).toBe('1080p · 中字');
     expect(streamOptionLabel(list[1]!)).toBe('原画');
     expect(streamOptionLabel(list[2]!)).toBe('720p · 无码流出');
+  });
+});
+
+describe('swipeStep', () => {
+  it('turns with a sideways swipe only', () => {
+    expect(swipeStep(-80, 10)).toBe(1);
+    expect(swipeStep(80, -10)).toBe(-1);
+    expect(swipeStep(-20, 0)).toBe(0);
+    expect(swipeStep(-60, 90)).toBe(0);
+    expect(swipeStep(0, 0)).toBe(0);
   });
 });

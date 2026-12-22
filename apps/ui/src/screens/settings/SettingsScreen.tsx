@@ -371,41 +371,22 @@ function isValidProxyInput(raw: string): boolean {
   }
 }
 
+/** Where a proxy is, without the name and password its address may carry: `127.0.0.1:7890`. */
+function proxyHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/** 网络: which proxy the app goes through, as one row; its address is given in a dialog. */
 function NetworkGroup() {
   const api = useApi();
-  const toast = useToast();
   const loaded = useAsync(async () => (api.getNetworkConfig ? api.getNetworkConfig() : null), [api]);
   const config = loaded.status === 'ready' ? loaded.data : null;
-  const savedProxy = config?.proxyUrl ?? '';
-
-  const [draft, setDraft] = useState<{ readonly seed: string; readonly value: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [restarting, setRestarting] = useState(false);
-
-  const value = draft && draft.seed === savedProxy ? draft.value : savedProxy;
-  const unchanged = value.trim() === savedProxy;
-
-  const save = async (nextRaw: string | null) => {
-    if (!api.setNetworkConfig || saving) return;
-    const normalized = nextRaw === null ? '' : nextRaw.trim();
-    if (normalized !== '' && !isValidProxyInput(normalized)) {
-      setError(t('settings.network.error.invalid'));
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      await api.setNetworkConfig(normalized === '' ? null : normalized);
-      setDraft(null);
-      loaded.reload();
-      toast(t(normalized === '' ? 'settings.network.cleared' : 'settings.network.saved'));
-    } catch {
-      setError(t('settings.network.error.failed'));
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const restart = async () => {
     if (!api.restartApp || restarting) return;
@@ -420,55 +401,29 @@ function NetworkGroup() {
   return (
     <Group id="settings-network" title={t('settings.network')}>
       <Panel padding="none">
-        <ValueRow
-          title={t('settings.network.proxy')}
-          value={
-            config
-              ? t(config.proxyUrl ? 'settings.network.status.proxy' : 'settings.network.status.direct')
-              : t('state.loading')
-          }
-        />
-        <form
-          className={styles.networkForm}
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save(value);
-          }}
-        >
-          <Field
-            label={t('settings.network.proxy')}
-            hideLabel
-            type="url"
-            inputMode="url"
-            autoCapitalize="off"
-            autoCorrect="off"
-            placeholder={t('settings.network.placeholder')}
-            value={value}
-            readOnly={saving || loaded.status === 'loading'}
-            onChange={(event) => {
-              setDraft({ seed: savedProxy, value: event.target.value });
-              setError(null);
-            }}
-            error={error}
-            hint={t('settings.network.hint')}
+        {loaded.status === 'error' ? (
+          <Row
+            title={t('settings.network.proxy')}
+            detail={t('state.error')}
+            trailing={<Button onClick={loaded.reload}>{t('action.retry')}</Button>}
           />
-          <div className={styles.networkActions}>
-            <Button type="submit" busy={saving} disabled={saving || unchanged || loaded.status === 'loading'}>
-              {t('settings.network.save')}
-            </Button>
-            {(Boolean(savedProxy) || value.trim() !== '') && (
-              <Button
-                type="button"
-                variant="quiet"
-                disabled={saving || loaded.status === 'loading'}
-                onClick={() => void save(null)}
-              >
-                {t('settings.network.clear')}
-              </Button>
-            )}
-          </div>
-        </form>
+        ) : (
+          <Row
+            title={t('settings.network.proxy')}
+            disabled={!config}
+            onClick={() => setEditing(true)}
+            trailing={
+              <>
+                {config && (
+                  <span className={cx(styles.value, 'num')}>
+                    {config.proxyUrl ? proxyHost(config.proxyUrl) : t('settings.network.status.direct')}
+                  </span>
+                )}
+                <Icon name="chevronRight" size={16} />
+              </>
+            }
+          />
+        )}
       </Panel>
       {config?.restartRequired && (
         <Notice
@@ -484,7 +439,114 @@ function NetworkGroup() {
           }
         />
       )}
+      <ProxyDialog
+        open={editing}
+        saved={config?.proxyUrl ?? ''}
+        onClose={() => setEditing(false)}
+        onSaved={() => {
+          setEditing(false);
+          loaded.reload();
+        }}
+      />
     </Group>
+  );
+}
+
+function ProxyDialog({
+  open,
+  saved,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  /** The proxy in use; empty for none. */
+  saved: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const api = useApi();
+  const toast = useToast();
+  const formId = useId();
+  /** What was typed; `null` until something is. */
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const value = draft ?? saved;
+
+  const reset = () => {
+    setDraft(null);
+    setError(null);
+  };
+  const save = async (raw: string) => {
+    if (!api.setNetworkConfig || saving) return;
+    const next = raw.trim();
+    if (!isValidProxyInput(next)) {
+      setError(t('settings.network.error.invalid'));
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await api.setNetworkConfig(next === '' ? null : next);
+      reset();
+      onSaved();
+      toast(t(next === '' ? 'settings.network.cleared' : 'settings.network.saved'));
+    } catch {
+      setError(t('settings.network.error.failed'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={() => {
+        reset();
+        onClose();
+      }}
+      title={t('settings.network.proxy')}
+      actions={
+        <>
+          {saved !== '' && (
+            <Button disabled={saving} onClick={() => void save('')}>
+              {t('settings.network.clear')}
+            </Button>
+          )}
+          <Button type="submit" form={formId} variant="primary" busy={saving} disabled={value.trim() === saved}>
+            {t('settings.network.save')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save(value);
+        }}
+      >
+        <Field
+          label={t('settings.network.proxy')}
+          hideLabel
+          type="url"
+          inputMode="url"
+          autoCapitalize="off"
+          autoCorrect="off"
+          autoFocus
+          placeholder={t('settings.network.placeholder')}
+          value={value}
+          readOnly={saving}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setError(null);
+          }}
+          error={error}
+          hint={t('settings.network.hint')}
+        />
+      </form>
+    </Dialog>
   );
 }
 

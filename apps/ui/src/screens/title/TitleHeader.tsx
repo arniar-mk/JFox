@@ -6,13 +6,14 @@ import { MetaLine } from '../../components/MetaLine';
 import { Skeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { encodeTokens } from '../../data/filters';
-import type { FilterToken, FollowKind, TitleDetail } from '../../data/types';
+import type { FilterToken, FollowKind, TitleDetail, TitleSummary } from '../../data/types';
 import { t, tKind } from '../../i18n';
 import { genreLabel, localizeContentText } from '../../i18n/content';
 import { formatDate, formatEpisode, formatRuntime, titleDisplayLang, titleName } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { useCompact } from '../../lib/hooks';
 import { Link, goBack } from '../../lib/navigation';
+import { TITLE_HEAD_ATTRIBUTE } from '../../lib/openTitle';
 import { href } from '../../lib/routes';
 import { useUserState, useUserStore } from '../../state/UserStoreContext';
 import { isFavourite, isFollowing } from '../../state/userStore';
@@ -40,7 +41,6 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
   const state = useUserState();
   const toast = useToast();
   const favourite = isFavourite(state, title.id);
-  const name = titleName(title);
   const { kind } = title;
 
   const episode = target.episode ? formatEpisode(target.episode) : null;
@@ -53,22 +53,8 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
     <div className={styles.top}>
       <BackButton />
 
-      <div className={styles.head}>
-        <Cover cover={title.cover} seed={title.id} ratio={coverRatioFor(kind)} className={styles.poster} />
-
-        <div className={styles.names}>
-          <MetaLine
-            size="sm"
-            className={styles.kicker}
-            items={[
-              title.code && { text: <span className="selectable">{title.code}</span>, numeric: true },
-              title.episodeCount !== null && { text: t('unit.episodes', { n: title.episodeCount }), numeric: true },
-            ]}
-          />
-          <h1 className={styles.name} lang={titleDisplayLang(title.name)}>
-            {name}
-          </h1>
-        </div>
+      <div className={styles.head} {...HEAD}>
+        <Identity title={title} />
 
         {hasFacts(title) && (
           <div className={styles.facts}>
@@ -117,7 +103,7 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
                         name={genre}
                         label={genreLabel(genre)}
                         title={title}
-                        variant="chip"
+                        className={styles.genre}
                       />
                     ))}
                   </span>
@@ -152,6 +138,31 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
   );
 }
 
+/** Where the cover that opened the page lands (lib/openTitle.ts). */
+const HEAD = { [TITLE_HEAD_ATTRIBUTE]: '' };
+
+/** What the card that opened the page already said: the cover, the code and the name. */
+function Identity({ title }: { title: TitleSummary }) {
+  return (
+    <>
+      <Cover cover={title.cover} seed={title.id} ratio={coverRatioFor(title.kind)} eager className={styles.poster} />
+      <div className={styles.names}>
+        <MetaLine
+          size="sm"
+          className={styles.kicker}
+          items={[
+            title.code && { text: <span className="selectable">{title.code}</span>, numeric: true },
+            title.episodeCount !== null && { text: t('unit.episodes', { n: title.episodeCount }), numeric: true },
+          ]}
+        />
+        <h1 className={styles.name} lang={titleDisplayLang(title.name)}>
+          {titleName(title)}
+        </h1>
+      </div>
+    </>
+  );
+}
+
 /** Back to where the viewer came from; Home when the app opened on this page. */
 export function BackButton() {
   return (
@@ -161,20 +172,24 @@ export function BackButton() {
   );
 }
 
-/** The head while the title loads: the same grid, drawn in placeholders. */
-export function TitleHeaderSkeleton() {
+/** The head while the title loads: the same grid, with what is `known` of it and placeholders for the rest. */
+export function TitleHeaderSkeleton({ known }: { known: TitleSummary | null }) {
   return (
     <div className={styles.top}>
-      <div className={styles.back}>
-        <Skeleton width={36} height={36} radius="full" />
-      </div>
-      <div className={styles.head}>
-        <Skeleton ratio={coverRatioFor('live-action')} radius="lg" className={styles.poster} />
-        <div className={styles.names}>
-          <Skeleton width={64} height={13} />
-          <Skeleton width="min(100%, 260px)" height={44} radius="md" className={styles.skeletonName} />
-          <Skeleton width="min(100%, 150px)" height={15} />
-        </div>
+      <BackButton />
+      <div className={styles.head} {...HEAD}>
+        {known ? (
+          <Identity title={known} />
+        ) : (
+          <>
+            <Skeleton ratio={coverRatioFor('live-action')} radius="lg" className={styles.poster} />
+            <div className={styles.names}>
+              <Skeleton width={64} height={13} />
+              <Skeleton width="min(100%, 260px)" height={44} radius="md" className={styles.skeletonName} />
+              <Skeleton width="min(100%, 150px)" height={15} />
+            </div>
+          </>
+        )}
         <div className={styles.facts}>
           <Skeleton width="min(100%, 440px)" height={14} className={styles.skeletonLine} />
           <Skeleton width="min(100%, 320px)" height={14} className={styles.skeletonLine} />
@@ -222,13 +237,13 @@ function Followable({
   name,
   label,
   title,
-  variant = 'inline',
+  className,
 }: {
   kind: FollowKind;
   name: string;
   label?: string;
   title: TitleDetail;
-  variant?: 'inline' | 'chip';
+  className?: string;
 }) {
   const displayName = label ?? name;
   const store = useUserStore();
@@ -238,12 +253,12 @@ function Followable({
   const compact = useCompact();
   const following = isFollowing(state, { kind, name });
   return (
-    <span className={cx(styles.followable, variant === 'chip' && styles.genreChip, variant === 'chip' && following && styles.genreChipFollowing)}>
+    <span className={cx(styles.followable, className)}>
       <FindLink token={{ type: kind, value: name }}>{displayName}</FindLink>
       <IconButton
         variant="plain"
         size={compact ? 'md' : 'sm'}
-        className={cx(styles.followBtn, variant === 'chip' && styles.genreFollowBtn, following && styles.followBtnActive)}
+        className={cx(styles.followBtn, following && styles.followBtnActive)}
         icon={following ? 'check' : 'plus'}
         label={t(following ? 'title.unfollow' : 'title.follow', { name: displayName })}
         pressed={following}

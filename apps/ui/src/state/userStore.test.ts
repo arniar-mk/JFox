@@ -10,11 +10,14 @@ import {
   isFollowing,
   LOCAL_FILES_LIMIT,
   parseUserState,
+  SEARCHES_LIMIT,
   selectContinueWatching,
   selectFavourites,
   selectFollows,
   selectHistory,
   selectSignals,
+  selectUnfinished,
+  selectWatched,
   type StorageLike,
   type UserState,
 } from './userStore';
@@ -36,6 +39,38 @@ function memoryStorage(initial: Record<string, string> = {}): StorageLike & { da
 const person = (name: string) => ({ kind: 'person', name }) as const;
 const film = (id: string) => ({ id, kind: 'live-action' }) as const;
 const ids = (state: UserState) => state.favourites.map((f) => f.titleId);
+
+describe('searches', () => {
+  it('keeps the last ones, newest first and each once', () => {
+    const storage = memoryStorage();
+    const store = createUserStore({ storage, storageKey: 'u' });
+    store.rememberSearch('  演员甲 ');
+    store.rememberSearch('jfx-204');
+    store.rememberSearch('');
+    store.rememberSearch('演员甲');
+    store.rememberSearch('JFX-204');
+    expect(store.getState().searches).toEqual(['JFX-204', '演员甲']);
+    expect(createUserStore({ storage, storageKey: 'u' }).getState().searches).toEqual(['JFX-204', '演员甲']);
+    for (let n = 0; n < SEARCHES_LIMIT + 3; n++) store.rememberSearch(`第 ${n} 次`);
+    expect(store.getState().searches).toHaveLength(SEARCHES_LIMIT);
+    store.clearSearches();
+    expect(store.getState().searches).toEqual([]);
+  });
+
+  it('keeps none while incognito, and leaves the earlier ones alone', () => {
+    const store = createUserStore();
+    store.rememberSearch('演员甲');
+    store.setPreference('incognito', true);
+    store.rememberSearch('演员乙');
+    expect(store.getState().searches).toEqual(['演员甲']);
+  });
+
+  it('reads state stored before there were any', () => {
+    const { searches: _searches, ...before } = EMPTY_USER_STATE;
+    expect(parseUserState(JSON.stringify(before), EMPTY_USER_STATE).searches).toEqual([]);
+    expect(parseUserState(JSON.stringify({ ...before, searches: [1] }), EMPTY_USER_STATE).searches).toEqual([]);
+  });
+});
 
 describe('favourites and follows', () => {
   it('toggles a favourite, newest first', () => {
@@ -160,6 +195,49 @@ describe('progress and history', () => {
     store.recordProgress({ kind: 'live-action', titleId: 'barely', positionMs: 5000, durationMs: 600_000 });
     expect(selectContinueWatching(store.getState())?.titleId).toBe('old');
     expect(selectHistory(store.getState()).map((p) => p.titleId)).toEqual(['barely', 'done', 'old']);
+  });
+
+  it('lists every unfinished title once, most recent first', () => {
+    const store = createUserStore();
+    const at = (titleId: string, positionMs: number, episodeId?: string) =>
+      store.recordProgress({ kind: 'live-action', titleId, episodeId, positionMs, durationMs: 600_000 });
+    at('old', 100_000);
+    at('series', 90_000, 'ep-1');
+    at('done', 600_000);
+    at('series', 60_000, 'ep-2');
+    at('barely', 5000);
+    expect(selectUnfinished(store.getState()).map((p) => [p.titleId, p.episodeId])).toEqual([
+      ['series', 'ep-2'],
+      ['old', null],
+    ]);
+    expect(selectUnfinished(store.getState(), 'animation')).toEqual([]);
+  });
+
+  it('says how far a title was watched', () => {
+    const store = createUserStore();
+    const at = (titleId: string, positionMs: number, episodeId?: string) =>
+      store.recordProgress({ kind: 'live-action', titleId, episodeId, positionMs, durationMs: 600_000 });
+    at('half', 300_000);
+    at('done', 600_000);
+    at('barely', 5000);
+    const watched = (titleId: string, episodeId?: string) => selectWatched(store.getState(), { titleId, episodeId });
+    expect(watched('half')).toEqual({ positionMs: 300_000, fraction: 0.5, completed: false });
+    expect(watched('done')).toMatchObject({ fraction: 1, completed: true });
+    expect(watched('barely')).toBeNull();
+    expect(watched('unknown')).toBeNull();
+    // Another title whose id merely begins the same is another title.
+    expect(watched('hal')).toBeNull();
+  });
+
+  it('speaks for a series by the episode played last, and never calls it watched for one episode', () => {
+    const store = createUserStore();
+    const at = (episodeId: string, positionMs: number) =>
+      store.recordProgress({ kind: 'animation', titleId: 'S', episodeId, positionMs, durationMs: 600_000 });
+    at('ep-1', 600_000);
+    expect(selectWatched(store.getState(), { titleId: 'S' })).toBeNull();
+    expect(selectWatched(store.getState(), { titleId: 'S', episodeId: 'ep-1' })?.completed).toBe(true);
+    at('ep-2', 150_000);
+    expect(selectWatched(store.getState(), { titleId: 'S' })).toMatchObject({ fraction: 0.25, completed: false });
   });
 
   it('removes one entry or clears everything', () => {

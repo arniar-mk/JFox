@@ -168,7 +168,8 @@ function HistoryRow({
       title={title}
       lead={episode ? formatEpisode(episode) : undefined}
       subtitles={episode ? episode.subtitles : undefined}
-      positionMs={latest.completed ? null : latest.positionMs}
+      episodeId={latest.episodeId}
+      saysWatched
       trailing={
         <span className={styles.when}>
           {latest.completed ? (
@@ -176,7 +177,7 @@ function HistoryRow({
           ) : (
             <>
               <span className={styles.whenFull}>{t('band.position', { time: formatClock(latest.positionMs) })}</span>
-              {/* Where a line is narrow, the playhead on the band says "watched to"; the time alone is enough. */}
+              {/* Where a line is narrow, the bar on the cover says "watched to"; the time alone is enough. */}
               <span className={styles.whenShort}>{formatClock(latest.positionMs)}</span>
             </>
           )}

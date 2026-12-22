@@ -18,7 +18,6 @@ import {
   formatOffset,
   formatRuntime,
   formatTitleRef,
-  keepRefsTogether,
   languageName,
   localized,
   spaceBefore,
@@ -312,28 +311,6 @@ describe('describeVariant', () => {
     expect(describeVariant('uhd+vr+re')).toBe('4K、VR、再版');
     // Anything else is another release, said once.
     expect(describeVariant('leaked+mystery')).toBe('其他版本');
-  });
-});
-
-describe('keepRefsTogether', () => {
-  const joiner = '\u2060';
-
-  it('joins a code across its hyphens and leaves other text alone', () => {
-    expect(keepRefsTogether('和你收藏的 JFX-188 同属夜话系列')).toBe(`和你收藏的 JFX-${joiner}188 同属夜话系列`);
-    expect(keepRefsTogether('AB-12-C')).toBe(`AB-${joiner}12-${joiner}C`);
-    expect(keepRefsTogether('演员戊 · 11 月 28 日')).toBe('演员戊 · 11 月 28 日');
-    expect(keepRefsTogether('a - b')).toBe('a - b');
-  });
-
-  it('joins a short name in title marks, and lets a long one wrap', () => {
-    expect(keepRefsTogether('和《夏之音》同属四季系列')).toBe(`和${[...'《夏之音》'].join(joiner)}同属四季系列`);
-    const long = '和《一个很长很长很长很长的片名》同样是夜晚题材';
-    expect(keepRefsTogether(long)).toBe(long);
-  });
-
-  it('only adds characters that are not seen', () => {
-    const text = '和你看完的 JFX-117 同系列、同导演，和《夜之车站》同样是夜晚题材';
-    expect(keepRefsTogether(text).replaceAll(joiner, '')).toBe(text);
   });
 });
 

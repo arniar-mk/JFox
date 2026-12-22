@@ -58,8 +58,12 @@ export const PREVIEW_SWITCHES = {
   phone: ['off', 'empty', 'pending', 'several', 'offline'],
   /** Who this client is: the computer (may manage phone access) or a paired phone. */
   client: ['computer', 'phone'],
-  /** The user store's starting state: nobody (`empty`) or the demo viewer (the default). */
-  seed: ['empty', 'demo'],
+  /**
+   * The user store's starting state: nobody (`empty`), the demo viewer (the
+   * default), or that viewer with more films left part-way and a few searches
+   * behind them (`several`: two more; `many`: five, a full shelf).
+   */
+  seed: ['empty', 'demo', 'several', 'many'],
 } as const satisfies Readonly<Record<string, ReadonlyArray<string | RegExp>>>;
 
 export type PreviewSwitch = keyof typeof PREVIEW_SWITCHES;

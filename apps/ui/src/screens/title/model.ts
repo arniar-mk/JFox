@@ -153,3 +153,12 @@ export function inPhrase(label: string, position: 'start' | 'end'): string {
 
 /** Fewer than four recommendations use compact rows, as on Home. */
 export const SHELF_FROM = 4;
+
+/** How far a finger has to travel sideways to turn to another still, px. */
+const SWIPE_MIN_PX = 48;
+
+/** What a finished touch drag asks of the still viewer: -1 the one before, 1 the next, 0 nothing. */
+export function swipeStep(dx: number, dy: number): -1 | 0 | 1 {
+  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return 0;
+  return dx < 0 ? 1 : -1;
+}

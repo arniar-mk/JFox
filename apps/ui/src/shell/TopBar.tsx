@@ -8,8 +8,8 @@ import { useCompact, useDismiss } from '../lib/hooks';
 import { navigate } from '../lib/navigation';
 import { isApplePlatform } from '../lib/platform';
 import { href, type RouteMatch } from '../lib/routes';
-import { SearchExamples } from '../screens/find/SearchExamples';
-import { usePreference } from '../state/UserStoreContext';
+import { SearchSuggestions } from '../screens/find/SearchSuggestions';
+import { usePreference, useUserState, useUserStore } from '../state/UserStoreContext';
 import { useContentKind } from './CatalogContext';
 import { KindSwitch } from './KindSwitch';
 import styles from './TopBar.module.css';
@@ -21,7 +21,8 @@ export interface TopBarProps {
 }
 
 /**
- * The top bar: the search field (Enter goes to Find), the reserved place for
+ * The top bar: the search field (Enter goes to Find; until something new is
+ * typed it offers the last searches), the reserved place for
  * the content-kind switch, the slot for a screen's own actions, and the
  * incognito toggle. It floats over the content and stays in view.
  */
@@ -35,14 +36,18 @@ export function TopBar({ route, onActionsSlot }: TopBarProps) {
   const { kind } = useContentKind();
   const routeQuery = route.name === 'find' ? (route.query.q ?? '') : '';
   const [text, setText] = useState(routeQuery);
-  const [showExamples, setShowExamples] = useState(false);
-  const examplesOpen = route.name === 'find' && text === '' && showExamples;
-  useDismiss(examplesOpen, () => setShowExamples(false), [search]);
+  const store = useUserStore();
+  const recent = useUserState().searches.filter((entry) => entry !== text);
+  // Over a query already run only the other searches are of use; examples are for an empty field.
+  const examples = route.name === 'find' && text === '';
+  const [suggesting, setSuggesting] = useState(false);
+  const suggestionsOpen = suggesting && (text === '' || text === routeQuery) && (recent.length > 0 || examples);
+  useDismiss(suggestionsOpen, () => setSuggesting(false), [search]);
 
   // The field mirrors the Find query, and empties when leaving Find.
   useEffect(() => {
     setText(routeQuery);
-    setShowExamples(false);
+    setSuggesting(false);
   }, [routeQuery, route.name]);
 
   useEffect(() => {
@@ -51,7 +56,7 @@ export function TopBar({ route, onActionsSlot }: TopBarProps) {
         event.preventDefault();
         input.current?.focus();
         input.current?.select();
-        setShowExamples(document.activeElement === input.current);
+        setSuggesting(document.activeElement === input.current);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -59,12 +64,12 @@ export function TopBar({ route, onActionsSlot }: TopBarProps) {
   }, []);
 
   const onSearchKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!examplesOpen || event.nativeEvent.isComposing) return;
+    if (!suggestionsOpen || event.nativeEvent.isComposing) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
       input.current?.focus({ preventScroll: true });
-      setShowExamples(false);
+      setSuggesting(false);
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const items = tabbablesIn(event.currentTarget);
@@ -91,13 +96,13 @@ export function TopBar({ route, onActionsSlot }: TopBarProps) {
           ref={search}
           className={styles.search}
           onFocus={(event) => {
-            if (event.target === input.current) setShowExamples(true);
+            if (event.target === input.current) setSuggesting(true);
           }}
           onClick={(event) => {
-            if (event.target === input.current) setShowExamples(true);
+            if (event.target === input.current) setSuggesting(true);
           }}
           onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setShowExamples(false);
+            if (!event.currentTarget.contains(event.relatedTarget)) setSuggesting(false);
           }}
           onKeyDown={onSearchKey}
         >
@@ -106,23 +111,31 @@ export function TopBar({ route, onActionsSlot }: TopBarProps) {
             value={text}
             onChange={(value) => {
               setText(value);
-              if (value === '' && route.name === 'find') input.current?.focus();
-              setShowExamples(value === '');
+              if (value === '') input.current?.focus();
+              setSuggesting(value === '');
             }}
             onSubmit={(value) => {
-              setShowExamples(false);
+              setSuggesting(false);
+              store.rememberSearch(value);
               navigate(href.find(value));
             }}
             label={t('search.label')}
             placeholder={tKind('search.placeholder', kind)}
             hint={compact ? undefined : isApplePlatform() ? '⌘K' : 'Ctrl K'}
           />
-          {examplesOpen && (
-            <SearchExamples
+          {suggestionsOpen && (
+            <SearchSuggestions
+              recent={recent}
+              examples={examples}
               onChoose={(value) => {
+                store.rememberSearch(value);
                 // Picking the current request again after clearing the field does not change routeQuery.
                 setText(value);
-                setShowExamples(false);
+                setSuggesting(false);
+              }}
+              onClear={() => {
+                store.clearSearches();
+                input.current?.focus({ preventScroll: true });
               }}
             />
           )}

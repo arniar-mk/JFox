@@ -23,6 +23,10 @@
   grid-area: poster;
   align-self: end;
 }
+/* A copy of it is on its way here from the card that was pressed (lib/openTitle.ts). */
+:global(html[data-cover-flight]) .poster {
+  visibility: hidden;
+}
 
 /* The text stands on the poster's bottom edge, the actions last. */
 .names {
@@ -103,34 +107,12 @@
   opacity: 0.85;
 }
 
+/* The names stand evenly apart. The space between two is as wide as a follow button, which comes out in it. */
 .genres {
+  --follow: 22px;
   display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--s-1) var(--s-1h);
-}
-
-.genreChip {
-  padding: 1px 2px 1px var(--s-1h);
-  border-radius: var(--r-full);
-  background: transparent;
-  color: var(--fg-dim);
-  transition:
-    background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
-}
-
-.genreChipFollowing {
-  background: var(--fill-1);
-  color: var(--fg);
-}
-
-.genreChipFollowing .followBtnActive {
-  opacity: 0.78;
-}
-
-.genreFollowBtn {
-  width: 18px;
-  height: 18px;
+  gap: var(--s-1) var(--follow);
 }
 
 @media (hover: hover) {
@@ -144,20 +126,19 @@
   .followBtnActive {
     opacity: 0.85;
   }
-  .genreChip:hover,
-  .genreChip:focus-within {
-    background: var(--fill-1);
-    color: var(--fg);
+  .genre {
+    gap: 0;
   }
-  .genreFollowBtn {
+  /* Takes no room of its own: one that is followed keeps its tick there. */
+  .genre .followBtn {
+    margin-right: calc(-1 * var(--follow));
+  }
+  .genre .followBtn:not(.followBtnActive) {
     opacity: 0;
   }
-  .genreChip:hover .genreFollowBtn,
-  .genreChip:focus-within .genreFollowBtn {
-    opacity: 0.85;
-  }
-  .genreChipFollowing .followBtnActive {
-    opacity: 0.78;
+  .genre:hover .followBtn,
+  .genre:focus-within .followBtn {
+    opacity: 1;
   }
 }
 
@@ -204,10 +185,6 @@
   }
   .followBtnActive {
     opacity: 0.85;
-  }
-  .genreFollowBtn {
-    width: var(--control-md);
-    height: var(--control-md);
   }
 }
 

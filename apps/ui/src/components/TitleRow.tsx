@@ -2,12 +2,14 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { SubtitleSummary, TitleSummary } from '../data/types';
 import { t } from '../i18n';
 import { localizeContentText } from '../i18n/content';
-import { formatList, formatRuntime, titleDisplayLang, titleName } from '../i18n/format';
+import { formatClock, formatList, formatRuntime, titleDisplayLang, titleName } from '../i18n/format';
 import { cx } from '../lib/cx';
-import { Link } from '../lib/navigation';
-import { href } from '../lib/routes';
+import { useUserState } from '../state/UserStoreContext';
+import { selectWatched } from '../state/userStore';
 import { Cover, coverRatioFor } from './Cover';
+import { TitleLink } from './TitleLink';
 import styles from './TitleRow.module.css';
+import { WatchProgress } from './WatchProgress';
 
 export interface TitleListProps {
   children: ReactNode;
@@ -42,8 +44,10 @@ export interface TitleRowProps {
   title: TitleSummary;
   /** Position in a chart. */
   rank?: number;
-  /** Draws a playhead on the band, ms. */
-  positionMs?: number | null;
+  /** The row is about this episode: its cover shows how far that one was watched, not the title. */
+  episodeId?: string | null;
+  /** The row says itself how far it was watched (the history): only the bar is drawn, not the words. */
+  saysWatched?: boolean;
   /** Replaces the runtime at the end of the row: a date, "看到 00:42:48". */
   trailing?: ReactNode;
   /** Replaces the code under the name: an episode's label (`第 3 集`) for a row about one episode. */
@@ -63,13 +67,15 @@ export interface TitleRowProps {
 }
 
 /**
- * A title as a row: rank, a small portrait cover, name and code, cast,
- * dialogue band, runtime. In a narrow container the cast and band move under
- * the name. Must be a child of `TitleList`.
+ * A title as a row: rank, a small cover with how far it was watched, name and
+ * code, cast, runtime. A narrow container leaves the cast out. Must be a
+ * child of `TitleList`.
  */
 export function TitleRow({
   title,
   rank,
+  episodeId,
+  saysWatched,
   trailing,
   lead: leadText,
   detail,
@@ -81,9 +87,11 @@ export function TitleRow({
   const lead = leadText ?? title.code ?? (title.episodeCount ? t('unit.episodes', { n: title.episodeCount }) : null);
   const cast = detail ?? (title.cast.length > 0 ? formatList(title.cast.map((person) => localizeContentText(person))) : null);
   const end = trailing ?? (title.runtimeMinutes !== null ? formatRuntime(title.runtimeMinutes) : null);
+  const watched = selectWatched(useUserState(), { titleId: title.id, episodeId });
+  const code = [lead, watched?.completed && !saysWatched ? t('episode.watched') : null].filter(Boolean).join(' · ');
   return (
     <li className={cx(styles.item, className)}>
-      <Link to={to ?? href.title(title.id)} className={cx(styles.row, rank === undefined && styles.unranked)}>
+      <TitleLink title={title} to={to} className={cx(styles.row, rank === undefined && styles.unranked)}>
         {rank !== undefined && (
           <span className={cx(styles.rank, 'num')} aria-label={t('chart.rank', { n: rank })}>
             {rank}
@@ -95,16 +103,23 @@ export function TitleRow({
           ratio={coverRatioFor(title.kind)}
           radius="xs"
           className={styles.cover}
-        />
+        >
+          {watched && !watched.completed && <WatchProgress size="sm" fraction={watched.fraction} />}
+        </Cover>
         <span className={styles.main}>
           <span className={styles.name} lang={titleDisplayLang(title.name)}>
             {name}
           </span>
-          {lead && <span className={cx(styles.code, 'num')}>{lead}</span>}
+          {code && <span className={cx(styles.code, 'num')}>{code}</span>}
+          {watched && !watched.completed && !saysWatched && (
+            <span className="visually-hidden">
+              {t('band.position', { time: formatClock(watched.positionMs) })}
+            </span>
+          )}
         </span>
         <span className={styles.cast}>{cast}</span>
         <span className={cx(styles.end, 'num')}>{end}</span>
-      </Link>
+      </TitleLink>
       {actions && <span className={styles.actions}>{actions}</span>}
     </li>
   );

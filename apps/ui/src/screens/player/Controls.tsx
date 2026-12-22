@@ -9,6 +9,7 @@ import { Popover } from '../../components/Popover';
 import { Segmented } from '../../components/Segmented';
 import { Slider } from '../../components/Slider';
 import { Stepper } from '../../components/Stepper';
+import { Tooltip } from '../../components/Tooltip';
 import { t } from '../../i18n';
 import { formatClock, formatOffset, languageName } from '../../i18n/format';
 import { cx } from '../../lib/cx';
@@ -26,7 +27,6 @@ import {
   PREVIOUS_LINE_GRACE_MS,
   resolveMode,
   SEEK_STEP_MS,
-  SKIP_STEP_MS,
   shiftBand,
   shownCue,
   type ModeOption,
@@ -203,6 +203,7 @@ export function Controls({
           size={size}
           icon={fullscreen.active ? 'exitFullscreen' : 'fullscreen'}
           label={t(fullscreen.active ? 'player.fullscreen.exit' : 'player.fullscreen')}
+          {...keyed('F', 'F')}
           tooltip={stacked ? false : 'top'}
           onClick={fullscreen.toggle}
         />
@@ -417,7 +418,7 @@ function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportPr
     began.current = { line, at: clock.playing ? performance.now() : -Infinity };
   };
   const skip = (direction: 1 | -1) =>
-    clock.seek(Math.min(clock.duration, Math.max(0, clock.currentTime + direction * SKIP_STEP_MS)));
+    clock.seek(Math.min(clock.duration, Math.max(0, clock.currentTime + direction * SEEK_STEP_MS)));
   const noLines = index.length === 0 || !playable;
   const size = prominent ? 'lg' : 'md';
   const tooltip = prominent ? false : 'top';
@@ -439,6 +440,7 @@ function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportPr
         size={size}
         icon="back10"
         label={t('player.back10')}
+        {...keyed('←', 'ArrowLeft')}
         tooltip={tooltip}
         disabled={!playable}
         onClick={() => skip(-1)}
@@ -449,6 +451,7 @@ function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportPr
         className={styles.play}
         icon={paused ? 'play' : 'pause'}
         label={t(paused ? 'action.play' : 'player.pause')}
+        {...keyed(t('player.key.space'), 'Space')}
         tooltip={tooltip}
         disabled={!playable}
         data-player-play=""
@@ -459,6 +462,7 @@ function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportPr
         size={size}
         icon="forward10"
         label={t('player.forward10')}
+        {...keyed('→', 'ArrowRight')}
         tooltip={tooltip}
         disabled={!playable}
         onClick={() => skip(1)}
@@ -478,6 +482,9 @@ function Transport({ clock, index, offsetMs, timeScale, prominent }: TransportPr
   );
 }
 
+/** A key as a tooltip shows it, and as assistive technology is told of it. `shortcutFor` is what reads the keys. */
+const keyed = (shown: string, key: string) => ({ shortcut: shown, 'aria-keyshortcuts': key });
+
 /** Mute, and beside it the volume where the page can set it. */
 function Volume({ clock, slider, size }: { clock: MediaClock; slider: boolean; size: 'md' | 'lg' }) {
   const volume = useClockValue(clock, (snapshot) => snapshot.volume);
@@ -491,6 +498,7 @@ function Volume({ clock, slider, size }: { clock: MediaClock; slider: boolean; s
         className={styles.mute}
         icon={silent ? 'muted' : 'volume'}
         label={t(silent ? 'player.unmute' : 'player.mute')}
+        {...keyed('M', 'M')}
         tooltip={slider ? 'top' : false}
         onClick={() => {
           if (!silent) return clock.setMuted(true);
@@ -499,16 +507,17 @@ function Volume({ clock, slider, size }: { clock: MediaClock; slider: boolean; s
         }}
       />
       {slider && (
-        <Slider
-          className={styles.volume}
-          label={t('player.volume')}
-          value={silent ? 0 : volume}
-          valueText={t('player.volume.value', { n: Math.round((silent ? 0 : volume) * 100) })}
-          onChange={(next) => {
-            clock.setVolume(next);
-            if (clock.muted && next > 0) clock.setMuted(false);
-          }}
-        />
+        <Tooltip label={t('player.volume')} shortcut="↑ ↓" side="top" className={styles.volume}>
+          <Slider
+            label={t('player.volume')}
+            value={silent ? 0 : volume}
+            valueText={t('player.volume.value', { n: Math.round((silent ? 0 : volume) * 100) })}
+            onChange={(next) => {
+              clock.setVolume(next);
+              if (clock.muted && next > 0) clock.setMuted(false);
+            }}
+          />
+        </Tooltip>
       )}
     </>
   );
@@ -604,6 +613,8 @@ function SubtitleSettings({
             format={formatOffset}
             decreaseLabel={t('player.offset.earlier')}
             increaseLabel={t('player.offset.later')}
+            decreaseShortcut={wide ? undefined : '['}
+            increaseShortcut={wide ? undefined : ']'}
             disabled={offset.disabled}
             onChange={offset.onChange}
             className={wide ? styles.stepperWide : undefined}

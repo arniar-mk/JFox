@@ -65,7 +65,8 @@ import {
  *                     tampered (a signed index changed on the way)
  *   ?phone=pending    phone access: off | empty | pending | several | offline
  *   ?client=phone     this browser is a paired phone, not the computer (cannot manage phone access)
- *   ?seed=empty       nobody: no history, favourites or follows (with ?sources=none: a first run)
+ *   ?seed=empty       nobody: no history, favourites or follows (with ?sources=none: a first run);
+ *                     ?seed=several, ?seed=many: two or five more films left part-way, and a few searches
  */
 
 function safeStorage(): StorageLike | null {
@@ -139,7 +140,13 @@ async function start() {
   const preview = mode === 'mock' ? switches : {};
   const phase2 = preview.kinds === 'all';
   const profile = openProfile(mode, storage, {
-    seed: () => (preview.seed === 'empty' ? EMPTY_USER_STATE : buildUserSeed(Date.now(), { animation: phase2 })),
+    seed: () =>
+      preview.seed === 'empty'
+        ? EMPTY_USER_STATE
+        : buildUserSeed(Date.now(), {
+            animation: phase2,
+            unfinished: preview.seed === 'many' ? 5 : preview.seed === 'several' ? 2 : 0,
+          }),
     preview: mode === 'mock' && isPreview,
   });
   const api = createApi({ mode, preview, bridge, storage, profile });

@@ -10,21 +10,27 @@ import { useCapabilities } from './CatalogContext';
 import { PRIMARY_DESTINATIONS, UTILITY_DESTINATIONS } from './destinations';
 import styles from './TabBar.module.css';
 
+const TABS = PRIMARY_DESTINATIONS.filter((destination) => !destination.inMore);
+
 /**
- * Compact layout: the sidebar becomes a floating tab bar. The four primary
- * destinations get a tab each; the utilities this build offers share "More".
+ * Compact layout: the sidebar becomes a floating tab bar. The four places
+ * gone to most get a tab each; the others and the utilities this build
+ * offers share "More".
  */
 export function TabBar({ current }: { current: RouteName | null }) {
   const [moreOpen, setMoreOpen] = useState(false);
-  const utilities = offeredDestinations(UTILITY_DESTINATIONS, useCapabilities());
-  const inMore = UTILITY_DESTINATIONS.some((d) => d.route === current);
+  const more = [
+    ...PRIMARY_DESTINATIONS.filter((destination) => destination.inMore),
+    ...offeredDestinations(UTILITY_DESTINATIONS, useCapabilities()),
+  ];
+  const inMore = more.some((destination) => destination.route === current);
 
   useEffect(() => setMoreOpen(false), [current]);
 
   return (
     <>
       <nav className={styles.bar} aria-label={t('nav.primary')}>
-        {PRIMARY_DESTINATIONS.map((destination) => (
+        {TABS.map((destination) => (
           <Link
             key={destination.route}
             to={destination.to}
@@ -50,7 +56,7 @@ export function TabBar({ current }: { current: RouteName | null }) {
 
       <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title={t('nav.more')}>
         <div className={styles.more}>
-          {utilities.map((destination) => (
+          {more.map((destination) => (
             <Row
               key={destination.route}
               href={destination.to}

@@ -4,12 +4,12 @@ import { Cover, coverRatioFor } from '../../components/Cover';
 import { EmptyState } from '../../components/EmptyState';
 import { LineList, LineRow } from '../../components/LineRow';
 import { Skeleton } from '../../components/Skeleton';
+import { TitleLink } from '../../components/TitleLink';
 import type { SubtitleHit } from '../../data/types';
 import { t } from '../../i18n';
 import { formatCount, titleDisplayLang, titleName } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import type { AsyncState } from '../../lib/hooks';
-import { Link } from '../../lib/navigation';
 import { href } from '../../lib/routes';
 import { usePreference } from '../../state/UserStoreContext';
 import { lineLanguages, type LineGroup, type LineResults as Results } from './lines';
@@ -74,7 +74,7 @@ function Group({ group }: { group: LineGroup }) {
 
   return (
     <div role="group" className={styles.group} aria-labelledby={headingId}>
-      <Link to={href.title(title.id)} className={styles.head}>
+      <TitleLink title={title} className={styles.head}>
         <Cover
           cover={title.cover}
           seed={title.id}
@@ -93,7 +93,7 @@ function Group({ group }: { group: LineGroup }) {
           {lead && <span className={cx(styles.code, 'num')}>{lead}</span>}
         </span>
         <span className={cx(styles.count, 'num')}>{t('find.lines.count', { n: formatCount(hits.length) })}</span>
-      </Link>
+      </TitleLink>
       <div className={styles.lines}>
         <LineList labelledBy={headingId}>
           {visible.map((hit, index) => (

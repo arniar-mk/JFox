@@ -213,18 +213,6 @@ export function formatTitleRef(ref: TitleRef): string {
   return ref.code ? t('ref.code', { code: ref.code }) : t('ref.name', { name: titleName(ref) });
 }
 
-/**
- * For text that may wrap (a note on a card): keeps a title named in it on one
- * line, by putting word joiners into a catalogue code (`JFX-188` does not
- * break after its hyphen) and into a short name in title marks
- * (`《夏之音》`). For display only: do not store or compare the result.
- */
-export function keepRefsTogether(text: string): string {
-  return text
-    .replace(/([A-Za-z0-9])-(?=[A-Za-z0-9])/g, '$1-\u2060')
-    .replace(/《[^《》]{1,10}》/g, (name) => [...name].join('\u2060'));
-}
-
 /** One line explaining a recommendation. */
 export function describeReason(reason: RecommendationReason): string {
   switch (reason.kind) {

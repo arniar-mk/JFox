@@ -54,7 +54,7 @@ import {
 import styles from './LocalPlayer.module.css';
 import { resolutionOf, useVideoPreview } from './localPreview';
 import { arrangeTracks, fileTitle, manualOffsetFor, pairingIsPoor, resolveMode, subtitleModes } from './logic';
-import { audioMemory, rememberAudio } from './memory';
+import { keepAudio } from './memory';
 import { PlayerView } from './PlayerView';
 import type { OffsetControl } from './types';
 import videoStyles from './Video.module.css';
@@ -435,18 +435,20 @@ function LocalPlayback({ session, search, onSearch }: { session: LocalSession } 
   useEffect(() => {
     if (!element) return;
     const url = URL.createObjectURL(video);
+    const { volume, muted } = store.getState().preferences;
     const next = new VideoElementClock(element, {
       startMs: positionOf(video),
       rate: startRate.current,
-      volume: audioMemory.volume,
-      muted: audioMemory.muted,
+      volume,
+      muted,
     });
     element.src = url;
     if (userHasActed()) next.play();
     setClock(next);
+    const stopKeepingAudio = keepAudio(next, store);
     return () => {
       rememberPosition(video, next.currentTime);
-      rememberAudio(next);
+      stopKeepingAudio();
       next.dispose();
       element.pause();
       element.removeAttribute('src');
@@ -454,7 +456,7 @@ function LocalPlayback({ session, search, onSearch }: { session: LocalSession } 
       URL.revokeObjectURL(url);
       setClock(null);
     };
-  }, [element, video]);
+  }, [element, video, store]);
   const media = clock ?? IDLE_CLOCK;
 
   const pictureInPicture = usePictureInPicture(element);

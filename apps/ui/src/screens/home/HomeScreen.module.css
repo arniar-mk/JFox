@@ -280,6 +280,17 @@
   flex: none;
 }
 
+/* For a pointer: a finger moves the shelf itself. */
+.paging {
+  display: none;
+  gap: var(--s-2h);
+}
+@media (hover: hover) {
+  .paging {
+    display: flex;
+  }
+}
+
 .shortcuts,
 .shortcutGroup,
 .firstActions {
@@ -416,7 +427,7 @@
 }
 
 @media (pointer: coarse) {
-  .shelfActions {
+  .paging {
     gap: var(--s-4);
     margin-right: var(--s-2);
   }

@@ -118,18 +118,6 @@
   overflow-wrap: anywhere;
 }
 
-.networkForm {
-  display: grid;
-  gap: var(--s-3);
-  padding: var(--s-3) var(--s-5) var(--s-4);
-}
-
-.networkActions {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-
 /* The passcode steps: asked the way the lock screen asks. */
 .lock {
   display: flex;

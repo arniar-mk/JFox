@@ -22,10 +22,8 @@ import { RESUME_MIN_MS, type Progress, type SubtitleMode, type UserState } from 
 export const OFFSET_STEP_MS = 500;
 /** Further than this a subtitle file belongs to another cut: the stepper stops. */
 export const OFFSET_LIMIT_MS = 600_000;
-/** Left and right arrow. */
-export const SEEK_STEP_MS = 5000;
-/** The buttons beside play: whole steps for a viewer with no line to step by. */
-export const SKIP_STEP_MS = 10_000;
+/** Left and right arrow, and the buttons beside play. */
+export const SEEK_STEP_MS = 10_000;
 /** Up and down arrow. */
 export const VOLUME_STEP = 0.05;
 /** Pressing "previous line" this soon (real time, while playing) after a line began goes to the line before it. */

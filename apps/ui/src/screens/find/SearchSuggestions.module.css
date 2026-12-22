@@ -1,4 +1,4 @@
-.examples {
+.suggestions {
   composes: popover from '../../components/Floating.module.css';
   position: absolute;
   top: calc(100% + var(--s-2));
@@ -11,8 +11,26 @@
   font-size: var(--text-md);
 }
 
+.group {
+  position: relative;
+}
+.group + .group {
+  margin-top: var(--s-1h);
+}
+
 .heading {
-  padding: var(--s-1h) var(--s-2h);
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--s-2h);
   color: var(--fg-dim);
   font-size: var(--text-sm);
+}
+
+/* On the heading's line. */
+.action {
+  position: absolute;
+  top: 2px;
+  right: var(--s-1);
+  display: flex;
 }

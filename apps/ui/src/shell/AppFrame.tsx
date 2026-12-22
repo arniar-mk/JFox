@@ -34,7 +34,9 @@ export function AppFrame({ route, immersive, children }: AppFrameProps) {
       <ShellContext.Provider value={shell}>
         {/* Desktop shell: there is no sidebar or top bar to drag the window by. */}
         <div className="window-handle window-drag" aria-hidden="true" />
-        <main className={styles.immersive}>{children}</main>
+        <main key={route.path} className={styles.immersive}>
+          {children}
+        </main>
       </ShellContext.Provider>
     );
   }
@@ -49,7 +51,8 @@ export function AppFrame({ route, immersive, children }: AppFrameProps) {
         <Sidebar current={current} />
         <div className={styles.column}>
           <TopBar route={route} onActionsSlot={setActionsSlot} />
-          <main id="main" tabIndex={-1} className={styles.main}>
+          {/* A new place fades in; a changed query on the same screen does not. */}
+          <main key={route.path} id="main" tabIndex={-1} className={styles.main}>
             {children}
           </main>
         </div>

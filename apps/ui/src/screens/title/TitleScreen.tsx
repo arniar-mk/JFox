@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
-import { Cover, coverRatioFor } from '../../components/Cover';
+import { coverRatioFor } from '../../components/Cover';
 import { EmptyState } from '../../components/EmptyState';
 import { EpisodeList, EpisodeRow } from '../../components/EpisodeRow';
 import { Notice } from '../../components/Notice';
@@ -10,19 +10,21 @@ import { Skeleton } from '../../components/Skeleton';
 import { TitleCard } from '../../components/TitleCard';
 import { TitleList, TitleRow } from '../../components/TitleRow';
 import { useApi, useWatched } from '../../data/ApiContext';
-import type { Recommendation, TitleDetail } from '../../data/types';
+import type { Recommendation, TitleDetail, TitleSummary } from '../../data/types';
 import { Icon } from '../../design/icons';
 import { t } from '../../i18n';
 import { describeReason } from '../../i18n/format';
 import { needsVerification } from '../../lib/apiErrors';
 import { useAsync, useStable } from '../../lib/hooks';
 import { useRoute } from '../../lib/navigation';
+import { handedOverTitle, landCover } from '../../lib/openTitle';
 import { href } from '../../lib/routes';
 import { sourceGap } from '../../lib/sourceState';
 import { Page } from '../../shell/Page';
 import { useCanonicalTitle, useUserState } from '../../state/UserStoreContext';
 import { getProgress } from '../../state/userStore';
 import { pickStream, pickTarget, SHELF_FROM } from './model';
+import { Stills } from './Stills';
 import { StreamPicker } from './StreamPicker';
 import { SubtitleInfo } from './SubtitleInfo';
 import { TitleNotFound } from './TitleNotFound';
@@ -49,10 +51,14 @@ export default function TitleScreen() {
   // An import or a sync changes what the library holds for this title.
   useEffect(() => api.watch('subtitle-library', reload), [api, reload]);
 
+  // Opened from a card: its cover and name stand from the start, and the cover comes in from the card.
+  const [known] = useState(() => handedOverTitle(id));
+  useLayoutEffect(() => landCover(id), [id]);
+
   if (title.status === 'loading') {
     return (
-      <Page>
-        <TitleSkeleton />
+      <Page backdrop={known?.cover}>
+        <TitleSkeleton known={known} />
       </Page>
     );
   }
@@ -312,16 +318,7 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
             </section>
           </div>
 
-          {title.stills.length > 0 && (
-            <section aria-labelledby="title-stills">
-              <SectionHeader id="title-stills" title={t('title.stills')} />
-              <Shelf labelledBy="title-stills" coverRatio="16 / 9" singleRow>
-                {title.stills.map((still, index) => (
-                  <Cover key={index} cover={still} seed={`${title.id}/still-${index}`} ratio="16 / 9" radius="md" />
-                ))}
-              </Shelf>
-            </section>
-          )}
+          {title.stills.length > 0 && <Stills titleId={title.id} stills={title.stills} />}
 
           {(allSimilar.length > 0 ||
             ((activeSim.hasMore || activeSim.loading || activeSim.error) && api.getMoreSimilar)) && (
@@ -410,11 +407,11 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
   );
 }
 
-function TitleSkeleton() {
+function TitleSkeleton({ known }: { known: TitleSummary | null }) {
   return (
-    <div className={styles.view} role="status" aria-label={t('state.loading')}>
-      <TitleHeaderSkeleton />
-      <div className={styles.sections}>
+    <div className={styles.view}>
+      <TitleHeaderSkeleton known={known} />
+      <div className={styles.sections} role="status" aria-label={t('state.loading')}>
         <div className={styles.pair}>
           <div className={styles.subtitles}>
             <Skeleton width={44} height={22} className={styles.skeletonHeading} />

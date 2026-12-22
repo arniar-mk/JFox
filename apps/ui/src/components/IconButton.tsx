@@ -9,6 +9,8 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   icon: IconSource;
   /** Accessible name, also shown as the tooltip. */
   label: string;
+  /** The key that does the same, shown in the tooltip. Pass `aria-keyshortcuts` with it. */
+  shortcut?: string;
   /** `glass`: round and translucent, for chrome and for actions over a backdrop. `plain`: no shape until hovered. Default `glass`. */
   variant?: 'glass' | 'plain';
   /** 28, 36 or 42px. Default `md`. */
@@ -30,6 +32,7 @@ const ICON_SIZE = { sm: 15, md: 18, lg: 18 } as const;
 export function IconButton({
   icon,
   label,
+  shortcut,
   variant = 'glass',
   size = 'md',
   pressed,
@@ -63,7 +66,12 @@ export function IconButton({
     );
   // Always the same wrapper, so turning the tooltip off (while a menu is open) never remounts the button.
   return (
-    <Tooltip label={label} side={tooltip === false ? undefined : tooltip} disabled={tooltip === false}>
+    <Tooltip
+      label={label}
+      shortcut={shortcut}
+      side={tooltip === false ? undefined : tooltip}
+      disabled={tooltip === false}
+    >
       {control}
     </Tooltip>
   );

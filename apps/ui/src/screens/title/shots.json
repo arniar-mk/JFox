@@ -2,20 +2,19 @@
   "title-streams": {
     "hash": "#/title/JFX-204",
     "scrollTo": "#title-subtitles",
-    "click": "[role=radiogroup] label:nth-of-type(3)"
+    "click": "[role=tablist] [role=tab]:nth-of-type(2)"
   },
-  "title-band-hover": {
-    "hash": "#/title/JFX-204",
-    "hover": "[aria-label='对白带']"
-  },
-  "title-band-keys": {
-    "hash": "#/title/JFX-204",
-    "focus": "[role=slider][aria-label='对白带']",
-    "press": ["ArrowRight", "ArrowRight", "PageUp"]
-  },
+  "title-genre-hover": { "hash": "#/title/JFX-204", "hover": "a[href*=genre]", "only": "desktop" },
   "title-stills": {
     "hash": "#/title/JFX-204",
     "scrollTo": "#title-stills"
+  },
+  "title-still-open": {
+    "hash": "#/title/JFX-204",
+    "scrollTo": "#title-stills",
+    "click": "[data-still]",
+    "press": ["ArrowRight"],
+    "wait": 300
   },
   "title-similar": {
     "hash": "#/title/JFX-204",

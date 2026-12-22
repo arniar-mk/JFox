@@ -1,3 +1,7 @@
 .wrap {
   display: inline-flex;
 }
+.key {
+  margin-left: var(--s-2);
+  color: var(--fg-dim);
+}

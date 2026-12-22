@@ -1,6 +1,8 @@
 {
   "find-empty": "#/find",
   "find-suggestions": { "hash": "#/find", "focus": "header input[type=search]" },
+  "find-suggestions-recent": { "hash": "?seed=several#/find", "focus": "header input[type=search]" },
+  "find-query-recent": { "hash": "?seed=several#/find?q=演员甲", "focus": "header input[type=search]" },
   "find-filters": { "hash": "#/find", "click": "main [aria-haspopup=dialog]" },
   "find-save": { "hash": "#/find", "click": "main [aria-label='收藏《雪国旅舍》']" },
   "find-card-hint": {
