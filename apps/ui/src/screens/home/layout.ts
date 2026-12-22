@@ -65,7 +65,7 @@ export function homeLayout(
   });
   return {
     spotlight,
-    kicker: pick?.kicker,
+    pick,
     topFive,
     recommendations,
     fromFollows,

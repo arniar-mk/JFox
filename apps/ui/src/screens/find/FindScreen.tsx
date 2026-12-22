@@ -7,11 +7,10 @@ import { Tabs } from '../../components/Tabs';
 import { useToast } from '../../components/Toast';
 import { Token } from '../../components/Token';
 import { useApi, useWatched } from '../../data/ApiContext';
-import { encodeTokens } from '../../data/filters';
-import type { ContentKind, FilterToken, FollowKind, SearchFacets, TitleSearchResult } from '../../data/types';
+import type { ContentKind, FilterToken, SearchFacets, TitleSearchResult } from '../../data/types';
 import { Icon } from '../../design/icons';
 import { t, tKind } from '../../i18n';
-import { followLabel, genreLabel } from '../../i18n/content';
+import { followLabel } from '../../i18n/content';
 import { describeToken, formatCount } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { useAsync, useStable, type AsyncState } from '../../lib/hooks';
@@ -29,6 +28,7 @@ import {
   clipLabel,
   defaultSort,
   filterChips,
+  isNameToken,
   keywordsOf,
   kindInEffect,
   mentionsSubtitleConditions,
@@ -45,18 +45,19 @@ import {
   textAfterEdit,
   toggleTokenNegated,
   toggleValueToken,
+  tokenKey,
   withOnlySubtitled,
   withoutToken,
   type FindSort,
   type FindTab,
 } from './request';
 import { TitleResults } from './TitleResults';
+import { valueChoices } from './values';
 
 /** Titles asked for at a time. */
 const PAGE_SIZE = 48;
 
 const EMPTY_FACETS: SearchFacets = { categories: [], studios: [], people: [], series: [], directors: [], years: [] };
-const FOLLOWABLE_TYPES: ReadonlySet<FilterToken['type']> = new Set(['person', 'series', 'studio', 'director', 'genre']);
 const NEGATABLE_TYPES: ReadonlySet<FilterToken['type']> = new Set([
   'genre',
   'studio',
@@ -269,7 +270,7 @@ export default function FindScreen() {
 
   /** The words of the request a token was read from, when they are not already in its label (剧情片 for 类型：剧情). */
   const sourceOf = (token: FilterToken, label: string): string | undefined => {
-    const index = answer ? answer.tokens.findIndex((read) => encodeTokens([read]) === encodeTokens([token])) : -1;
+    const index = answer ? answer.tokens.findIndex((read) => tokenKey(read) === tokenKey(token)) : -1;
     return index >= 0 ? sourceBeside(text.slice(...answer!.spans[index]!), label) : undefined;
   };
 
@@ -298,30 +299,13 @@ export default function FindScreen() {
   const chips = filterChips(known);
   const shortcuts =
     tab === 'titles' && tokens?.length === 0
-      ? (() => {
-          const seen = new Set<string>();
-          const deduped: Array<(typeof available.categories)[number]> = [];
-          for (const category of available.categories) {
-            const key = genreLabel(category.label).trim().toLowerCase();
-            if (!key || seen.has(key)) continue;
-            seen.add(key);
-            deduped.push(category);
-            if (deduped.length >= 8) break;
-          }
-          return deduped;
-        })()
+      ? valueChoices('genre', { options: available.categories.map(({ label }) => label) }).slice(0, 8)
       : [];
   const followableTokens =
     tab === 'titles'
       ? known
-          .filter(
-            (token): token is Extract<FilterToken, { type: FollowKind }> =>
-              !token.negated && FOLLOWABLE_TYPES.has(token.type),
-          )
-          .filter(
-            (token, index, list) =>
-              list.findIndex((other) => other.type === token.type && other.value === token.value) === index,
-          )
+          .filter(isNameToken)
+          .filter((token) => !token.negated)
           .slice(0, 4)
       : [];
   const showSubtitles =
@@ -441,17 +425,17 @@ export default function FindScreen() {
                 {t('find.onlySubtitled')}
               </Button>
             )}
-            {shortcuts.map(({ label }) => (
+            {shortcuts.map(({ value, label }) => (
               <button
-                key={label}
+                key={value}
                 type="button"
                 className={styles.chip}
                 onClick={() => {
                   handOverFocus(() => tokenButtons()[0]);
-                  go({ tokens: toggleValueToken(known, 'genre', label) });
+                  go({ tokens: toggleValueToken(known, 'genre', value) });
                 }}
               >
-                {genreLabel(label)}
+                {label}
               </button>
             ))}
           </div>

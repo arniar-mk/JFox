@@ -14,7 +14,7 @@
 //              vocabulary; `changes` says which titles changed in which revision.
 //
 // This module does not import 'electron'.
-import { normalizeCode, parseCode } from './libs.js';
+import { genreConcept, normalizeCode, parseCode } from './libs.js';
 import type { SourceInfo } from './permissions.js';
 import type { Row, Store } from './store.js';
 import { inferStudioFromCode } from './studios.js';
@@ -76,25 +76,33 @@ export const uncodedId = (source: string, workId: string) => '~' + source + '~' 
 /** The label of a canonical key: `MOCK-101` → `MOCK`. */
 const labelOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
 
+const LEAK = '无码流出';
+const UNCENSORED = '无码';
+/** The editions a title is labelled with: the genre each is in the table of @jfox/names, and what stands for it inside a longer label or an address. */
+const EDITIONS = [
+  { label: LEAK, concept: genreConcept('无码流出'), part: /无码流出|無碼流出|uncensored-leak/i },
+  { label: UNCENSORED, concept: genreConcept('无码'), part: /无码|無碼|uncensored/i },
+  { label: '中字', concept: genreConcept('中文字幕'), part: /中文字幕|中字|chinese-subtitle/i },
+  { label: '英字', concept: genreConcept('英文字幕'), part: /英文字幕|英字|english-subtitle/i },
+];
+/** Value → its editions. Every summary asks for the same few labels again; work ids come and go, so it is emptied when it is full. */
+const editionCache = new Map<string, readonly string[]>();
+const EDITION_CACHE_SIZE = 5_000;
+
+function editionsIn(value: string): readonly string[] {
+  const kept = editionCache.get(value);
+  if (kept) return kept;
+  const concept = genreConcept(value);
+  const found = EDITIONS.filter((edition) => edition.part.test(value) || (concept !== null && edition.concept === concept)).map((edition) => edition.label);
+  if (editionCache.size >= EDITION_CACHE_SIZE) editionCache.clear();
+  editionCache.set(value, found);
+  return found;
+}
+
+/** The editions among genre labels in any language, edition names and work ids. A leak is uncensored too: only the closer word is kept, first. */
 export function normalizeEditions(values: Iterable<string>): string[] {
-  const raw = [...values];
-  const out: string[] = [];
-  const add = (label: string) => {
-    if (!out.includes(label)) out.push(label);
-  };
-  let hasLeak = false;
-  for (const value of raw) {
-    if (/无码流出|無碼流出|uncensored-leak/i.test(value)) {
-      add('无码流出');
-      hasLeak = true;
-    }
-  }
-  for (const value of raw) {
-    if (!hasLeak && /无码|無碼|uncensored/i.test(value)) add('无码');
-    if (/中文字幕|中字|chinese-subtitle/i.test(value)) add('中字');
-    if (/英文字幕|英字|english-subtitle/i.test(value)) add('英字');
-  }
-  return out;
+  const found = [...values].flatMap((value) => editionsIn(value));
+  return unique(found.includes(LEAK) ? [LEAK, ...found.filter((label) => label !== UNCENSORED)] : found);
 }
 
 /** What one upstream answer said about one work. */

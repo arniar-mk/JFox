@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setNames } from '../data/names';
 import {
   createUserStore,
   DEFAULT_PREFERENCES,
   EMPTY_USER_STATE,
+  followKey,
   getLocalSubtitleOffset,
   getProgress,
   getSubtitleOffset,
@@ -110,6 +112,87 @@ describe('favourites and follows', () => {
     store.setFollowing(person('演员乙'), false);
     store.setPreference('coverBlur', false);
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe('somebody with several names', () => {
+  afterEach(() => setNames([]));
+  const known = () => setNames([{ kind: 'person', names: ['山田花子', 'Hanako Yamada', '山田はな'] }]);
+  const names = (follows: readonly { name: string }[]) => follows.map((f) => f.name);
+  /** Followed twice before anybody knew it was one person, the English name last. */
+  const twice = () => {
+    const store = createUserStore();
+    for (const name of ['佐藤', '山田花子', '演员甲', 'Hanako Yamada']) store.setFollowing(person(name), true);
+    return store;
+  };
+
+  it('is followed once, where the first of the names is, and under any of them', () => {
+    const store = twice();
+    expect(names(selectFollows(store.getState()))).toEqual(['Hanako Yamada', '演员甲', '山田花子', '佐藤']);
+    expect(isFollowing(store.getState(), person('山田はな'))).toBe(false);
+    known();
+    expect(names(selectFollows(store.getState()))).toEqual(['Hanako Yamada', '演员甲', '佐藤']);
+    for (const name of ['山田花子', 'Hanako Yamada', '山田はな', 'hanako yamada']) {
+      expect(isFollowing(store.getState(), person(name))).toBe(true);
+      expect(followKey(person(name))).toBe(followKey(person('山田花子')));
+    }
+    expect(isFollowing(store.getState(), { kind: 'director', name: '山田花子' })).toBe(false);
+  });
+
+  it('is two again when the names turn out to be of two people: what is saved stays', () => {
+    const store = twice();
+    known();
+    expect(selectFollows(store.getState())).toHaveLength(3);
+    expect(store.getState().follows).toHaveLength(4);
+    setNames([]);
+    expect(selectFollows(store.getState())).toBe(store.getState().follows);
+  });
+
+  it('is not followed a second time under another name', () => {
+    known();
+    const store = createUserStore();
+    store.setFollowing(person('山田花子'), true);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.setFollowing(person('Hanako Yamada'), true);
+    expect(listener).not.toHaveBeenCalled();
+    expect(names(store.getState().follows)).toEqual(['山田花子']);
+  });
+
+  it('is unfollowed under every name, and comes back with each at its place', () => {
+    const store = twice();
+    known();
+    const { follows } = store.getState();
+    store.setFollowing(person('山田はな'), false);
+    expect(names(store.getState().follows)).toEqual(['演员甲', '佐藤']);
+    store.restoreFollow(person('Hanako Yamada'), 0);
+    store.restoreFollow(person('山田花子'), 2);
+    expect(store.getState().follows).toEqual(follows);
+    // Once: undo pressed twice puts nothing there a second time.
+    store.restoreFollow(person('山田花子'), 2);
+    expect(store.getState().follows).toEqual(follows);
+  });
+
+  it('is one signal for the feed, and one for each content kind they are followed in', () => {
+    const store = twice();
+    expect(selectSignals(store.getState()).follows).toBe(store.getState().follows);
+    known();
+    expect(names(selectSignals(store.getState()).follows)).toEqual(['Hanako Yamada', '演员甲', '佐藤']);
+    store.setFollowing(person('山田花子'), false);
+    store.restoreFollow({ ...person('山田花子'), contentKind: 'live-action' }, 0);
+    store.restoreFollow({ ...person('Hanako Yamada'), contentKind: 'animation' }, 1);
+    expect(names(selectSignals(store.getState()).follows)).toEqual(['山田花子', 'Hanako Yamada', '演员甲', '佐藤']);
+    expect(names(selectFollows(store.getState(), 'animation'))).toEqual(['Hanako Yamada', '演员甲', '佐藤']);
+    expect(names(selectFollows(store.getState(), 'live-action'))).toEqual(['山田花子', '演员甲', '佐藤']);
+    expect(selectFollows(store.getState())).toHaveLength(3);
+  });
+
+  it('is known by the table where a genre is concerned', () => {
+    const store = createUserStore();
+    store.setFollowing({ kind: 'genre', name: '制服誘惑' }, true);
+    expect(isFollowing(store.getState(), { kind: 'genre', name: 'Uniform' })).toBe(true);
+    store.setFollowing({ kind: 'genre', name: 'uniform' }, false);
+    expect(store.getState().follows).toEqual([]);
   });
 });
 

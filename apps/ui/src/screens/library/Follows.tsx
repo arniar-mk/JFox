@@ -8,7 +8,7 @@ import { SectionHeader } from '../../components/SectionHeader';
 import { Skeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { useApi } from '../../data/ApiContext';
-import { sameFollow } from '../../data/names';
+import { namesOf } from '../../data/names';
 import type { ContentKind, FollowKind, FollowTarget } from '../../data/types';
 import { t, tKind } from '../../i18n';
 import { followLabel } from '../../i18n/content';
@@ -18,9 +18,10 @@ import { useAsync, useMediaQuery, useStable } from '../../lib/hooks';
 import { Link } from '../../lib/navigation';
 import { href } from '../../lib/routes';
 import { useUserStore } from '../../state/UserStoreContext';
+import { followKey } from '../../state/userStore';
 import { useControlSize } from './controlSize';
 import { keepFocusNear } from './focus';
-import { followHref, followKey, loadFollowFacts, type FollowFacts } from './libraryData';
+import { followHref, followPlaces, loadFollowFacts, type FollowFacts } from './libraryData';
 import styles from './LibraryScreen.module.css';
 
 /** Show two rows of four or three rows of two before "全部". */
@@ -68,9 +69,10 @@ export function Follows({ follows, kind, id }: FollowsProps) {
   const [selectedKind, setSelectedKind] = useState<FollowKind | 'all'>('all');
   const headingId = `${id}-title`;
 
-  // Read again only when the list itself changes.
-  const counted = useStable(follows);
+  // Read again only when the list itself changes, or the names known for somebody in it.
+  const counted = useStable(follows.map((follow) => ({ ...follow, names: namesOf(follow.kind, follow.name) })));
   const facts = useAsync(() => loadFollowFacts(api, counted, kind), [api, counted, kind]);
+  const factsOf = new Map(facts.data?.map((entry) => [followKey(entry.follow), entry]));
 
   const countsByKind = new Map<FollowKind, number>();
   for (const follow of follows) {
@@ -84,15 +86,17 @@ export function Follows({ follows, kind, id }: FollowsProps) {
   const shown = all ? filtered : filtered.slice(0, limit);
 
   const unfollow = (follow: FollowTarget, item: Element | null) => {
-    // Its place among all the follows (of every kind), so that "undo" puts it back there.
-    const index = store.getState().follows.findIndex((entry) => sameFollow(entry, follow));
-    if (index < 0) return;
-    const entry = store.getState().follows[index]!;
+    // The places among all the follows (of every kind), so that "undo" puts every name back there.
+    const places = followPlaces(store.getState().follows, follow);
+    if (places.length === 0) return;
     keepFocusNear(item, () => document.getElementById(id)?.querySelector<HTMLElement>('a[href], button'));
     store.setFollowing(follow, false);
     toast({
       message: t('library.follows.removed', { name: followLabel(follow.kind, follow.name) }),
-      action: { label: t('action.undo'), onAction: () => store.restoreFollow(entry, index) },
+      action: {
+        label: t('action.undo'),
+        onAction: () => places.forEach((place) => store.restoreFollow(place.follow, place.index)),
+      },
     });
   };
 
@@ -143,7 +147,7 @@ export function Follows({ follows, kind, id }: FollowsProps) {
       ) : (
         <ul className={cx(styles.followList, size === 'md' && styles.followListTouch)} aria-labelledby={headingId}>
           {shown.map((follow) => {
-            const known = facts.data?.get(followKey(follow));
+            const known = factsOf.get(followKey(follow));
             const count = known?.count;
             const label = followLabel(follow.kind, follow.name);
             return (

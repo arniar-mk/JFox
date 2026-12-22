@@ -1,15 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ApiError, type Api } from '../../data/api';
 import { decodeTokens } from '../../data/filters';
 import { ANIMATION_RESUME } from '../../data/fixtures/animation';
 import { fixtureSummary } from '../../data/fixtures/catalog';
 import { buildUserSeed } from '../../data/fixtures/userSeed';
 import { MockApi } from '../../data/mockApi';
+import { setNames } from '../../data/names';
 import { fromStartFromQuery, parseHash, startTimeFromQuery } from '../../lib/routes';
 import { createUserStore, selectFollows, selectHistory, type Progress } from '../../state/userStore';
 import {
   followHref,
-  followKey,
+  followPlaces,
   groupHistory,
   hasCoverArt,
   loadFollowFacts,
@@ -116,24 +117,45 @@ describe('where the play button leads', () => {
 });
 
 describe('follows', () => {
+  afterEach(() => setNames([]));
+
   it('opens Find with the follow as its one filter', () => {
     for (const follow of selectFollows(both)) {
       const route = parseHash(followHref(follow));
       expect(route.name).toBe('find');
       expect(decodeTokens(route.query.f)).toEqual([{ type: follow.kind, value: follow.name }]);
     }
-    expect(followKey({ kind: 'series', name: '夜话系列' })).toBe('series:夜话系列');
+  });
+
+  it('puts everybody back under every name they were followed under, each where it was', () => {
+    setNames([{ kind: 'person', names: ['山田花子', 'Hanako Yamada'] }]);
+    const saved = ['佐藤', 'Hanako Yamada', '演员甲', '山田花子', '演员乙'].map(
+      (name) => ({ kind: 'person', name }) as const,
+    );
+    const store = createUserStore({ initial: { ...seed, follows: saved } });
+    const [, twice] = selectFollows(store.getState());
+    expect(selectFollows(store.getState())).toHaveLength(4);
+    const places = followPlaces(saved, twice!);
+    expect(places.map(({ follow, index }) => [follow.name, index])).toEqual([
+      ['Hanako Yamada', 1],
+      ['山田花子', 3],
+    ]);
+    store.setFollowing(twice!, false);
+    expect(store.getState().follows).toHaveLength(3);
+    for (const { follow, index } of places) store.restoreFollow(follow, index);
+    expect(store.getState().follows).toEqual(saved);
+    expect(followPlaces(saved, { kind: 'series', name: '山田花子' })).toEqual([]);
   });
 
   it('counts the titles of each follow within its own content kind', async () => {
     const facts = await loadFollowFacts(api(), selectFollows(both), 'live-action');
-    expect(Object.fromEntries([...facts].map(([key, { count }]) => [key, count]))).toEqual({
-      'person:演员甲': 3,
-      'person:演员乙': 2,
-      'person:演员戊': 2,
-      'series:夜话系列': 3,
-      'person:声优甲': 3,
-      'series:四季系列': 2,
+    expect(Object.fromEntries(facts.map(({ follow, count }) => [follow.name, count]))).toEqual({
+      演员甲: 3,
+      演员乙: 2,
+      演员戊: 2,
+      夜话系列: 3,
+      声优甲: 3,
+      四季系列: 2,
     });
   });
 
@@ -146,9 +168,9 @@ describe('follows', () => {
         kind: follow.contentKind ?? 'live-action',
         sort: 'newest',
       });
-      expect(facts.get(followKey(follow))?.face?.id).toBe(titles.find(hasCoverArt)?.id);
+      expect(facts.find((entry) => entry.follow === follow)?.face?.id).toBe(titles.find(hasCoverArt)?.id);
     }
-    expect(facts.get('person:演员甲')?.face).not.toBeNull();
+    expect(facts[0]).toMatchObject({ follow: { name: '演员甲' }, face: { id: expect.any(String) } });
   });
 
   it('has no cover for a follow none of whose titles has cover art', async () => {
@@ -162,7 +184,7 @@ describe('follows', () => {
       };
     };
     const facts = await loadFollowFacts(bare, selectFollows(seed), 'live-action');
-    expect(facts.get('person:演员甲')).toEqual({ count: 3, face: null });
+    expect(facts[0]).toMatchObject({ follow: { name: '演员甲' }, count: 3, face: null });
   });
 
   it('leaves out a follow that cannot be read instead of failing the rest', async () => {
@@ -173,7 +195,7 @@ describe('follows', () => {
         ? Promise.reject(new ApiError('unavailable'))
         : real.searchTitles(query);
     const facts = await loadFollowFacts(flaky, selectFollows(seed), 'live-action');
-    expect([...facts.keys()]).toEqual(['person:演员甲', 'person:演员乙', 'person:演员戊']);
+    expect(facts.map(({ follow }) => follow.name)).toEqual(['演员甲', '演员乙', '演员戊']);
   });
 });
 

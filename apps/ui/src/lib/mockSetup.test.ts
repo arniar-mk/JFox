@@ -45,6 +45,8 @@ describe('mockOptions', () => {
     expect(options('?latency=hold')).toMatchObject({ hold: true, latencyMs: undefined });
     expect(options('?latency=800')).toMatchObject({ hold: false, latencyMs: 800 });
     expect(options('?kinds=all').kinds).toEqual(['live-action', 'animation']);
+    expect(options('?names=several').names).toBe(true);
+    expect(options('').names).toBeUndefined();
     expect(options('?sync=failed').library).toBe('failing');
     expect(options('?phone=pending').phone).toBe('pending');
     expect(options('?client=phone').client).toBe('phone');

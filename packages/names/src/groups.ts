@@ -48,16 +48,10 @@ export function createNameIndex(groups: readonly NameGroup[]): NameIndex {
     }
   }
 
-  /** A label with a second name in brackets (`山田花子 (山田はな)`) is found by either. */
-  const find = (kind: NameKind, name: string): Entry | undefined => {
-    const whole = entries.get(at(kind, foldName(kind, name)));
-    if (whole) return whole;
-    for (const part of nameParts(kind, name)) {
-      const entry = entries.get(at(kind, foldName(kind, part)));
-      if (entry) return entry;
-    }
-    return undefined;
-  };
+  /** A label with other names in brackets (`山田花子 (山田はな)`) is of the one before them. */
+  const find = (kind: NameKind, label: string): Entry | undefined =>
+    entries.get(at(kind, foldName(kind, label))) ??
+    entries.get(at(kind, foldName(kind, nameParts(kind, label)[0] ?? label)));
 
   return {
     key(kind, name) {

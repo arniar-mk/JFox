@@ -20,11 +20,13 @@ describe('createNameIndex', () => {
       '山田ハナ',
       '山田 花子',
       '山田花子 (山田はな)',
-      '某人 (Hanako Yamada)',
+      'Hanako Yamada（某人）',
     ]) {
       expect(index.key('person', name)).toBe(key);
     }
     expect(index.key('person', '山田花代')).not.toBe(key);
+    // In brackets is who else they are called; whether that is one with somebody known, the groups say.
+    expect(index.key('person', '某人 (Hanako Yamada)')).toBe(index.key('person', '某人'));
   });
 
   it('keeps kinds apart: a studio is not the person of that name', () => {

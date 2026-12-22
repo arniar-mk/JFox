@@ -2,14 +2,15 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { useApi } from '../../data/ApiContext';
-import type { ContentKind, FilterToken, SearchFacets } from '../../data/types';
+import { sameName } from '../../data/names';
+import type { ContentKind, FilterToken, FollowKind, SearchFacets } from '../../data/types';
 import { Icon } from '../../design/icons';
 import { t, tKind } from '../../i18n';
-import { genreLabel, localizeContentText } from '../../i18n/content';
-import { formatList } from '../../i18n/format';
+import { formatNames } from '../../i18n/format';
 import { useCompact } from '../../lib/hooks';
 import styles from './FilterBar.module.css';
 import { setDurationRange, setYearRange, toggleValueToken } from './request';
+import { valueChoices } from './values';
 
 type FilterBarProps = {
   kind: ContentKind;
@@ -36,20 +37,18 @@ function Field({ label, summary, children }: { label: string; summary?: string; 
 interface ValuesProps {
   kind: ContentKind;
   label: string;
-  type: 'genre' | 'person' | 'studio' | 'series' | 'director';
+  type: FollowKind;
   options: readonly string[];
   tokens: readonly FilterToken[];
   loading: boolean;
-  formatOption?: (value: string) => string;
   onChange: (tokens: FilterToken[]) => void;
 }
 
 const INITIAL_VISIBLE = 80;
 const VISIBLE_STEP = 160;
 
-function Values({ kind, label, type, options, tokens, loading, formatOption, onChange }: ValuesProps) {
+function Values({ kind, label, type, options, tokens, loading, onChange }: ValuesProps) {
   const api = useApi();
-  const display = (value: string) => (formatOption ? formatOption(value) : value);
   const [query, setQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
   const [remote, setRemote] = useState<{ key: string; items: readonly string[]; busy: boolean }>({
@@ -59,13 +58,12 @@ function Values({ kind, label, type, options, tokens, loading, formatOption, onC
   });
   const selected = tokens.flatMap((token) => (token.type === type && !token.negated ? [token.value] : []));
   const term = query.trim();
-  const needle = term.toLowerCase();
   const canSearchRemote = (type === 'studio' || type === 'person') && typeof api.searchFacetValues === 'function';
   const remoteKey = canSearchRemote && term.length >= 2 ? `${kind}:${type}:${term}` : '';
 
   useEffect(() => {
     setVisibleCount(INITIAL_VISIBLE);
-  }, [needle]);
+  }, [term]);
 
   useEffect(() => {
     if (!remoteKey || !api.searchFacetValues || (type !== 'studio' && type !== 'person')) return;
@@ -91,26 +89,7 @@ function Values({ kind, label, type, options, tokens, loading, formatOption, onC
   const remoteItems = remote.key === remoteKey ? remote.items : [];
   const remoteBusy = remoteKey !== '' && remote.key === remoteKey && remote.busy;
 
-  const combined = [...new Set([...selected, ...options, ...remoteItems])];
-  const filtered = combined.filter(
-    (item) =>
-      !needle ||
-      item.toLowerCase().includes(needle) ||
-      item.normalize('NFKC').toLowerCase().includes(needle) ||
-      display(item).toLowerCase().includes(needle) ||
-      display(item).normalize('NFKC').toLowerCase().includes(needle),
-  );
-  const seen = new Set<string>();
-  const choices: string[] = [];
-  for (const item of filtered) {
-    const key = display(item).normalize('NFKC').trim().toLowerCase();
-    if (seen.has(key) && !selected.includes(item)) continue;
-    seen.add(key);
-    choices.push(item);
-  }
-  // A person or studio may be known to a source before the local index has seen it.
-  if (type !== 'genre' && term && !choices.some((c) => c.toLowerCase() === needle)) choices.push(term);
-
+  const choices = valueChoices(type, { selected, options, found: remoteItems }, term);
   const visible = choices.slice(0, visibleCount);
   const remaining = choices.length - visible.length;
 
@@ -120,7 +99,7 @@ function Values({ kind, label, type, options, tokens, loading, formatOption, onC
   };
 
   return (
-    <Field label={label} summary={formatList(selected.map(display))}>
+    <Field label={label} summary={formatNames(type, selected)}>
       <input
         type="search"
         value={query}
@@ -128,8 +107,9 @@ function Values({ kind, label, type, options, tokens, loading, formatOption, onC
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
           event.preventDefault();
-          const value = type === 'genre' ? choices[0] : term;
-          if (term && value) choose(value);
+          // The one of that name; of the genres, which are a list to choose from, the first that has the words.
+          const choice = type === 'genre' ? choices[0] : choices.find(({ value }) => sameName(type, value, term));
+          if (term && choice) choose(choice.value);
         }}
         placeholder={t(
           type === 'person'
@@ -152,9 +132,9 @@ function Values({ kind, label, type, options, tokens, loading, formatOption, onC
         {choices.length === 0 && (
           <span>{t(loading || remoteBusy ? (remoteBusy ? 'find.filter.searching' : 'state.loading') : 'find.filter.empty')}</span>
         )}
-        {visible.map((value) => (
-          <button key={value} type="button" aria-pressed={selected.includes(value)} onClick={() => choose(value)}>
-            {display(value)}
+        {visible.map(({ value, label, chosen }) => (
+          <button key={value} type="button" aria-pressed={chosen} onClick={() => choose(value)}>
+            {label}
           </button>
         ))}
         {remaining > 0 && (
@@ -257,7 +237,6 @@ export function FilterBar({ kind, tokens, facets, loading, disabled, onChange }:
             label={t('find.filter.category')}
             type="genre"
             options={facets.categories.map((item) => item.label)}
-            formatOption={(v) => genreLabel(v)}
           />
           {kind === 'live-action' && (
             <Values
@@ -265,7 +244,6 @@ export function FilterBar({ kind, tokens, facets, loading, disabled, onChange }:
               label={t('find.filter.studio')}
               type="studio"
               options={facets.studios}
-              formatOption={(v) => localizeContentText(v)}
             />
           )}
           <Values
@@ -273,21 +251,18 @@ export function FilterBar({ kind, tokens, facets, loading, disabled, onChange }:
             label={tKind('meta.cast', kind)}
             type="person"
             options={facets.people}
-            formatOption={(v) => localizeContentText(v)}
           />
           <Values
             {...shared}
             label={t('find.filter.series')}
             type="series"
             options={facets.series ?? []}
-            formatOption={(v) => localizeContentText(v)}
           />
           <Values
             {...shared}
             label={tKind('meta.director', kind)}
             type="director"
             options={facets.directors ?? []}
-            formatOption={(v) => localizeContentText(v)}
           />
           <Field label={t('find.filter.year')} summary={yearLabel}>
             <div className={styles.choices}>

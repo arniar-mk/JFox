@@ -1,5 +1,6 @@
 import type { Api } from '../../data/api';
 import { encodeTokens } from '../../data/filters';
+import { sameFollow } from '../../data/names';
 import {
   isEpisodic,
   playableKey,
@@ -102,11 +103,24 @@ export function unknownTitle(id: string, kind: ContentKind): TitleSummary {
   };
 }
 
-export const followKey = (follow: Pick<FollowTarget, 'kind' | 'name'>): string => `${follow.kind}:${follow.name}`;
-
 /** A follow opens Find filtered by it: the follow kinds are filter token types. */
 export function followHref(follow: Pick<FollowTarget, 'kind' | 'name'>): string {
   return href.find(undefined, encodeTokens([{ type: follow.kind, value: follow.name }]));
+}
+
+/** A name somebody was followed under and the place it had in the store's `follows`, for "undo". */
+export interface FollowPlace {
+  readonly follow: FollowTarget;
+  readonly index: number;
+}
+
+/**
+ * Every name a follow is saved under and where it sits in the store's
+ * `follows`, in the order of those places. Put back one by one in this order
+ * with `restoreFollow(follow, index)`, each lands where it was.
+ */
+export function followPlaces(follows: readonly FollowTarget[], target: FollowTarget): FollowPlace[] {
+  return follows.flatMap((follow, index) => (sameFollow(follow, target) ? [{ follow, index }] : []));
 }
 
 /** `values` plus whatever of `more` is not in it yet; the same array when nothing is new. */
@@ -169,6 +183,7 @@ export async function loadLibraryTitles(
 
 /** What the line of a follow shows besides its name. */
 export interface FollowFacts {
+  readonly follow: FollowTarget;
   /** How many titles there are of it. */
   readonly count: number;
   /** The newest of its titles that has cover art, whose cover stands for it; `null` when none has. */
@@ -184,17 +199,17 @@ export function hasCoverArt(title: TitleSummary): boolean {
 }
 
 /**
- * How many titles there are of each follow, and the newest with a cover, by
- * `followKey`. One that cannot be read is left out: the line then shows the
- * name and its monogram alone.
+ * How many titles there are of each follow, and the newest with a cover. One
+ * that cannot be read is left out: the line then shows the name and its
+ * monogram alone.
  */
 export async function loadFollowFacts(
   api: Api,
   follows: readonly FollowTarget[],
   kind: ContentKind,
-): Promise<ReadonlyMap<string, FollowFacts>> {
+): Promise<readonly FollowFacts[]> {
   const read = await Promise.all(
-    follows.map(async (follow): Promise<[string, FollowFacts] | null> => {
+    follows.map(async (follow): Promise<FollowFacts | null> => {
       try {
         const found = await api.searchTitles({
           tokens: [{ type: follow.kind, value: follow.name }],
@@ -202,11 +217,11 @@ export async function loadFollowFacts(
           sort: 'newest',
           limit: FACE_CANDIDATES,
         });
-        return [followKey(follow), { count: found.total, face: found.titles.find(hasCoverArt) ?? null }];
+        return { follow, count: found.total, face: found.titles.find(hasCoverArt) ?? null };
       } catch {
         return null;
       }
     }),
   );
-  return new Map(read.filter((entry) => entry !== null));
+  return read.filter((entry) => entry !== null);
 }

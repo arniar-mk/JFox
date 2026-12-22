@@ -1,13 +1,14 @@
-import { createRuleInterpreter, type RuleInterpreter, type Token as QueryToken } from '@jfox/query';
-import { foldText } from '@jfox/subtitle-core';
+import type { Token as QueryToken } from '@jfox/query';
 import { canonicalCode, findCodes, setAside, type CodeMention } from './codes';
 import { encodeTokens } from './filters';
+import { createNameReader } from './requestNames';
 import type { ContentKind, FilterToken, Interpretation, TextSpan, TitleQuery } from './types';
 
 /*
- * The request interpreter: @jfox/query's rules, with catalogue codes read by
- * @jfox/codes, mapped onto the interface's filter tokens. A thin adapter: the
- * reading is the library's; this file only translates it.
+ * The request interpreter: @jfox/query's rules with the names of the
+ * catalogue (requestNames.ts) and catalogue codes read by @jfox/codes, mapped
+ * onto the interface's filter tokens. A thin adapter: the reading is the
+ * libraries'; this file only translates it.
  *
  * - Every token keeps the span it was read from; ignored words and what
  *   nobody understood come along as spans too (`Interpretation`).
@@ -120,78 +121,19 @@ function translate(token: QueryToken, typed: string, labels: readonly string[]):
 }
 
 /**
- * Builds the reader once per vocabulary: the library compiles the names when
- * it is created and reads synchronously after that.
+ * Builds the reader once per vocabulary, for what is known about names and
+ * for the interface's language at that moment: the names are compiled when it
+ * is created, and it reads synchronously after that.
  */
-const CJK_ENTITY_VARIANTS: Readonly<Record<string, string>> = {
-  戸: '户', 戶: '户', 瀨: '濑', 瀬: '濑', 環: '环', 歩: '步', 亜: '亚', 亞: '亚',
-  桜: '樱', 櫻: '樱', 澤: '泽', 沢: '泽', 絵: '绘', 繪: '绘', 愛: '爱', 夢: '梦',
-  葉: '叶', 優: '优', 実: '实', 實: '实', 甯: '宁', 寧: '宁', 凜: '凛', 遙: '遥',
-  穂: '穗', 恵: '惠', 眞: '真', 栄: '荣', 榮: '荣', 橋: '桥', 濱: '滨', 浜: '滨',
-  邊: '边', 辺: '边', 齊: '齐', 斉: '齐', 齋: '斋', 斎: '斋', 龍: '龙', 竜: '龙',
-  國: '国', 學: '学', 華: '华', 麗: '丽', 紗: '纱', 綾: '绫', 織: '织', 結: '结',
-  純: '纯', 紀: '纪', 紅: '红', 楓: '枫', 條: '条', 島: '岛', 嶋: '岛', 鈴: '铃',
-  銀: '银', 鏡: '镜', 長: '长', 門: '门', 開: '开', 間: '间', 關: '关', 関: '关',
-  東: '东', 車: '车', 輝: '辉', 達: '达', 遠: '远', 連: '连', 選: '选', 還: '还',
-  鄉: '乡', 郷: '乡', 園: '园', 圓: '圆', 円: '圆', 聖: '圣', 聲: '声', 萬: '万',
-  與: '与', 舊: '旧', 藝: '艺', 芸: '艺', 蒼: '苍', 藍: '蓝', 蘭: '兰', 見: '见',
-  觀: '观', 観: '观', 親: '亲', 覺: '觉', 覚: '觉', 語: '语', 說: '说', 詩: '诗',
-  誠: '诚', 貞: '贞', 貴: '贵', 賀: '贺', 賢: '贤', 體: '体', 髙: '高', 髮: '发',
-  靜: '静', 響: '响', 顔: '颜', 顏: '颜', 願: '愿', 類: '类', 陽: '阳', 雲: '云',
-  風: '风', 飛: '飞', 馬: '马', 鳥: '鸟', 魚: '鱼', 黒: '黑', 涼: '凉', 霧: '雾',
-  齒: '齿', 歯: '齿', 齡: '龄', 齢: '龄', 薫: '薰', 廣: '广', 広: '广', 﨑: '崎',
-  塚: '塚',
-};
-
-function foldEntityVariant(text: string): string {
-  const base = foldText(text).replace(/[\s·・･　]+/g, '');
-  let out = '';
-  for (const ch of base) out += CJK_ENTITY_VARIANTS[ch] ?? ch;
-  return out;
-}
-
-function entityLookup(names: readonly string[]): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const name of names) {
-    const key = foldEntityVariant(name);
-    if (key && !map.has(key)) map.set(key, name);
-  }
-  return map;
-}
-
 export function createRequestReader(vocabulary: Vocabulary): RequestReader {
   const labels = vocabulary.codeLabels;
-  const variantMaps: ReadonlyArray<readonly ['person' | 'series' | 'director' | 'studio', Map<string, string>]> = [
-    ['person', entityLookup(vocabulary.people)],
-    ['series', entityLookup(vocabulary.series)],
-    ['director', entityLookup(vocabulary.directors)],
-    ['studio', entityLookup(vocabulary.studios)],
-  ];
-  const promoteKeyword = (token: FilterToken): FilterToken => {
-    if (token.type !== 'keyword' || token.negated) return token;
-    const key = foldEntityVariant(token.value);
-    if (!key) return token;
-    for (const [type, map] of variantMaps) {
-      const canonical = map.get(key);
-      if (canonical) return { type, value: canonical };
-    }
-    return token;
-  };
-  const rules: RuleInterpreter = createRuleInterpreter({
-    people: vocabulary.people,
-    series: vocabulary.series,
-    directors: vocabulary.directors,
-    studios: vocabulary.studios,
-    genres: vocabulary.genres,
-    kinds: vocabulary.kinds,
-    codePrefixes: labels,
-  });
+  const readNames = createNameReader(vocabulary);
 
   return {
     read(text, currentYear) {
       // A tag, a site or an extension around a code (`[字幕组]JFX-204-C.mp4`) is not part of the request.
       const aside = setAside(text, labels);
-      const reading = rules.read(mask(text, aside), { currentYear });
+      const reading = readNames(mask(text, aside), currentYear);
       const codes: CodeMention[] = findCodes(text, labels);
 
       type Entry = { readonly token: QueryToken | CodeMention; readonly span: TextSpan; readonly negated: boolean };
@@ -243,6 +185,7 @@ export function createRequestReader(vocabulary: Vocabulary): RequestReader {
 
       const tokens: FilterToken[] = [];
       const spans: TextSpan[] = [];
+      const repeats: TextSpan[] = [];
       const seen = new Set<string>();
       let sort: Interpretation['sort'] = null;
       for (const entry of entries) {
@@ -263,23 +206,28 @@ export function createRequestReader(vocabulary: Vocabulary): RequestReader {
         const extra: Read =
           read.sort && sort !== null ? { tokens: [{ type: 'keyword', value: text.slice(...entry.span) }] } : read;
         if (read.sort && sort === null) sort = read.sort;
-        for (const rawToken of extra.tokens) {
-          const token = promoteKeyword(rawToken);
+        for (const token of extra.tokens) {
           const key = encodeTokens([token]);
-          if (seen.has(key)) continue;
+          if (seen.has(key)) {
+            repeats.push(entry.span);
+            continue;
+          }
           seen.add(key);
           tokens.push(token);
           spans.push(entry.span);
         }
       }
+      // A phrase may say one thing again and another for the first time.
+      const again = repeats.filter((span) => !spans.some((used) => overlaps(used, span)));
+      const inOrder = (a: TextSpan, b: TextSpan) => a[0] - b[0];
 
       return {
         text,
         tokens,
         spans,
         sort,
-        ignored: [...ignored, ...aside].sort((a, b) => a[0] - b[0]),
-        remainder,
+        ignored: [...ignored, ...again, ...aside].sort(inOrder),
+        remainder: [...remainder].sort(inOrder),
       };
     },
   };

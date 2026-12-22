@@ -15,7 +15,7 @@ import type { FeaturesResponse, TitleFeaturesWire, VocabularyResponse } from './
 interface Pool {
   readonly revision: number;
   readonly titles: ReadonlyMap<string, TitleFeaturesWire>;
-  /** A fresh cache per revision: `recommenderCache` never evicts, so it is never kept across revisions. */
+  /** A fresh cache per revision: `recommenderCache` knows a set of titles by its key alone, so it is never kept across revisions. */
   readonly recommenders: ReturnType<typeof recommenderCache>;
   built: boolean;
 }

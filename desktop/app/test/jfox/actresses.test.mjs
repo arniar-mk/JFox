@@ -1,20 +1,22 @@
-// Filter facets deduplication/search and AV actress directory fallback routes (R3b, R3c, R3d).
+// Filter facets (R3b, R3c) and the directory of performers (R3d): who is one person in it, page after page.
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import { mergeActressRankingAnswers } from '../../dist/jfox/catalog.js';
-import { cleanEntityDisplay, EntityStore, foldEntityName } from '../../dist/jfox/entities.js';
+import { EntityStore } from '../../dist/jfox/entities.js';
+import { cleanName, foldName } from '../../dist/jfox/libs.js';
+import { KNOWN_STUDIOS } from '../../dist/jfox/studios.js';
 import { installFromMock, jfoxClient } from './client.mjs';
 import { removeFolder } from './files.mjs';
 import { startTestBackend } from './harness.mjs';
 
 describe('EntityStore directory helpers', () => {
-  test('cleanEntityDisplay normalizes NFKC and removes trailing <kana> markers', () => {
-    assert.equal(cleanEntityDisplay('Baltan<ﾊﾞﾙﾀﾝ>'), 'Baltan');
-    assert.equal(cleanEntityDisplay('篠田ﾕｳ'), '篠田ユウ');
-    assert.equal(cleanEntityDisplay('  S1  NO.1 STYLE  '), 'S1 NO.1 STYLE');
+  test('cleanName normalizes NFKC and removes trailing <kana> markers', () => {
+    assert.equal(cleanName('Studio One<ｽﾀｼﾞｵ>'), 'Studio One');
+    assert.equal(cleanName('高橋ﾕｷ'), '高橋ユキ');
+    assert.equal(cleanName('  Studio  NO.1 ONE  '), 'Studio NO.1 ONE');
   });
 
   test('recordTaxonomyBatch stores directory entries and resolves paths', async () => {
@@ -22,105 +24,232 @@ describe('EntityStore directory helpers', () => {
     try {
       const store = new EntityStore(join(dir, 'entities.json'));
       const changed = store.recordTaxonomyBatch([
-        { kind: 'studio', label: 'Baltan<ﾊﾞﾙﾀﾝ>', source: 'av123', category: '/cn/makers/baltan' },
-        { kind: 'person', label: '篠田ﾕｳ', source: 'av123', category: '/cn/actresses/shinoda-yu' },
+        { kind: 'studio', label: 'Studio One<ｽﾀｼﾞｵ>', source: 'one', category: '/cn/makers/studio-one' },
+        { kind: 'person', label: '高橋ﾕｷ', source: 'one', category: '/cn/actresses/takahashi-yuki' },
       ]);
       assert.equal(changed, true);
-      assert.deepEqual(store.knownNames('studio'), ['Baltan']);
-      assert.deepEqual(store.knownNames('person'), ['篠田ユウ']);
+      assert.deepEqual(store.knownNames('studio'), ['Studio One']);
+      assert.deepEqual(store.knownNames('person'), ['高橋ユキ']);
       assert.deepEqual(
-        store.resolveTargets('person', '篠田ユウ', [{ key: 'av123' }]).map((t) => t.category),
-        ['/cn/actresses/shinoda-yu'],
+        store.resolveTargets('person', '高橋ユキ', [{ key: 'one' }]).map((t) => t.category),
+        ['/cn/actresses/takahashi-yuki'],
       );
     } finally {
       await removeFolder(dir);
     }
   });
 
-  test('foldEntityName expands Japanese iteration mark and common CJK variants', () => {
-    assert.equal(foldEntityName('佐々木アキ'), foldEntityName('佐佐木あき'));
-    assert.equal(foldEntityName('浜崎真緒'), foldEntityName('滨崎真绪'));
-    assert.equal(foldEntityName('篠田ユウ'), foldEntityName('筱田ゆう'));
-    assert.equal(foldEntityName('蓮実クレア'), foldEntityName('莲实くれあ'));
+  test('foldName expands Japanese iteration mark and common CJK variants', () => {
+    const fold = (name) => foldName('person', name);
+    assert.equal(fold('佐々木ハナコ'), fold('佐佐木はなこ'));
+    assert.equal(fold('浜田花緒'), fold('滨田花绪'));
+    assert.equal(fold('篠原ハナ'), fold('筱原はな'));
+    assert.equal(fold('蓮田実ハナ'), fold('莲田实はな'));
   });
 
-  test('mergeActressRankingAnswers merges cross-script slugs, romanization, links aliases, and sorts by count', async () => {
+  test('mergeActressRankingAnswers merges cross-script names and slugs, links aliases, and sorts by count', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jfox-merge-'));
     try {
       const store = new EntityStore(join(dir, 'entities.json'));
-      const seen = new Set();
+      const sources = [{ key: 'one' }, { key: 'two' }];
       const answers = [
         {
-          sourceKey: 'missav',
+          sourceKey: 'one',
           items: [
             {
-              title: '大槻响',
+              title: '大野花',
               subtitle: '3634',
-              url: 'https://missav.ai/dm6681/cn/actresses/%E5%A4%A7%E6%A7%BB%E3%81%B2%E3%81%B3%E3%81%8D',
-              coverAuthorization: { directUrl: '/api/v1/media/direct/missav-1' },
+              url: 'https://one.example/dm6681/cn/actresses/' + encodeURIComponent('大野はなこ'),
+              coverAuthorization: { directUrl: '/api/v1/media/direct/one-1' },
             },
             {
-              title: 'Hibiki Otsuki',
+              title: 'Hanako Ono',
               subtitle: '120',
-              url: 'https://missav.ai/dm999/en/actresses/hibiki-ohtsuki',
+              url: 'https://one.example/dm999/en/actresses/hanako-ohno',
               coverAuthorization: { directUrl: '/api/v1/media/direct/en-1' },
             },
           ],
         },
         {
-          sourceKey: 'av123',
+          sourceKey: 'two',
           items: [
             {
-              title: '大槻ヒビキ',
+              title: '大野ハナコ',
               subtitle: '1688',
-              url: 'https://123av.com/cn/actresses/hibiki-ohtsuki',
-              coverAuthorization: { directUrl: '/api/v1/media/direct/av123-1' },
+              url: 'https://two.example/cn/actresses/hanako-ohno',
+              coverAuthorization: { directUrl: '/api/v1/media/direct/two-1' },
             },
             {
-              title: '波多野結衣',
+              title: '佐藤花',
               subtitle: '5750',
-              url: 'https://123av.com/cn/actresses/yui-hatano',
-              coverAuthorization: { directUrl: '/api/v1/media/direct/av123-2' },
+              url: 'https://two.example/cn/actresses/hana-sato',
+              coverAuthorization: { directUrl: '/api/v1/media/direct/two-2' },
             },
           ],
         },
       ];
-      const merged = mergeActressRankingAnswers(answers, store, 'zh-CN', 'count', seen);
-      for (const key of merged.keysToMark) seen.add(key);
+      const merged = mergeActressRankingAnswers(answers, store, sources, 'zh-CN', 'count');
 
       assert.deepEqual(
         merged.items.map((item) => ({ name: item.name, workCount: item.workCount })),
         [
-          { name: '波多野結衣', workCount: 5750 },
-          { name: '大槻响', workCount: 3634 },
+          { name: '佐藤花', workCount: 5750 },
+          { name: '大野花', workCount: 3634 },
+          // Another page of the same source: the spelling in Latin letters does not say that it is the same person.
+          { name: 'Hanako Ono', workCount: 120 },
         ],
       );
-      const targets = store.resolveTargets('person', '大槻响', [{ key: 'missav' }, { key: 'av123' }]);
+      const targets = store.resolveTargets('person', '大野花', sources);
       assert.deepEqual(
-        targets.map((t) => [t.source.key, t.category]),
-        [
-          ['missav', '/dm6681/cn/actresses/%E5%A4%A7%E6%A7%BB%E3%81%B2%E3%81%B3%E3%81%8D'],
-          ['av123', '/cn/actresses/hibiki-ohtsuki'],
-        ],
+        targets.map((t) => t.source.key),
+        ['one', 'two'],
       );
 
       // Subsequent page with the other script must not re-emit already seen actress.
       const page2 = mergeActressRankingAnswers(
         [
           {
-            sourceKey: 'av123',
-            items: [{ title: '大槻ヒビキ', subtitle: '1688', url: 'https://123av.com/cn/actresses/hibiki-ohtsuki' }],
+            sourceKey: 'two',
+            items: [{ title: '大野ハナコ', subtitle: '1688', url: 'https://two.example/cn/actresses/hanako-ohno' }],
           },
         ],
         store,
+        sources,
         'zh-CN',
         'count',
-        seen,
+        merged.listed,
       );
       assert.deepEqual(page2.items, []);
     } finally {
       await removeFolder(dir);
     }
+  });
+});
+
+describe('who is one person in the directory of performers', () => {
+  const SOURCES = [{ key: 'one' }, { key: 'two' }, { key: 'three' }];
+  /** A row as the ranking of a source gives it. */
+  const row = (title, path, count) => ({ title, url: 'https://site.example' + path, ...(count ? { subtitle: count } : {}) });
+  const names = (page) => page.items.map((item) => item.name);
+  let dir;
+  let store;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'jfox-people-'));
+    store = new EntityStore(join(dir, 'entities.json'));
+  });
+  afterEach(() => removeFolder(dir));
+  const merge = (rows, { language = 'zh-CN', sort = 'popular', listed } = {}) =>
+    mergeActressRankingAnswers(Object.entries(rows).map(([sourceKey, items]) => ({ sourceKey, items })), store, SOURCES, language, sort, listed);
+  const pagesOf = (name) => store.resolveTargets('person', name, SOURCES).map((target) => target.source.key);
+
+  test('one page of a source is one person whatever name it shows, by the name for the language', () => {
+    const rows = {
+      one: [row('山田花子', '/actresses/1-hanako', '1,200'), row('佐藤', '/actresses/2-sato', '80'), row('Hanako Yamada', '/actresses/1-hanako', '1,300')],
+    };
+    const page = merge(rows);
+    assert.deepEqual(page.items, [
+      { name: '山田花子', avatarUrl: null, workCount: 1300, source: 'one' },
+      { name: '佐藤', avatarUrl: null, workCount: 80, source: 'one' },
+    ]);
+    assert.deepEqual(names(merge(rows, { language: 'en' })), ['Hanako Yamada', '佐藤']);
+    assert.deepEqual(names(merge(rows, { language: 'es' })), ['Hanako Yamada', '佐藤'], 'Latin letters where they are known');
+    assert.equal(store.keyOf('person', '山田花子'), store.keyOf('person', 'Hanako Yamada'));
+  });
+
+  test('a name learnt anywhere joins the rows of two sources; a second name in brackets and one in the address count', () => {
+    store.recordTaxonomyBatch([
+      { kind: 'person', label: '山田花子', source: 'two', category: '/models/hanako' },
+      { kind: 'person', label: 'Hanako Yamada', source: 'two', category: '/models/hanako' },
+    ]);
+    assert.deepEqual(names(merge({ one: [row('山田花子', '/actresses/a1')], two: [row('Hanako Yamada', '/models/hanako')] })), ['山田花子']);
+    assert.deepEqual(names(merge({ one: [row('佐藤 (佐藤はな)', '/actresses/a2')], two: [row('佐藤はな', '/models/sato')] })), ['佐藤']);
+    assert.deepEqual(names(merge({ one: [row('Ichiko', '/actresses/' + encodeURIComponent('演员甲'))], two: [row('演员甲', '/models/kou')] })), ['演员甲']);
+  });
+
+  test('the same name in Latin letters joins rows of two sources in the list, and nothing of it is recorded', () => {
+    const rows = { one: [row('山田花子', '/actresses/hanako-yamada', '300')], two: [row('Yamada Hanako', '/models/17', '900')] };
+    const page = merge(rows);
+    assert.deepEqual(page.items, [{ name: '山田花子', avatarUrl: null, workCount: 900, source: 'one' }]);
+    assert.deepEqual(names(merge(rows, { language: 'en' })), ['Yamada Hanako']);
+    assert.notEqual(store.keyOf('person', '山田花子'), store.keyOf('person', 'Yamada Hanako'));
+    assert.deepEqual(pagesOf('山田花子'), ['one']);
+    assert.deepEqual(pagesOf('Yamada Hanako'), ['two']);
+  });
+
+  test('two rows of one source are two people, however alike their names are in Latin letters', () => {
+    const page = merge({ one: [row('Hanako Yamada', '/actresses/1'), row('Yamada Hanako', '/actresses/2')], two: [row('山田花子', '/models/hanako-yamada')] });
+    // The third belongs to one of them at most.
+    assert.deepEqual(names(page), ['山田花子', 'Yamada Hanako']);
+  });
+
+  test('a page known at the other source says that two people only share the spelling', () => {
+    store.recordTaxonomyBatch([{ kind: 'person', label: 'Hanako Yamada', source: 'one', category: '/actresses/9' }]);
+    const page = merge({ one: [row('山田花子', '/actresses/hanako-yamada')], two: [row('Hanako Yamada', '/models/17')] });
+    assert.deepEqual(names(page), ['山田花子', 'Hanako Yamada']);
+  });
+
+  test('page after page nobody comes twice, and nobody is left out for being spelled like somebody shown', () => {
+    const first = merge({ one: [row('山田花子', '/actresses/hanako-yamada')] });
+    assert.deepEqual(names(first), ['山田花子']);
+    const second = merge({ one: [row('Yamada Hanako', '/actresses/2')], two: [row('Hanako Yamada', '/models/17')] }, { listed: first.listed });
+    assert.deepEqual(names(second), ['Yamada Hanako'], 'another page of that source; the row of the other source is the one shown');
+    const third = merge({ one: [row('山田花子', '/actresses/hanako-yamada')], two: [row('Hanako Yamada', '/models/17'), row('佐藤', '/models/18')] }, { listed: second.listed });
+    assert.deepEqual(names(third), ['佐藤']);
+    // The pages before stay as they were: a cursor may be used again.
+    assert.deepEqual(names(merge({ two: [row('Hanako Yamada', '/models/17')] }, { listed: first.listed })), []);
+  });
+
+  test('somebody taken for a person shown, by the spelling alone, does not lend them the name', () => {
+    const first = merge({ one: [row('Hanako Yamada', '/actresses/1')], two: [row('Yamada Hanako', '/models/17', '30')] });
+    assert.deepEqual(names(first), ['Hanako Yamada']);
+    // The row of the other source has been shown with that card, wherever the name comes up again...
+    const again = { two: [row('Yamada Hanako', '/models/17')], three: [row('Yamada Hanako', '/actresses/x')] };
+    const second = merge(again, { listed: first.listed });
+    assert.deepEqual(names(second), []);
+    // ...but at the source that has another page for the card it is somebody else, once, with all that was theirs.
+    const third = merge({ one: [row('Yamada Hanako', '/actresses/2')] }, { listed: second.listed });
+    assert.deepEqual(third.items, [{ name: 'Yamada Hanako', avatarUrl: null, workCount: 30, source: 'two' }]);
+    assert.deepEqual(names(merge({ ...again, one: [row('Yamada Hanako', '/actresses/2'), row('Hanako Yamada', '/actresses/1')] }, { listed: third.listed })), []);
+  });
+
+  test('a page that comes up later takes two people apart again: the one without a card gets it then', () => {
+    const first = merge({ three: [row('Hanako Satou', '/actresses/x')], two: [row('Hanako Sato', '/models/1', '40')] });
+    assert.deepEqual(first.items, [{ name: 'Hanako Satou', avatarUrl: null, workCount: 40, source: 'three' }]);
+    // The second source turns out to have a page for each of them.
+    const next = { two: [row('佐藤', '/models/3'), row('Hanako Satou', '/models/2', '900')] };
+    const second = merge(next, { listed: first.listed });
+    assert.deepEqual(second.items, [
+      { name: 'Hanako Sato', avatarUrl: null, workCount: 40, source: 'two' },
+      { name: '佐藤', avatarUrl: null, source: 'two' },
+    ]);
+    assert.deepEqual(names(merge({ two: [row('Hanako Sato', '/models/1')], one: [row('Hanako Sato', '/actresses/7')] }, { listed: second.listed })), []);
+    // The first page is as it was: its cursor gives the same answer again.
+    assert.deepEqual(merge(next, { listed: first.listed }).items, second.items);
+  });
+
+  test('rows that link to nobody in particular are told apart by the name', () => {
+    const list = ['', '/actresses', '/actresses?id=1', '/actresses?id=2'];
+    const rows = ['山田花子', '佐藤', 'Hanako Yamada', 'Yamada Hanako'].map((name, index) => row(name, list[index]));
+    const page = merge({ one: rows });
+    assert.deepEqual(names(page), ['山田花子', '佐藤', 'Hanako Yamada', 'Yamada Hanako']);
+    assert.deepEqual(names(merge({ one: rows, two: [row('佐藤', '/models/18')] }, { listed: page.listed })), []);
+  });
+
+  test('a second name that two people are said to have joins neither, nor is either shown by it', () => {
+    store.recordTaxonomyBatch(['鈴木花', 'Hana Suzuki'].map((label) => ({ kind: 'person', label, source: 'one', category: '/actresses/' + encodeURIComponent('鈴木花') })));
+    const rows = { one: [row('佐藤 (はな)', '/actresses/a1'), row('高橋 (はな)', '/actresses/a2'), row('山田 (鈴木花)', '/actresses/a3')] };
+    assert.deepEqual(names(merge(rows)), ['佐藤', '高橋', '山田']);
+    assert.deepEqual(names(merge(rows, { language: 'en' })), ['佐藤', '高橋', '山田']);
+  });
+
+  test('by popularity the sources take turns, and somebody both have stands where they come first', () => {
+    const page = merge({ one: [row('演员甲', '/a/1'), row('演员乙', '/a/2'), row('演员丙', '/a/3')], two: [row('演员丙', '/m/1'), row('演员丁', '/m/2')] });
+    assert.deepEqual(names(page), ['演员甲', '演员丙', '演员乙', '演员丁']);
+  });
+
+  test('by count: the most films first, whoever has no number last', () => {
+    const page = merge({ one: [row('佐藤', '/a/1'), row('山田花子', '/a/2', '20')], two: [row('演员甲', '/m/3', '1,000')] }, { sort: 'count' });
+    assert.deepEqual(names(page), ['演员甲', '山田花子', '佐藤']);
   });
 });
 
@@ -130,22 +259,24 @@ async function getJson(t, path) {
 }
 
 describe('facets dedupe, facets search, and actresses fallback routes', () => {
+  /** A studio of the table that is not written in capitals there. */
+  const usual = KNOWN_STUDIOS.find((name) => name !== name.toUpperCase());
   let t;
   before(async () => {
     t = await startTestBackend();
     t.backend.jfox.entities.recordTaxonomyBatch([
-      { kind: 'studio', label: 'DAHLIA', source: 'av123', category: '/cn/makers/dahlia' },
-      { kind: 'studio', label: 'Baltan<ﾊﾞﾙﾀﾝ>', source: 'av123', category: '/cn/makers/baltan' },
-      { kind: 'person', label: '三上悠亜', source: 'av123', category: '/cn/actresses/yua-mikami' },
-      { kind: 'person', label: '波多野結衣', source: 'av123', category: '/cn/actresses/yui-hatano' },
-      { kind: 'person', label: '篠田ﾕｳ', source: 'av123', category: '/cn/actresses/shinoda-yu' },
+      { kind: 'studio', label: usual.toUpperCase(), source: 'one', category: '/cn/makers/usual' },
+      { kind: 'studio', label: 'Studio One<ｽﾀｼﾞｵ>', source: 'one', category: '/cn/makers/studio-one' },
+      { kind: 'person', label: '山本亜花', source: 'one', category: '/cn/actresses/aika-yamamoto' },
+      { kind: 'person', label: '佐藤花子', source: 'one', category: '/cn/actresses/hanako-sato' },
+      { kind: 'person', label: '高橋ﾕｷ', source: 'one', category: '/cn/actresses/yuki-takahashi' },
       {
         kind: 'series',
         label: '这是一个非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常长的剧情介绍句子不应出现在系列里',
-        source: 'av123',
+        source: 'one',
         category: '/cn/series/too-long',
       },
-      { kind: 'series', label: '人妻秘書', source: 'av123', category: '/cn/series/secretary' },
+      { kind: 'series', label: '系列一', source: 'one', category: '/cn/series/one' },
     ]);
   });
   after(() => t?.stop());
@@ -153,23 +284,22 @@ describe('facets dedupe, facets search, and actresses fallback routes', () => {
   test('R3b deduplicates studio variants and filters broken long series labels', async () => {
     const res = await getJson(t, '/api/v1/jfox/catalog/facets?kind=live-action');
     assert.equal(res.status, 200);
-    const dahliaMatches = res.json.studios.filter((s) => s.toLowerCase() === 'dahlia');
-    assert.equal(dahliaMatches.length, 1, 'DAHLIA and Dahlia must collapse to one entry');
-    assert.equal(dahliaMatches[0], 'Dahlia', 'canonical KNOWN_STUDIOS spelling wins');
-    assert.ok(res.json.studios.includes('Baltan'));
-    assert.ok(!res.json.studios.some((s) => s.includes('<ﾊﾞﾙﾀﾝ>')));
-    assert.ok(res.json.series.includes('人妻秘書'));
+    const matches = res.json.studios.filter((s) => s.toLowerCase() === usual.toLowerCase());
+    assert.deepEqual(matches, [usual], 'one entry, by the spelling of KNOWN_STUDIOS');
+    assert.ok(res.json.studios.includes('Studio One'));
+    assert.ok(!res.json.studios.some((s) => s.includes('<')));
+    assert.ok(res.json.series.includes('系列一'));
     assert.ok(res.json.series.every((s) => s.length <= 48));
   });
 
   test('R3c searches cached/local studio and person values with CJK variant folding', async () => {
-    const studioRes = await getJson(t, '/api/v1/jfox/catalog/facets/search?kind=live-action&facet=studio&q=dahl');
+    const studioRes = await getJson(t, '/api/v1/jfox/catalog/facets/search?kind=live-action&facet=studio&q=' + encodeURIComponent(usual.toLowerCase()));
     assert.equal(studioRes.status, 200);
-    assert.deepEqual(studioRes.json.items, ['Dahlia']);
+    assert.deepEqual(studioRes.json.items, [usual]);
 
-    const personRes = await getJson(t, '/api/v1/jfox/catalog/facets/search?kind=live-action&facet=person&q=' + encodeURIComponent('三上悠亚'));
+    const personRes = await getJson(t, '/api/v1/jfox/catalog/facets/search?kind=live-action&facet=person&q=' + encodeURIComponent('山本亚花'));
     assert.equal(personRes.status, 200);
-    assert.ok(personRes.json.items.includes('三上悠亜'));
+    assert.deepEqual(personRes.json.items, ['山本亜花']);
 
     const bad = await getJson(t, '/api/v1/jfox/catalog/facets/search?kind=live-action&facet=genre&q=abc');
     assert.equal(bad.status, 400);
@@ -187,11 +317,11 @@ describe('facets dedupe, facets search, and actresses fallback routes', () => {
     assert.equal(page2.json.items.length, 1);
     assert.equal(page2.json.hasMore, false);
 
-    const search = await getJson(t, '/api/v1/jfox/actresses?q=' + encodeURIComponent('波多野'));
+    const search = await getJson(t, '/api/v1/jfox/actresses?q=' + encodeURIComponent('佐藤'));
     assert.equal(search.status, 200);
     assert.deepEqual(
       search.json.items.map((item) => item.name),
-      ['波多野結衣'],
+      ['佐藤花子'],
     );
   });
 

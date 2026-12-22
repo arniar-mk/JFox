@@ -1,11 +1,16 @@
+import { createNameIndex, type NameIndex } from '@jfox/names';
 import type { SubtitlePackage } from '@jfox/subtitle-core';
 import { ApiError, type ApiErrorCode } from '../api';
 import { getFixtureCatalog, toSummary, type TitleRecord } from '../fixtures/catalog';
+import { NAME_GROUPS, underEnglishNames } from '../fixtures/names';
 import { buildDevices, buildSources, RECENT_UPDATES, updateTime, type PhoneScenario } from '../fixtures/system';
+import { setNames } from '../names';
 import type {
   ApiTopic,
   Capabilities,
   ContentKind,
+  KnownNames,
+  NameGroup,
   PairedDevice,
   PlayableRef,
   Source,
@@ -93,6 +98,12 @@ export interface MockApiOptions {
   readonly chart?: boolean;
   /** Start with the sites asking for verification, as after `setChallenge(true)` and a check of every enabled source. */
   readonly challenge?: boolean;
+  /**
+   * The sources have several names for some people and things
+   * (`fixtures/names.ts`): JFX-209 comes from one with English pages, and
+   * `getNames` says which names belong together. Default: it knows of none.
+   */
+  readonly names?: boolean;
 }
 
 /** A subtitle file the user imported, kept so that it can be read again after a reload. */
@@ -124,6 +135,8 @@ export interface MockState {
   challenge: boolean;
   /** Sources the challenge turned to `needs-verification`, which a check finds `ok` once it is off. */
   challenged: Set<string>;
+  /** What `getNames` answers (`MockApiOptions.names`, `MockApi.learnNames`). */
+  names: KnownNames;
   /**
    * A source has described the catalogue: its titles stay nameable by id
    * or code once every source is gone again, as the backend's index keeps
@@ -171,6 +184,16 @@ export interface MockContext {
   pool(kind?: ContentKind): TitleRecord[];
   /** A title by id that a source has described (`MockState.indexed`): what `getTitle` and `getTitles` can name. */
   known(id: string): TitleRecord | undefined;
+  /** Who is who by `MockState.names`: what the backend goes by. */
+  names(): NameIndex;
+  /** The sources say something else about names: a new revision, announced. */
+  learnNames(groups: readonly NameGroup[]): void;
+  /**
+   * Brings `data/names.ts` up to date, as HttpApi does before it works out
+   * Home, similar titles or a request. A mock that never knew any names
+   * leaves it as it is.
+   */
+  shareNames(): void;
   /** Writes what persists to `storage`. */
   save(): void;
 }
@@ -292,6 +315,7 @@ export function createMockContext(options: MockApiOptions = {}): MockContext {
   const records = new Map(
     subtitleSync ? fixtures.records : [...fixtures.records].map(([id, record]) => [id, withoutSubtitles(record)]),
   );
+  if (options.names) records.set('JFX-209', underEnglishNames(records.get('JFX-209')!));
   if (options.catalogue === 'large' || options.catalogue === 'broken') {
     for (const record of moreTitles([...records.values()])) records.set(record.id, record);
   }
@@ -341,6 +365,7 @@ export function createMockContext(options: MockApiOptions = {}): MockContext {
     imports: kept.imports ?? [],
     challenge,
     challenged,
+    names: options.names ? { revision: 1, groups: NAME_GROUPS } : { revision: 0, groups: [] },
     // The sources the mock starts with have described the catalogue already, and removed ones had.
     indexed: kept.indexed ?? (scenario === 'removed' || (kept.sources ?? sources).length > 0),
   };
@@ -350,6 +375,10 @@ export function createMockContext(options: MockApiOptions = {}): MockContext {
 
   const answer = <T>(value: T): Promise<T> =>
     latencyMs > 0 ? wait(latencyMs).then(() => value) : Promise.resolve().then(() => value);
+
+  const emit = (topic: ApiTopic) => listeners.get(topic)?.forEach((listener) => listener());
+
+  let names = createNameIndex(state.names.groups);
 
   return {
     kinds,
@@ -375,9 +404,7 @@ export function createMockContext(options: MockApiOptions = {}): MockContext {
       failedPages.add(key);
       return true;
     },
-    emit(topic) {
-      listeners.get(topic)?.forEach((listener) => listener());
-    },
+    emit,
     watch(topic, listener) {
       let set = listeners.get(topic);
       if (!set) listeners.set(topic, (set = new Set()));
@@ -392,6 +419,15 @@ export function createMockContext(options: MockApiOptions = {}): MockContext {
     pool: (kind) => (state.sources.length > 0 ? titles(kind) : []),
     known(id) {
       return state.indexed ? records.get(id) : undefined;
+    },
+    names: () => names,
+    learnNames(groups) {
+      state.names = { revision: state.names.revision + 1, groups };
+      names = createNameIndex(groups);
+      emit('names');
+    },
+    shareNames() {
+      if (state.names.revision > 0) setNames(state.names.groups);
     },
     save() {
       if (!storage) return;

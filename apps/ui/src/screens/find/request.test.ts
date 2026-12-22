@@ -1,14 +1,18 @@
 import { dialogueShare } from '@jfox/subtitle-core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MockApi } from '../../data/mockApi';
+import { nameOf, setNames } from '../../data/names';
 import type { FilterToken } from '../../data/types';
 import { setLocale } from '../../i18n';
+import { followLabel } from '../../i18n/content';
 import { parseHash } from '../../lib/routes';
 import {
   clipLabel,
   defaultSort,
   exampleSources,
+  exampleText,
   filterChips,
+  isNameToken,
   keywordsOf,
   kindInEffect,
   mentionsSubtitles,
@@ -29,6 +33,7 @@ import {
   textAfterEdit,
   toggleTokenNegated,
   toggleValueToken,
+  tokenKey,
   withOnlySubtitled,
   withoutToken,
 } from './request';
@@ -438,13 +443,13 @@ describe('visual filter bar helpers', () => {
     let tokens: FilterToken[] = toggleValueToken([], 'genre', '剧情');
     expect(tokens).toEqual([{ type: 'genre', value: '剧情' }]);
     expect(toggleValueToken(toggleTokenNegated(tokens, 0), 'genre', '剧情')).toEqual(tokens);
-    tokens = toggleValueToken(tokens, 'studio', 'S1 NO.1 STYLE');
+    tokens = toggleValueToken(tokens, 'studio', '片商一');
     expect(tokens).toEqual([
       { type: 'genre', value: '剧情' },
-      { type: 'studio', value: 'S1 NO.1 STYLE' },
+      { type: 'studio', value: '片商一' },
     ]);
     tokens = toggleValueToken(tokens, 'genre', '剧情');
-    expect(tokens).toEqual([{ type: 'studio', value: 'S1 NO.1 STYLE' }]);
+    expect(tokens).toEqual([{ type: 'studio', value: '片商一' }]);
   });
 
   it('replaces non-negated year and duration bounds while keeping negated filters', () => {
@@ -471,5 +476,82 @@ describe('visual filter bar helpers', () => {
     const twice = toggleTokenNegated(once, 0);
     expect(twice).toEqual([person]);
     expect('negated' in twice[0]!).toBe(false);
+  });
+});
+
+describe('somebody with several names', () => {
+  beforeEach(() =>
+    setNames([
+      { kind: 'person', names: ['山田華子', 'Hanako Yamada'] },
+      { kind: 'studio', names: ['片商一', 'Studio One'] },
+    ]),
+  );
+  afterEach(() => {
+    setNames([]);
+    setLocale('zh-CN');
+  });
+
+  const named = (value: string): FilterToken => ({ type: 'person', value });
+  const offered = (tokens: readonly FilterToken[]) => offeredTokens(tokens, ['live-action'], (kind) => kind, true);
+
+  it('is taken away by any of the names, and never added twice', () => {
+    expect(toggleValueToken([named('山田華子'), genre], 'person', 'Hanako Yamada')).toEqual([genre]);
+    expect(toggleValueToken([{ ...named('山田華子'), negated: true }], 'person', 'Hanako Yamada')).toEqual([
+      named('Hanako Yamada'),
+    ]);
+    // Another kind of thing of that name is something else.
+    expect(toggleValueToken([named('Studio One')], 'studio', '片商一')).toEqual([
+      named('Studio One'),
+      { type: 'studio', value: '片商一' },
+    ]);
+  });
+
+  it('is one token of a request that has two of the names, under the first', () => {
+    expect(offered([named('Hanako Yamada'), genre, named('山田華子')])).toEqual([named('Hanako Yamada'), genre]);
+    // Wanted and excluded are two conditions, by whatever name.
+    const excluded: FilterToken = { ...named('山田華子'), negated: true };
+    expect(offered([named('Hanako Yamada'), excluded])).toEqual([named('Hanako Yamada'), excluded]);
+  });
+
+  it('gives a token the same key by either name', () => {
+    expect(tokenKey(named('Hanako Yamada'))).toBe(tokenKey(named('山田華子')));
+    expect(tokenKey(named('Hanako Yamada'))).not.toBe(tokenKey(named('佐藤')));
+    expect(tokenKey({ type: 'keyword', value: 'Hanako Yamada' })).not.toBe(tokenKey(word));
+    expect([genre, person, word, released].map(isNameToken)).toEqual([true, true, false, false]);
+  });
+
+  it('is written in an edited request as the language has them, and read back as the same', async () => {
+    setNames([
+      { kind: 'person', names: ['演员甲', 'Hanako Yamada'] },
+      { kind: 'series', names: ['夜话系列', 'Night Talk'] },
+      { kind: 'studio', names: ['片商一', 'Studio One'] },
+    ]);
+    const api = new MockApi({ kinds: ['live-action'] });
+    const tokens: FilterToken[] = [
+      person,
+      { type: 'studio', value: '片商一', negated: true },
+      genre,
+      { type: 'similarTo', value: '夜话系列' },
+    ];
+    for (const [locale, text] of [
+      ['zh-CN', '演员甲、不要片商一、剧情、和夜话系列类似'],
+      ['en', 'Hanako Yamada, not Studio One, Drama, similar to Night Talk'],
+      ['es', 'Hanako Yamada, no Studio One, Drama, similar a Night Talk'],
+    ] as const) {
+      setLocale(locale);
+      expect(phraseFor(tokens)).toBe(text);
+      expect((await api.interpretRequest(text)).tokens).toEqual(tokens);
+    }
+    // One word for two genres in Spanish is read as the first of them.
+    expect(phraseOf({ type: 'genre', value: '老师' })).toBe('Profesora');
+    expect(phraseOf({ type: 'genre', value: '女教师' })).toBe('女教师');
+  });
+
+  it('is shown in an example as everywhere, and asked for by a name the sources have', () => {
+    const example = exampleSources([{ kind: 'person', name: 'Hanako Yamada' }], false)[2]!;
+    expect(exampleText(example, 'live-action', followLabel)).toBe('山田华子、2025 年以后');
+    expect(exampleText(example, 'live-action', nameOf)).toBe('山田華子、2025 年以后');
+    setLocale('en');
+    expect(exampleText(example, 'live-action', followLabel)).toBe('Hanako Yamada, 2025 or later');
   });
 });

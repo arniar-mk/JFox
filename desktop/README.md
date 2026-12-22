@@ -296,7 +296,7 @@ through, JFox answers with its own.
 
 | Module | Routes | What |
 | --- | --- | --- |
-| `catalog.ts` | R1-R7 | catalogue, features pool (deltas from the change log), vocabulary, the sources' latest (upstream discovery), summaries, a title (live lookup of an unknown code, details of the sources that declare them, 25 s), search (one live search per word and scope, per-word hits, 10-minute word cache, 30 s) |
+| `catalog.ts` | R1-R7, R3b-R3e, R4b | catalogue, features pool (deltas from the change log), vocabulary, the values of Find's filters, the directory of performers, the names that belong together (`/catalog/names`), the sources' latest (upstream discovery) and shelves, summaries, a title (live lookup of an unknown code, details of the sources that declare them, 25 s), search (the pages the sources keep of a person, series, director, studio or genre, or else one search for all its names; one for every other word; what was found is kept for 10 minutes, whichever name is asked for next; 30 s) |
 | `streams.ts` | R8, R9 | upstream's media choices per playable work, and the stable play address `/api/v1/jfox/play/<streamId>`: 307 to a media token of the caller's session (renew, a new token on the same authorisation, fresh choices; single flight; a failed media address marks the stream stale) |
 | `images.ts` | R10, R11 | covers (in-process `presentWork`, per session) and stills (one `content` answer per session and work) |
 | `sources.ts`, `repositories.ts` | R12-R18 | sources mapped to the UI's `Source`, enable, one-probe check, verify (422 until M7), remove; repository inspection with previews (live candidates reused), install all or nothing (updates rolled back) |
@@ -304,6 +304,20 @@ through, JFox answers with its own.
 | `update.ts` | R34-R36 | whether GitHub has a newer version (asked once a day unless switched off) |
 | `../phone/`, `user-state.ts` | R37-R43 | phone access and what the user keeps, below |
 | `titles.ts`, `store.ts`, `health.ts` | | `<userData>/jfox.sqlite`: the title index (codes from `@jfox/codes` as identity, superseded ids keep resolving), the change log, source health, the lock |
+| `entities.ts` | | `<userData>/entities.json`: the names the sources use for one person, series, director, studio or genre, and the pages they keep for them |
+
+One person may be `山田花子` at one source and `Hanako Yamada` at another; the same goes for
+studios, series, directors and genres. Two names are one when a source shows both for one of
+its pages or when two sources give them for the only person of one title (`entities.ts` says
+where that is not enough); for genres the table of `@jfox/names` comes first. Every list has
+each of them once, found by any of its names and shown by the one for the language of the
+interface (`x-jfox-locale`), a well-known studio always by its usual spelling (`studios.ts`).
+The vocabulary has every name and `/catalog/names` those that belong together; both are the
+same in every language.
+
+A change event says that something changed, not what; the UI asks for it again. Its topics are
+`sources`, `subtitle-library`, `phone-access`, `app-lock`, `update`, `user-state` and `names`
+(names turned out to belong together, or not to; one event for many).
 
 `/__jfox/env.json` (`{"backend":"jfox","version":1}`) and the hls.js files are static files
 of every build. `@jfox/codes`, `@jfox/names` and `@jfox/subtitle-core` come from

@@ -1,8 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { SubtitleSummary, TitleSummary } from '../data/types';
 import { t } from '../i18n';
-import { localizeContentText } from '../i18n/content';
-import { formatClock, formatList, formatRuntime, titleDisplayLang, titleName } from '../i18n/format';
+import { formatClock, formatNames, formatRuntime, titleDisplayLang, titleName } from '../i18n/format';
 import { cx } from '../lib/cx';
 import { useUserState } from '../state/UserStoreContext';
 import { selectWatched } from '../state/userStore';
@@ -86,7 +85,7 @@ export function TitleRow({
 }: TitleRowProps) {
   const name = titleName(title);
   const lead = leadText ?? title.code ?? (title.episodeCount ? t('unit.episodes', { n: title.episodeCount }) : null);
-  const cast = detail ?? (title.cast.length > 0 ? formatList(title.cast.map((person) => localizeContentText(person))) : null);
+  const cast = detail ?? (title.cast.length > 0 ? formatNames('person', title.cast) : null);
   const end = trailing ?? (title.runtimeMinutes !== null ? formatRuntime(title.runtimeMinutes) : null);
   const watched = selectWatched(useUserState(), { titleId: title.id, episodeId });
   const code = [lead, watched?.completed && !saysWatched ? t('episode.watched') : null].filter(Boolean).join(' · ');

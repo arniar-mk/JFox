@@ -58,6 +58,10 @@ export function errorFromAnswer(status: number, body: unknown): ApiError {
   }
 }
 
+/** Whether the backend does not serve the address at all: it is of another version than this interface. */
+export const isMissingRoute = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === 'unavailable' && /^(NOT_FOUND|HTTP_404) /.test(error.message);
+
 /** Why a request got no usable answer. */
 export type TransportFailure = 'NETWORK' | 'TIMEOUT' | 'BAD_RESPONSE';
 

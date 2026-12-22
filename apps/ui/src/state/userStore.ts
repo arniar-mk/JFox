@@ -1,7 +1,7 @@
 import { classifyHistory } from '@jfox/recommend';
 import type { ContentKind, LanguageCode } from '@jfox/subtitle-core';
 import { DEFAULT_LOCALE, type Locale } from '../i18n';
-import { sameFollow } from '../data/names';
+import { nameKey, sameFollow } from '../data/names';
 import {
   playableKey,
   type FollowTarget,
@@ -9,6 +9,7 @@ import {
   type TitleSummary,
   type UserSignals,
 } from '../data/types';
+import { firstOfEach } from '../lib/unique';
 
 /** Which subtitle lines are shown. `primary: null` turns subtitles off. */
 export interface SubtitleMode {
@@ -95,7 +96,11 @@ export interface UserState {
   readonly version: 1;
   /** Most recent first. */
   readonly favourites: readonly Favourite[];
-  /** Most recent first. */
+  /**
+   * Most recent first, by the names they were followed under. Two of them may
+   * be of one person (`selectFollows` has everybody once): both are kept, for
+   * what is known about names may change.
+   */
   readonly follows: readonly FollowTarget[];
   /** Keyed by `playableKey`. */
   readonly progress: Readonly<Record<string, Progress>>;
@@ -136,11 +141,17 @@ export interface UserStore {
 
   /** Returns whether the title is a favourite afterwards. */
   toggleFavourite(title: Pick<TitleSummary, 'id' | 'kind'>): boolean;
+  /**
+   * A follow is of a person (series, studio, director, genre), not of a name:
+   * nothing changes when they are followed under another one, and unfollowing
+   * removes every name they are saved under.
+   */
   setFollowing(target: FollowTarget, following: boolean): void;
   /**
    * Puts back a favourite or a follow that was just removed, at the place it
    * had (`index` in the full list, as `state.favourites` / `state.follows`
-   * had it). For "undo".
+   * had it). For "undo"; of somebody saved under several names each is put
+   * back, the first in the list first.
    */
   restoreFavourite(entry: Favourite, index: number): void;
   restoreFollow(target: FollowTarget, index: number): void;
@@ -254,7 +265,10 @@ export const EMPTY_USER_STATE: UserState = {
   preferences: DEFAULT_PREFERENCES,
 };
 
-/* Selectors: pure functions of the state. Pass a content kind to see one kind only. */
+/*
+ * Selectors: pure functions of the state and of what is known about names
+ * (data/names.ts). Pass a content kind to see one kind only.
+ */
 
 export const isFavourite = (state: UserState, titleId: string): boolean =>
   state.favourites.some((f) => f.titleId === titleId);
@@ -265,9 +279,19 @@ export const selectFavourites = (state: UserState, kind?: ContentKind): readonly
 export const isFollowing = (state: UserState, target: Pick<FollowTarget, 'kind' | 'name'>): boolean =>
   state.follows.some((f) => sameFollow(f, target));
 
-/** Follows that belong to a content kind, plus those that are not tied to one. */
+/** Who (or what) a follow is of: one key for every name of them. */
+export const followKey = ({ kind, name }: Pick<FollowTarget, 'kind' | 'name'>): string =>
+  `${kind}:${nameKey(kind, name)}`;
+
+/**
+ * Follows that belong to a content kind, plus those that are not tied to one.
+ * Somebody saved under several names is there once, where the first of them is.
+ */
 export const selectFollows = (state: UserState, kind?: ContentKind): readonly FollowTarget[] =>
-  kind ? state.follows.filter((f) => f.contentKind === undefined || f.contentKind === kind) : state.follows;
+  firstOfEach(
+    kind ? state.follows.filter((f) => f.contentKind === undefined || f.contentKind === kind) : state.follows,
+    followKey,
+  );
 
 export const getProgress = (state: UserState, ref: PlayableRef): Progress | null =>
   state.progress[playableKey(ref)] ?? null;
@@ -355,7 +379,8 @@ export function selectSignals(state: UserState, now: number = Date.now()): UserS
   const abandoned = inOrder(lists.abandoned);
   return {
     favourites: state.favourites.map((f) => f.titleId),
-    follows: state.follows,
+    // Once for each content kind they are followed in: the feed reads one kind at a time.
+    follows: firstOfEach(state.follows, (f) => `${f.contentKind ?? ''}:${followKey(f)}`),
     watched: inOrder(lists.finished),
     inProgress: inOrder(lists.inProgress),
     ...(abandoned.length > 0 ? { abandoned } : {}),
@@ -629,7 +654,8 @@ export function createUserStore(options: UserStoreOptions = {}): UserStore {
     },
 
     restoreFollow(target, index) {
-      if (state.follows.some((f) => sameFollow(f, target))) return;
+      // By its text: the second name of somebody comes back beside the first.
+      if (state.follows.some((f) => f.kind === target.kind && f.name === target.name)) return;
       const follows = [...state.follows];
       follows.splice(clampIndex(index, follows.length), 0, target);
       commit({ ...state, follows });

@@ -11,6 +11,7 @@ import {
   createSourcesMock,
   createUpdateMock,
 } from './mock/system';
+import type { NameGroup } from './types';
 
 export type { MockApiOptions };
 
@@ -28,6 +29,7 @@ export interface MockApi extends Api {}
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export class MockApi {
   readonly #setChallenge: (on: boolean) => void;
+  readonly #learnNames: (groups: readonly NameGroup[]) => void;
 
   constructor(options: MockApiOptions = {}) {
     const ctx = createMockContext(options);
@@ -47,6 +49,7 @@ export class MockApi {
       createUnavailableMock(ctx),
     );
     this.#setChallenge = setChallenge;
+    this.#learnNames = ctx.learnNames;
   }
 
   /**
@@ -58,5 +61,14 @@ export class MockApi {
    */
   setChallenge(on: boolean): void {
     this.#setChallenge(on);
+  }
+
+  /**
+   * Stands in for a page the backend has read that says more about names:
+   * `getNames` answers with these groups from here on, everything the mock
+   * finds and lists goes by them, and `names` is announced.
+   */
+  learnNames(groups: readonly NameGroup[]): void {
+    this.#learnNames(groups);
   }
 }

@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { ANIMATION_FOLLOWS, FOLLOWS } from '../../data/fixtures/feed';
 import { MockApi } from '../../data/mockApi';
+import { nameOf } from '../../data/names';
 import type { ContentKind, FollowTarget } from '../../data/types';
-import { interpolate } from '../../i18n';
+import { setLocale } from '../../i18n';
 import { M8_CAPABILITIES } from '../../lib/mockSetup';
-import { en, es, zhCN } from './messages';
-import { exampleSources, type ExampleSource } from './request';
+import { exampleSources, exampleText } from './request';
 
 /*
  * The example requests are strings in messages.ts, but they are also input
@@ -14,43 +14,6 @@ import { exampleSources, type ExampleSource } from './request';
  * across all three locales, with the subtitle library and without it (the
  * desktop backend of M8, where nothing has subtitles).
  */
-
-const CATALOGUES = [
-  { name: 'zh-CN', messages: zhCN },
-  { name: 'en', messages: en },
-  { name: 'es', messages: es },
-] as const;
-
-/** What Find shows for an example (FindScreen's `exampleText`), in the given locale's catalogue. */
-function exampleText(
-  messages: Readonly<Partial<Record<keyof typeof zhCN, string>>>,
-  source: ExampleSource,
-  kind: ContentKind,
-): string {
-  const get = (key: keyof typeof zhCN) => messages[key] ?? zhCN[key];
-  switch (source.kind) {
-    case 'release':
-      return get(`find.example.release.${kind}`);
-    case 'dialogue':
-      return get('find.example.dialogue');
-    case 'series':
-      return interpolate(get('find.example.series'), { name: source.name });
-    case 'person':
-      return interpolate(get('find.example.person'), { name: source.name });
-    case 'languages':
-      return get('find.example.languages');
-    case 'recent':
-      return get(`find.example.recent.${kind}`);
-    case 'short':
-      return get('find.example.short');
-    case 'long':
-      return get(`find.example.long.${kind}`);
-    case 'seriesRecent':
-      return interpolate(get('find.example.seriesRecent'), { name: source.name });
-    case 'personRecent':
-      return interpolate(get('find.example.personRecent'), { name: source.name });
-  }
-}
 
 const KINDS = ['live-action', 'animation'] as const;
 const followsOf = (kind: ContentKind) => (kind === 'animation' ? ANIMATION_FOLLOWS : FOLLOWS);
@@ -65,10 +28,12 @@ const WORLDS = [
   },
 ] as const;
 
-describe.each(CATALOGUES)('the example requests in $name', ({ messages }) => {
+describe.each(['zh-CN', 'en', 'es'] as const)('the example requests in %s', (locale) => {
+  beforeEach(() => setLocale(locale));
+
   describe.each(WORLDS)('$name', ({ subtitles, api }) => {
     const textsFor = (kind: ContentKind, follows: readonly FollowTarget[]): string[] =>
-      exampleSources(follows, subtitles).map((source) => exampleText(messages, source, kind));
+      exampleSources(follows, subtitles).map((source) => exampleText(source, kind, nameOf));
 
     for (const kind of KINDS) {
       it(`are understood without a leftover keyword and find something (${kind})`, async () => {

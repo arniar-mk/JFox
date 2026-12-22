@@ -24,7 +24,8 @@ index.shown('person', 'Hanako Yamada', 'zh-CN'); // '山田花子'
 - **Different names of one person** cannot be told from the names. The backend
   learns them from the sources (`desktop/app/src/jfox/entities.ts`): two names
   on one page of one source are one person. It hands them on as groups, and
-  `createNameIndex` answers from those.
+  `createNameIndex` answers from those. A label with other names in brackets is
+  of the one before them.
 - **Genres** have a table in Chinese, English and Spanish (`src/genres.ts`),
   because sources translate them. What it does not know is linked by page like
   everything else.

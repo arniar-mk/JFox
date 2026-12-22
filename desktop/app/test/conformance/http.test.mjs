@@ -26,6 +26,11 @@ let world;
 
 before(async () => {
   backend = await startTestBackend();
+  // Sources tell that two names are one person's by the page they have for both. The mock site
+  // has no such pages, so the backend is told of one here (C25).
+  backend.backend.jfox.entities.recordTaxonomyBatch(
+    ['試験 花子', 'Hanako Shiken'].map((label) => ({ kind: 'person', label, source: 'jfoxmock', category: '/actresses/hanako' })),
+  );
   world = httpWorld(backend, HttpApi);
 });
 

@@ -1,11 +1,11 @@
-import type { HomeFeed, TitleSummary } from '../../data/types';
+import type { HomeFeed, RecommendationReason, TitleSummary } from '../../data/types';
 import { t } from '../../i18n';
 import { describeReason } from '../../i18n/format';
 
-/** A title that leads the page when nothing is being watched, and why it is there (the kicker above its name). */
+/** A title that leads the page when nothing is being watched, and why it is there (`null`: it is the newest). */
 export interface Chosen {
   readonly title: TitleSummary;
-  readonly kicker: string;
+  readonly reason: RecommendationReason | null;
 }
 
 /**
@@ -14,12 +14,15 @@ export interface Chosen {
  */
 export function pickLead(feed: HomeFeed): Chosen | null {
   const first = feed.recommendations[0];
-  if (first) return { title: first.title, kicker: describeReason(first.reason) };
+  if (first) return first;
   const top = feed.chart[0];
-  if (top) return { title: top.title, kicker: describeReason({ kind: 'popular', rank: top.rank }) };
+  if (top) return { title: top.title, reason: { kind: 'popular', rank: top.rank } };
   const newest = feed.latest[0];
-  return newest ? { title: newest, kicker: t('home.latest') } : null;
+  return newest ? { title: newest, reason: null } : null;
 }
+
+/** The kicker above its name. Worked out when it is shown: a reason names people as they are known by then. */
+export const kickerOf = ({ reason }: Chosen): string => (reason ? describeReason(reason) : t('home.latest'));
 
 /** The shelves below the lead. */
 export type Shelves = Pick<HomeFeed, 'recommendations' | 'latest' | 'fromFollows'>;

@@ -4,7 +4,11 @@
 // studio/producer names and provides representative search prefixes for live lookup.
 // Never maps test/fixture prefixes (MOCK, JFX, TEST, DEMO, FAKE).
 //
+// Sources write a studio in several ways (`E-BODY`, `ebody`): names are looked up in the
+// form @jfox/names compares.
+//
 // Pure functions; this module does not import 'electron'.
+import { foldName } from './libs.js';
 
 interface StudioSpec {
   readonly studio: string;
@@ -49,10 +53,11 @@ const STUDIO_SPECS: readonly StudioSpec[] = [
 ];
 
 const PREFIX_TO_STUDIO = new Map<string, string>();
-const STUDIO_TO_SEARCH = new Map<string, readonly string[]>();
+/** Folded name → studio. */
+const NAME_TO_STUDIO = new Map<string, StudioSpec>();
 
 for (const spec of STUDIO_SPECS) {
-  STUDIO_TO_SEARCH.set(spec.studio, spec.searchPrefixes);
+  NAME_TO_STUDIO.set(foldName('studio', spec.studio), spec);
   for (const prefix of spec.prefixes) {
     PREFIX_TO_STUDIO.set(prefix, spec.studio);
   }
@@ -74,7 +79,12 @@ export function inferStudioFromCode(code: string | null | undefined): string | n
   return PREFIX_TO_STUDIO.get(prefix) ?? null;
 }
 
-/** Primary live search code prefixes for a canonical studio, or `null` when unmapped. */
+/** The studio of the table that is written like this in some spelling, as the table writes it. */
+export function knownStudio(name: string): string | null {
+  return NAME_TO_STUDIO.get(foldName('studio', name))?.studio ?? null;
+}
+
+/** Primary live search code prefixes for a studio, in any spelling, or `null` when unmapped. */
 export function studioSearchPrefixes(studio: string): readonly string[] | null {
-  return STUDIO_TO_SEARCH.get(studio) ?? null;
+  return NAME_TO_STUDIO.get(foldName('studio', studio))?.searchPrefixes ?? null;
 }

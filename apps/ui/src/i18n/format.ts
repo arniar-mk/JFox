@@ -1,16 +1,18 @@
 import type { AlignmentDecision } from '@jfox/align';
 import { formatTimecode } from '@jfox/subtitle-core';
+import { namesOf, uniqueNames } from '../data/names';
 import type {
   ContentKind,
   Episode,
   FilterToken,
+  FollowKind,
   LocalizedText,
   RecommendationReason,
   TitleRef,
   TitleSummary,
 } from '../data/types';
 import { getLocale, getNameOrder, t, tKind } from './index';
-import { genreLabel, isJapaneseTitle, isLikelyChineseText, localizeContentText, toSimplified } from './content';
+import { followLabel, isJapaneseTitle, isLikelyChineseText, localizeContentText, toSimplified } from './content';
 
 type AskReason = 'weak-peak' | 'poor-fit' | 'little-speech' | 'one-stretch' | 'many-splits' | 'ambiguous';
 type RejectReason = 'no-signal' | 'no-match' | 'contradicted';
@@ -34,6 +36,13 @@ export function formatClock(ms: number): string {
 /** `演员甲、演员丙` */
 export function formatList(items: readonly string[]): string {
   return items.join(t('list.separator'));
+}
+
+/** The names in a list, everybody (and every genre) once, as they are shown. */
+export function formatNames(kind: FollowKind, names: readonly string[]): string {
+  const labels = uniqueNames(kind, names).map((name) => followLabel(kind, name));
+  // Two genres may be one word in a language.
+  return formatList([...new Set(labels)]);
 }
 
 function parseIsoDate(iso: string): { y: number; m: number; d: number } | null {
@@ -229,28 +238,35 @@ export function formatTitleRef(ref: TitleRef): string {
   return ref.code ? t('ref.code', { code: ref.code }) : t('ref.name', { name: titleName(ref) });
 }
 
+/** What the reasons that name somebody two titles have in common are names of. */
+const COMMON: Readonly<Record<'sameCast' | 'sameDirector' | 'sameStudio', FollowKind>> = {
+  sameCast: 'person',
+  sameDirector: 'director',
+  sameStudio: 'studio',
+};
+
 /** One line explaining a recommendation. */
 export function describeReason(reason: RecommendationReason): string {
   switch (reason.kind) {
     case 'followedPerson':
-      return t('reason.followedPerson', { name: localizeContentText(reason.name) });
+      return t('reason.followedPerson', { name: followLabel('person', reason.name) });
     case 'followedSeries':
-      return t('reason.followedSeries', { name: localizeContentText(reason.name) });
+      return t('reason.followedSeries', { name: followLabel('series', reason.name) });
     case 'sameSeriesAsFavourite':
       return t('reason.sameSeriesAsFavourite', {
         title: formatTitleRef(reason.ref),
-        series: localizeContentText(reason.series),
+        series: followLabel('series', reason.series),
       }).trim();
     case 'sameSeriesAndDirectorAsWatched':
       return t('reason.sameSeriesAndDirectorAsWatched', { title: formatTitleRef(reason.ref) }).trim();
     case 'sharedGenres':
       return t('reason.sharedGenres', {
         title: formatTitleRef(reason.ref),
-        genres: formatList(reason.genres.map((genre) => genreLabel(genre))),
+        genres: formatNames('genre', reason.genres),
       }).trim();
     case 'sameSeries': {
       const { source } = reason;
-      const series = localizeContentText(reason.series);
+      const series = followLabel('series', reason.series);
       if (!source) return t('reason.sameSeries', { series });
       const title = formatTitleRef(source.ref);
       return (
@@ -263,18 +279,18 @@ export function describeReason(reason: RecommendationReason): string {
     case 'sameDirector':
     case 'sameStudio': {
       const { source } = reason;
-      const name = localizeContentText(reason.name);
+      const name = followLabel(COMMON[reason.kind], reason.name);
       if (!source) return t(`reason.${reason.kind}`, { name });
       return t(`reason.${reason.kind}.${source.signal}`, { title: formatTitleRef(source.ref), name }).trim();
     }
     case 'sameGenres':
-      return t('reason.sameGenres', { genres: formatList(reason.genres.map((genre) => genreLabel(genre))) });
+      return t('reason.sameGenres', { genres: formatNames('genre', reason.genres) });
     case 'followedStudio':
-      return t('reason.followedStudio', { name: localizeContentText(reason.name) });
+      return t('reason.followedStudio', { name: followLabel('studio', reason.name) });
     case 'followedDirector':
-      return t('reason.followedDirector', { name: localizeContentText(reason.name) });
+      return t('reason.followedDirector', { name: followLabel('director', reason.name) });
     case 'followedGenre':
-      return t('reason.followedGenre', { name: genreLabel(reason.name) });
+      return t('reason.followedGenre', { name: followLabel('genre', reason.name) });
     case 'popular':
       return t('reason.popular', { rank: reason.rank });
     case 'related':
@@ -312,6 +328,13 @@ const valueOf = (token: FilterToken, value: string) =>
   token.negated ? t('token.not', { value }).replace(/([\u3000-\u9fff])(?=[0-9A-Za-z])/u, '$1 ') : value;
 
 /**
+ * What a `similarTo` token has the name of, which it does not say itself:
+ * known where that has other names, too, else `undefined` (a title, say).
+ */
+export const similarKind = (value: string): FollowKind | undefined =>
+  (['series', 'person', 'director', 'studio'] as const).find((kind) => namesOf(kind, value).length > 1);
+
+/**
  * The label of a filter token, e.g. `发行：2024 年以后`, `演员：不要演员甲`,
  * `番号：JFX-204（中字版）`. People, directors and studios are worded for the
  * content kind in effect (演员 or 声优).
@@ -329,15 +352,15 @@ export function describeToken(token: FilterToken, kind: ContentKind = 'live-acti
         : t('token.code', { value });
     }
     case 'person':
-      return tKind('token.person', kind, { value: valueOf(token, localizeContentText(token.value)) });
+      return tKind('token.person', kind, { value: valueOf(token, followLabel('person', token.value)) });
     case 'series':
-      return t('token.series', { value: valueOf(token, localizeContentText(token.value)) });
+      return t('token.series', { value: valueOf(token, followLabel('series', token.value)) });
     case 'director':
-      return tKind('token.director', kind, { value: valueOf(token, localizeContentText(token.value)) });
+      return tKind('token.director', kind, { value: valueOf(token, followLabel('director', token.value)) });
     case 'studio':
-      return tKind('token.studio', kind, { value: valueOf(token, localizeContentText(token.value)) });
+      return tKind('token.studio', kind, { value: valueOf(token, followLabel('studio', token.value)) });
     case 'genre':
-      return t('token.genre', { value: valueOf(token, genreLabel(token.value)) });
+      return t('token.genre', { value: valueOf(token, followLabel('genre', token.value)) });
     case 'releasedFrom':
       return token.negated
         ? t('token.releasedUntil', { year: token.year - 1 })
@@ -361,8 +384,11 @@ export function describeToken(token: FilterToken, kind: ContentKind = 'live-acti
     case 'dialogue':
       if (token.negated) return t(token.level === 'high' ? 'token.dialogue.notHigh' : 'token.dialogue.notLow');
       return t(token.level === 'high' ? 'token.dialogue.high' : 'token.dialogue.low');
-    case 'similarTo':
-      return t('token.similarTo', { value: valueOf(token, localizeContentText(token.value)) });
+    case 'similarTo': {
+      const named = similarKind(token.value);
+      const value = named ? followLabel(named, token.value) : localizeContentText(token.value);
+      return t('token.similarTo', { value: valueOf(token, value) });
+    }
   }
 }
 

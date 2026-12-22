@@ -1,7 +1,8 @@
 import { decodeTokens, encodeTokens } from '../../data/filters';
-import type { ContentKind, FilterToken, FollowTarget, TitleQuery } from '../../data/types';
+import { nameKey, nameOf, sameName } from '../../data/names';
+import type { ContentKind, FilterToken, FollowKind, FollowTarget, TitleQuery } from '../../data/types';
 import { t, tKind } from '../../i18n';
-import { languageName } from '../../i18n/format';
+import { languageName, similarKind } from '../../i18n/format';
 import { buildHref } from '../../lib/routes';
 
 /*
@@ -14,9 +15,8 @@ import { buildHref } from '../../lib/routes';
  * the interpreter and writes the answer back as `f`. From then on the tokens
  * are the truth. Editing them rewrites `f` and `q` together (`q` becomes
  * `phraseFor` the tokens that are left), so the search field, which shows
- * `q`, never says more than the tokens do, and sending it again gives the
- * same tokens back. This file is the pure half of that: reading, writing and
- * editing.
+ * `q`, never says more than the tokens do, and sending it again asks for the
+ * same. This file is the pure half of that: reading, writing and editing.
  */
 
 export type FindTab = 'titles' | 'lines';
@@ -154,15 +154,16 @@ export function filterChips(tokens: readonly FilterToken[]) {
   return chips;
 }
 
-export function toggleValueToken(
-  tokens: readonly FilterToken[],
-  type: 'genre' | 'studio' | 'person' | 'series' | 'director',
-  value: string,
-): FilterToken[] {
+/**
+ * Takes away the person (series, studio, director, genre) of that name,
+ * whichever of their names a token has, or adds them.
+ */
+export function toggleValueToken(tokens: readonly FilterToken[], type: FollowKind, value: string): FilterToken[] {
   const trimmed = value.trim();
   if (!trimmed) return [...tokens];
-  const exists = tokens.some((token) => !token.negated && token.type === type && token.value === trimmed);
-  const rest = tokens.filter((token) => !(token.type === type && token.value === trimmed));
+  const named = (token: FilterToken) => token.type === type && sameName(type, token.value, trimmed);
+  const exists = tokens.some((token) => !token.negated && named(token));
+  const rest = tokens.filter((token) => !named(token));
   return exists ? rest : [...rest, { type, value: trimmed }];
 }
 
@@ -222,10 +223,20 @@ const PHRASE_LANGUAGES: Readonly<Partial<Record<string, `find.phrase.language.${
 const VARIANT_SUFFIXES: Readonly<Record<string, string>> = { sub: '-C', uncut: '-U', 'uncut+sub': '-UC' };
 
 /**
+ * A name as a request has it: in the interface's language where the sources
+ * have one, which the interpreter knows as well. The word for a genre may
+ * stand for another one first; that genre keeps the name the token has.
+ */
+function written(kind: FollowKind, name: string): string {
+  const known = nameOf(kind, name);
+  return sameName(kind, known, name) ? known : name;
+}
+
+/**
  * The words a request uses for one token, chosen so that the interpreter
  * reads them back as that token: `2024 年以后`, `演员甲`, `有中文字幕`,
- * `和夜话系列类似`, `不要演员甲`. A name is written as it is; a word in
- * quotes (`“最早”`), so that it stays a word.
+ * `和夜话系列类似`, `不要演员甲`. A word is in quotes (`“最早”`), so that it
+ * stays a word.
  */
 export function phraseOf(token: FilterToken): string {
   if (token.negated) {
@@ -260,7 +271,7 @@ export function phraseOf(token: FilterToken): string {
     case 'director':
     case 'studio':
     case 'genre':
-      return token.value;
+      return written(token.type, token.value);
     case 'kind':
       return tKind('find.phrase.kind', token.value);
     case 'releasedFrom':
@@ -279,8 +290,10 @@ export function phraseOf(token: FilterToken): string {
       return t('find.phrase.hasSubtitles');
     case 'dialogue':
       return t(token.level === 'high' ? 'find.phrase.dialogue.high' : 'find.phrase.dialogue.low');
-    case 'similarTo':
-      return t('find.phrase.similarTo', { value: token.value });
+    case 'similarTo': {
+      const kind = similarKind(token.value);
+      return t('find.phrase.similarTo', { value: kind ? written(kind, token.value) : token.value });
+    }
   }
 }
 
@@ -319,6 +332,23 @@ export function textAfterEdit(text: string, tokens: readonly FilterToken[]): str
   return text === '' ? '' : phraseFor(tokens);
 }
 
+/** A token that names somebody or something, who may have other names. */
+type NameToken = Extract<FilterToken, { type: FollowKind }>;
+
+const NAME_TYPES: ReadonlySet<FilterToken['type']> = new Set<FollowKind>([
+  'person',
+  'series',
+  'studio',
+  'director',
+  'genre',
+]);
+
+export const isNameToken = (token: FilterToken): token is NameToken => NAME_TYPES.has(token.type);
+
+/** The same for two tokens that ask for the same thing, though they name it differently. */
+export const tokenKey = (token: FilterToken): string =>
+  encodeTokens([isNameToken(token) ? { ...token, value: nameKey(token.type, token.value) } : token]);
+
 /** Conditions only the subtitle library can answer: which subtitles a title has, how much is said in it. */
 const SUBTITLE_CONDITIONS: ReadonlySet<FilterToken['type']> = new Set(['hasSubtitles', 'subtitleLanguage', 'dialogue']);
 
@@ -332,7 +362,8 @@ export const mentionsSubtitleConditions = (tokens: readonly FilterToken[]): bool
  * here, it stays in the request as the word that was typed, so nothing of a
  * kind that is not on offer shows up as one. Without the subtitle library
  * (`subtitles` false) no title has subtitles to look at, so a condition on
- * them could never be met: it is left out.
+ * them could never be met: it is left out. Somebody named twice, by two of
+ * their names, is asked for once.
  */
 export function offeredTokens(
   tokens: readonly FilterToken[],
@@ -346,7 +377,7 @@ export function offeredTokens(
     if (!subtitles && SUBTITLE_CONDITIONS.has(token.type)) continue;
     const next: FilterToken =
       token.type === 'kind' && !kinds.includes(token.value) ? { type: 'keyword', value: word(token.value) } : token;
-    const key = JSON.stringify(next);
+    const key = tokenKey(next);
     if (!seen.has(key)) {
       seen.add(key);
       out.push(next);
@@ -487,4 +518,38 @@ export function exampleSources(follows: readonly FollowTarget[], subtitles: bool
         ? { kind: 'person', name: person.name }
         : { kind: 'languages' },
   ];
+}
+
+/**
+ * An example in the interface's language. `named` writes the name it is
+ * built on: `followLabel` to show it, `nameOf` to ask for it, which gives a
+ * name the interpreter knows.
+ */
+export function exampleText(
+  source: ExampleSource,
+  kind: ContentKind,
+  named: (kind: FollowKind, name: string) => string,
+): string {
+  switch (source.kind) {
+    case 'release':
+      return tKind('find.example.release', kind);
+    case 'dialogue':
+      return t('find.example.dialogue');
+    case 'series':
+      return t('find.example.series', { name: named('series', source.name) });
+    case 'person':
+      return t('find.example.person', { name: named('person', source.name) });
+    case 'languages':
+      return t('find.example.languages');
+    case 'recent':
+      return tKind('find.example.recent', kind);
+    case 'short':
+      return t('find.example.short');
+    case 'long':
+      return tKind('find.example.long', kind);
+    case 'seriesRecent':
+      return t('find.example.seriesRecent', { name: named('series', source.name) });
+    case 'personRecent':
+      return t('find.example.personRecent', { name: named('person', source.name) });
+  }
 }

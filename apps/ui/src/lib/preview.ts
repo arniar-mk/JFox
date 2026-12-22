@@ -49,6 +49,11 @@ export const PREVIEW_SWITCHES = {
    */
   catalogue: ['large', 'broken', 'long'],
   /**
+   * `several`: the sources have more than one name for some people and
+   * things (演员甲 is Hanako Yamada too), and JFX-209 comes under the others.
+   */
+  names: ['several'],
+  /**
    * What the backend of a milestone can do. `m8`: every capability off
    * (no browser-mode sources, verification window, subtitle library or
    * phone access) and no weekly chart, as the desktop backend answers today.

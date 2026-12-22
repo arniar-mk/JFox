@@ -36,8 +36,9 @@ function mockWorld(name: string, options: MockApiOptions): ConformanceWorld {
 /**
  * The worlds the suite runs in under vitest, each made fresh: `mock`, the
  * demo with every capability, `mock-imports`, a subtitle library without a
- * central one to sync with, and `mock-m8`, the demo as the M8 backend
- * reports itself (no capability, no weekly chart).
+ * central one to sync with, `mock-m8`, the demo as the M8 backend reports
+ * itself (no capability, no weekly chart), and `mock-names`, the demo with
+ * several names for some people and things.
  */
 export const MOCK_WORLDS: ReadonlyArray<{ readonly name: string; create(): ConformanceWorld }> = [
   { name: 'mock', create: () => mockWorld('mock', { capabilities: every(true) }) },
@@ -46,4 +47,5 @@ export const MOCK_WORLDS: ReadonlyArray<{ readonly name: string; create(): Confo
     create: () => mockWorld('mock-imports', { capabilities: { ...every(true), subtitleSync: false } }),
   },
   { name: 'mock-m8', create: () => mockWorld('mock-m8', { capabilities: every(false), chart: false }) },
+  { name: 'mock-names', create: () => mockWorld('mock-names', { capabilities: every(true), names: true }) },
 ];

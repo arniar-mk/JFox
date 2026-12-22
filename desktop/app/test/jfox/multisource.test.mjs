@@ -17,13 +17,13 @@ describe('multi-source helpers and ?source= filter', () => {
   after(() => t?.stop());
 
   test('editionOfWork maps workId suffixes to readable labels', () => {
-    assert.equal(editionOfWork('snos-458-chinese-subtitle'), '中字');
-    assert.equal(editionOfWork('snos-458-c'), '中字');
-    assert.equal(editionOfWork('snos-458-uncensored-leak'), '无码流出');
-    assert.equal(editionOfWork('snos-458-uncensored-leaked'), '无码流出');
-    assert.equal(editionOfWork('snos-458-uncensored'), '无码');
-    assert.equal(editionOfWork('snos-458-english-subtitle'), '英字');
-    assert.equal(editionOfWork('snos-458'), undefined);
+    assert.equal(editionOfWork('jfx-458-chinese-subtitle'), '中字');
+    assert.equal(editionOfWork('jfx-458-c'), '中字');
+    assert.equal(editionOfWork('jfx-458-uncensored-leak'), '无码流出');
+    assert.equal(editionOfWork('jfx-458-uncensored-leaked'), '无码流出');
+    assert.equal(editionOfWork('jfx-458-uncensored'), '无码');
+    assert.equal(editionOfWork('jfx-458-english-subtitle'), '英字');
+    assert.equal(editionOfWork('jfx-458'), undefined);
   });
 
   test('R4b ?source= filters shelves to the requested source or returns empty for an unknown one', async () => {
@@ -45,7 +45,7 @@ describe('multi-source helpers and ?source= filter', () => {
 
   test('observe extracts actors/authors fallback, series, director, studio/publisher, and namespaced tags cleanly', () => {
     const sourceInfo = {
-      key: 'missav',
+      key: 'mock',
       version: '1.1.0',
       order: 0,
       role: 'video',
@@ -60,37 +60,37 @@ describe('multi-source helpers and ?source= filter', () => {
     };
     const seen = observe(
       {
-        workId: 'snos-458',
-        workCode: 'SNOS-458',
+        workId: 'jfx-458',
+        workCode: 'JFX-458',
         title: 'Test',
-        actors: ['金松季步'],
+        actors: ['山田花子'],
         authors: ['Ignored Author'],
         series: 'Night Series',
         director: 'Taro',
-        publisher: 'S1 Label',
+        publisher: 'Studio One Label',
         tags: [
           { namespace: 'genre', label: '巨乳' },
-          { namespace: 'actor', label: '金松季步' },
+          { namespace: 'actor', label: '山田花子' },
           { namespace: 'director', label: 'Taro' },
-          { namespace: 'studio', label: 'S1' },
+          { namespace: 'studio', label: 'Studio One' },
           { namespace: 'series', label: 'Night Series' },
         ],
       },
       sourceInfo,
     );
-    assert.deepEqual(seen.cast, ['金松季步']);
+    assert.deepEqual(seen.cast, ['山田花子']);
     assert.equal(seen.series, 'Night Series');
     assert.equal(seen.director, 'Taro');
-    assert.equal(seen.studio, 'S1 Label');
+    assert.equal(seen.studio, 'Studio One Label');
     assert.deepEqual(seen.genres, ['巨乳']);
 
     const fallback = observe(
       {
-        workId: 'abp-001',
+        workId: 'mock-001',
         title: 'Fallback',
         authors: ['Alice'],
         tags: [
-          { namespace: 'studio', label: 'Prestige' },
+          { namespace: 'studio', label: 'Studio Two' },
           { namespace: 'director', label: 'Ken' },
           { namespace: 'series', label: 'Solo' },
           { namespace: 'genre', label: '剧情' },
@@ -99,7 +99,7 @@ describe('multi-source helpers and ?source= filter', () => {
       sourceInfo,
     );
     assert.deepEqual(fallback.cast, ['Alice']);
-    assert.equal(fallback.studio, 'Prestige');
+    assert.equal(fallback.studio, 'Studio Two');
     assert.equal(fallback.director, 'Ken');
     assert.equal(fallback.series, 'Solo');
     assert.deepEqual(fallback.genres, ['剧情']);

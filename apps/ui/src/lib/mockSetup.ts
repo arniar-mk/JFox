@@ -46,6 +46,7 @@ export function mockOptions(preview: Partial<Record<PreviewSwitch, string>>, set
           : 'demo',
     challenge: preview.sources === 'verify' || undefined,
     catalogue: preview.catalogue as MockApiOptions['catalogue'],
+    names: preview.names === 'several' || undefined,
     // `?sync=none`: no central library, as the app is today; the library holds what was imported.
     capabilities: m8 ? M8_CAPABILITIES : preview.sync === 'none' ? { subtitleSync: false } : undefined,
     chart: m8 ? false : undefined,

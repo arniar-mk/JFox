@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { sourceInfo } from '../../dist/jfox/permissions.js';
 import { Store } from '../../dist/jfox/store.js';
-import { b64u, detectTitleLang, TitleStore, uncodedId } from '../../dist/jfox/titles.js';
+import { b64u, detectTitleLang, normalizeEditions, TitleStore, uncodedId } from '../../dist/jfox/titles.js';
 import { removeFolder } from './files.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'jfox-titles-'));
@@ -185,6 +185,29 @@ describe('fields and precedence (spec M8 3.3)', () => {
     store.close();
   });
 
+  test('editions: from genres in any language, edition names and addresses; of a leak only the leak', () => {
+    for (const [values, editions] of [
+      [['中文字幕'], ['中字']],
+      [['Chinese Subtitles', 'chinese subtitle', '测试分类'], ['中字']],
+      [['Subtítulos chinos', 'Subtítulos en inglés'], ['中字', '英字']],
+      [['jfx-204-chinese-subtitle'], ['中字']],
+      [['無碼'], ['无码']],
+      [['Sin censura', '無修正'], ['无码']],
+      [['Uncensored', 'Chinese Subtitles', 'Uncensored Leak'], ['无码流出', '中字']],
+      [['jfx-204-uncensored-leak'], ['无码流出']],
+      [['Test Category', '测试分类', ''], []],
+    ]) assert.deepEqual(normalizeEditions(values), editions, values.join());
+  });
+
+  test('editions of a title kept by an older build are read from its genres', () => {
+    const { titles, store, file } = open();
+    titles.absorb([work('vid', 'e1', { workCode: 'MOCK-101', tags: ['Chinese Subtitles', 'Uncensored Leak'].map((label) => ({ namespace: 'genre', label })) })], 2);
+    store.close();
+    const again = open({ file });
+    assert.deepEqual(again.titles.summary(again.titles.resolve('MOCK-101')).editions, ['无码流出', '中字']);
+    again.store.close();
+  });
+
   test('stills come from the first work that has them, at most 12', () => {
     const { titles, store } = open();
     titles.absorb([work('vid', 'v', { workCode: 'MOCK-101' })], 2);
@@ -286,9 +309,9 @@ describe('language detection and backfill', () => {
     assert.equal(detectTitleLang('SNOS-458 — For three years I admired her', 'zh-Hans'), 'en');
     assert.equal(detectTitleLang('SNOS-458 — 3年間ずっと憧れていた', 'zh'), 'ja');
     assert.equal(detectTitleLang('SNOS-458 OL NTR 4K', 'zh-Hant'), 'zh-Hant');
-    assert.equal(detectTitleLang('MFYD-221 奇蹟的美體人妻・相澤麗羅 AV出道 相澤麗羅', 'zh-Hant'), 'zh-Hant');
+    assert.equal(detectTitleLang('MFYD-221 奇蹟的美體人妻・山田花子 AV出道 山田花子', 'zh-Hant'), 'zh-Hant');
     assert.equal(
-      detectTitleLang('MIDA-903 丈夫直接出租：身高173cm，身材高挑、容貌姣好、四肢修长的名人妻子NTR渡边穗乃香 - 渡部ほの', 'zh'),
+      detectTitleLang('MIDA-903 丈夫直接出租：身高173cm，身材高挑、容貌姣好、四肢修长的名人妻子NTR山田花子 - 山田はな', 'zh'),
       'zh',
     );
     assert.equal(detectTitleLang('MIDA-903 丈夫直接出租：身高173cm的巨乳人妻NTR', 'ja'), 'zh');
@@ -317,18 +340,18 @@ describe('language detection and backfill', () => {
     ];
     const { titles, store } = open({ installed });
     titles.absorb([work('jable', 'j1', { workCode: 'MIDA-902', title: 'MIDA-902 ドスケベピアノ講師' })], 1);
-    titles.absorb([work('jable', 'j2', { workCode: 'MFYD-221', title: 'MFYD-221 奇蹟的美體人妻・相澤麗羅' })], 1);
+    titles.absorb([work('jable', 'j2', { workCode: 'MFYD-221', title: 'MFYD-221 奇蹟的美體人妻・山田花子' })], 1);
     // Simulate legacy misclassified rows before backfill.
     store.run("UPDATE works SET name_lang = 'zh-Hant' WHERE source = 'jable' AND work_id = 'j1'");
     store.run("UPDATE titles SET name_json = ? WHERE id = 'MIDA-902'", JSON.stringify({ 'zh-Hant': 'MIDA-902 ドスケベピアノ講師' }));
     store.run("UPDATE works SET name_lang = 'ja' WHERE source = 'jable' AND work_id = 'j2'");
-    store.run("UPDATE titles SET name_json = ? WHERE id = 'MFYD-221'", JSON.stringify({ ja: 'MFYD-221 奇蹟的美體人妻・相澤麗羅' }));
+    store.run("UPDATE titles SET name_json = ? WHERE id = 'MFYD-221'", JSON.stringify({ ja: 'MFYD-221 奇蹟的美體人妻・山田花子' }));
 
     titles.backfillLanguages();
     assert.equal(store.get("SELECT name_lang FROM works WHERE source = 'jable' AND work_id = 'j1'").name_lang, 'ja');
     assert.deepEqual(titles.summary(titles.resolve('MIDA-902')).name, { ja: 'MIDA-902 ドスケベピアノ講師' });
     assert.equal(store.get("SELECT name_lang FROM works WHERE source = 'jable' AND work_id = 'j2'").name_lang, 'zh-Hant');
-    assert.deepEqual(titles.summary(titles.resolve('MFYD-221')).name, { 'zh-Hant': 'MFYD-221 奇蹟的美體人妻・相澤麗羅' });
+    assert.deepEqual(titles.summary(titles.resolve('MFYD-221')).name, { 'zh-Hant': 'MFYD-221 奇蹟的美體人妻・山田花子' });
 
     // Re-absorbing English or Simplified Chinese keeps the earlier Japanese name as well.
     titles.absorb([work('av123', 'a1', { workCode: 'MIDA-902', title: 'MIDA-902 — English Title' })], 1);

@@ -5,12 +5,13 @@ import { encodeTokens } from '../data/filters';
 import type { ContentKind, FollowTarget } from '../data/types';
 import { Icon } from '../design/icons';
 import { t, tKind } from '../i18n';
+import { followLabel } from '../i18n/content';
 import { cx } from '../lib/cx';
 import { Link } from '../lib/navigation';
 import { PREVIEWS_ENABLED } from '../lib/preview';
 import { href, type RouteName } from '../lib/routes';
 import { useUserState } from '../state/UserStoreContext';
-import { selectFollows } from '../state/userStore';
+import { followKey, selectFollows } from '../state/userStore';
 import { offeredDestinations } from './capabilities';
 import { useCapabilities, useContentKind, useIsComputer } from './CatalogContext';
 import { PRIMARY_DESTINATIONS, UTILITY_DESTINATIONS, type Destination } from './destinations';
@@ -103,13 +104,13 @@ export function Sidebar({ current }: { current: RouteName | null }) {
             </h2>
             <ul className={cx(styles.group, styles.scroll)} aria-labelledby="sidebar-follows">
               {follows.map((follow) => (
-                <li key={`${follow.kind}:${follow.name}`}>
+                <li key={followKey(follow)}>
                   {/* A follow opens Find filtered by it: the follow kinds are filter token types. */}
                   <Link
                     to={href.find(undefined, encodeTokens([{ type: follow.kind, value: follow.name }]))}
                     className={styles.item}
                   >
-                    <span className={styles.itemLabel}>{follow.name}</span>
+                    <span className={styles.itemLabel}>{followLabel(follow.kind, follow.name)}</span>
                     <span className={styles.followRole}>{followRole(follow, kind)}</span>
                   </Link>
                 </li>

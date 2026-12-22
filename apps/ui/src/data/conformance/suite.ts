@@ -1,8 +1,10 @@
 import { ApiError, type Api, type ApiErrorCode } from '../api';
+import { sameName } from '../names';
 import type {
   ApiTopic,
   Catalog,
   ContentKind,
+  FollowKind,
   FollowTarget,
   PluginPreview,
   RecommendationReason,
@@ -100,6 +102,7 @@ const REASONS: ReadonlySet<RecommendationReason['kind']> = new Set([
   'popular',
   'related',
 ]);
+const NAME_KINDS: ReadonlySet<FollowKind> = new Set(['person', 'series', 'director', 'studio', 'genre']);
 const MEDIA_TYPES: ReadonlySet<string> = new Set(['video/mp4', 'application/vnd.apple.mpegurl']);
 /** A word no title has, so a search for it can only be answered by asking the sources. */
 const NOTHING = 'zzqx-no-such-word';
@@ -110,23 +113,20 @@ const ANNOUNCE_MS = 5000;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * Whether a title has what a follow names (a person in its cast or as its
- * director, its series, its studio). The suite's own, not `data/feed.ts`'s:
- * the check does not lean on the code it checks.
+ * Whether a title has what a follow names, under any of its names (a person
+ * in its cast or as its director, its series, its studio). The suite's own,
+ * not `data/feed.ts`'s: the check does not lean on the code it checks.
  */
-function hasFollow(title: TitleDetail, follow: FollowTarget): boolean {
-  switch (follow.kind) {
-    case 'person':
-      return title.cast.includes(follow.name) || title.director === follow.name;
-    case 'series':
-      return title.series === follow.name;
-    case 'studio':
-      return title.studio === follow.name;
-    case 'director':
-      return title.director === follow.name;
-    case 'genre':
-      return title.genres.includes(follow.name);
-  }
+function hasFollow(title: TitleDetail, { kind, name }: FollowTarget): boolean {
+  const { cast, series, studio, director, genres } = title;
+  const named = {
+    person: [...cast, director],
+    series: [series],
+    studio: [studio],
+    director: [director],
+    genre: genres,
+  };
+  return named[kind].some((other) => other !== null && sameName(kind, other, name));
 }
 
 /** What the cases learn and hand on to the next ones: they run in order on one world. */
@@ -373,7 +373,12 @@ export function conformanceCases(): readonly ConformanceCase[] {
           cast.titles.some((t) => t.id === title.id),
           'the title itself has that person',
         );
-        for (const t of cast.titles) check.ok(t.cast.includes(person) || t.cast.length === 0, `${t.id} has ${person}`);
+        for (const t of cast.titles) {
+          check.ok(
+            t.cast.length === 0 || t.cast.some((name) => sameName('person', name, person)),
+            `${t.id} has ${person}`,
+          );
+        }
       },
     },
     {
@@ -551,6 +556,44 @@ export function conformanceCases(): readonly ConformanceCase[] {
           check.ok(!similar.some((s) => s.title.id === title.id), 'never the title itself');
         }
         check.ok(!detail.similar.some((s) => s.title.id === hidden), 'never a hidden title');
+      },
+    },
+    {
+      id: 'C25',
+      name: 'names that belong together: groups of different names, a revision that does not fall, the same titles',
+      async run({ api }, check: Check) {
+        if (!api.getNames) return;
+        const { revision, groups } = await api.getNames();
+        check.ok(Number.isInteger(revision) && revision >= 0, `revision ${revision}`);
+        const seen = new Set<string>();
+        for (const { kind: of, names } of groups) {
+          const group = `${of} ${names.join(' / ')}`;
+          check.ok(NAME_KINDS.has(of), `${group}: a known kind`);
+          check.ok(names.length >= 2, `${group}: two names or more`);
+          for (const name of names) {
+            check.ok(name.trim() !== '' && !seen.has(`${of} ${name}`), `${group}: ${name} is there once`);
+            seen.add(`${of} ${name}`);
+          }
+        }
+        check.ok((await api.getNames()).revision >= revision, 'the revision does not fall');
+        // Somebody in the playable title, if there is another name for any of them.
+        const title = need(check, shared.title, 'the playable title');
+        const people = groups.filter((group) => group.kind === 'person');
+        const inTitle = people.find(({ names }) => title.cast.some((name) => sameName('person', name, names[0]!)));
+        const person = inTitle ?? people[0];
+        if (!person) return;
+        const [one, other] = person.names as [string, string];
+        const find = (value: string) => api.searchTitles({ tokens: [{ type: 'person', value }], kind: kind(check) });
+        // Asking the sources may bring in titles the index did not have: counted once both were asked for.
+        await find(one);
+        const byOther = await find(other);
+        check.equal(byOther.total, (await find(one)).total, `as many titles of ${other} as of ${one}`);
+        if (inTitle) {
+          check.ok(
+            byOther.titles.some((t) => t.id === title.id),
+            `${title.id} is found by ${other}`,
+          );
+        }
       },
     },
     {

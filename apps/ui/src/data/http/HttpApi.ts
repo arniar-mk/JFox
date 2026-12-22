@@ -11,6 +11,7 @@ import {
   type SimilarTitleItem,
 } from '../feed';
 import { createRequestReader, type RequestReader } from '../interpret';
+import { namesVersion, setNames } from '../names';
 import { SIMILAR_LIMIT } from '../recommend';
 import type {
   ActressEntry,
@@ -23,6 +24,7 @@ import type {
   CategoryOption,
   ContentKind,
   FilterToken,
+  FollowKind,
   HomeFeed,
   HomeFeedChannel,
   HomeFeedRequest,
@@ -30,6 +32,7 @@ import type {
   HomeShelfSection,
   HomeShelves,
   Interpretation,
+  KnownNames,
   NetworkConfig,
   PhoneAccess,
   PlayableRef,
@@ -55,7 +58,7 @@ import type {
   UserStateSaved,
 } from '../types';
 import { FeaturesPools, VocabularyCache } from './cache';
-import { transportError } from './errors';
+import { isMissingRoute, transportError } from './errors';
 import { createWatch, type EventStreamFactory } from './events';
 import { createTransport, JFOX_PREFIX, type Call, type FetchLike, type Transport } from './transport';
 import type {
@@ -63,6 +66,7 @@ import type {
   HomeResponse,
   InstallRequest,
   MoreSimilarRequest,
+  NamesResponse,
   SaveUserStateRequest,
   SetPasscodeRequest,
   SimilarMatchHint,
@@ -150,6 +154,20 @@ function asVocabulary(body: unknown): VocabularyResponse {
   if (isRecord(body) && body.unchanged === true) return body as VocabularyResponse;
   for (const key of ['people', 'series', 'directors', 'studios', 'genres', 'codeLabels', 'kinds']) list(body, key);
   return body as VocabularyResponse;
+}
+
+const NAME_KINDS: ReadonlySet<unknown> = new Set<FollowKind>(['person', 'series', 'director', 'studio', 'genre']);
+
+function asNames(body: unknown): NamesResponse {
+  member(body, 'revision', isCount);
+  if (isRecord(body) && body.unchanged === true) return body as NamesResponse;
+  for (const group of list<unknown>(body, 'groups')) {
+    const names = list<unknown>(group, 'names');
+    if (!isRecord(group) || !NAME_KINDS.has(group.kind) || !names.every((name) => typeof name === 'string')) {
+      throw transportError('BAD_RESPONSE');
+    }
+  }
+  return body as NamesResponse;
 }
 
 function asLock(body: unknown): AppLockStatus {
@@ -274,8 +292,10 @@ export class HttpApi implements Api {
   readonly #now: () => number;
   readonly #watch: (topic: ApiTopic, listener: () => void) => () => void;
   readonly #pools = new FeaturesPools();
-  readonly #names = new VocabularyCache();
-  /** One request at a time per kind for the pool and for the names; callers in between share it. */
+  readonly #vocabulary = new VocabularyCache();
+  /** Which names belong together, as R3e last gave them; `null` before it has. */
+  #known: KnownNames | null = null;
+  /** One request at a time for the names, and per kind for the pool and the vocabulary; callers in between share it. */
   readonly #syncing = new Map<string, Promise<void>>();
   readonly #relatedByTitle = new Map<string, readonly TitleSummary[]>();
   #relatedLocale: string | null = null;
@@ -315,15 +335,33 @@ export class HttpApi implements Api {
     });
   }
 
-  /** Brings the names of `kind` up to the backend's revision (R3). */
-  #syncNames(kind: ContentKind): Promise<void> {
+  /** Brings the names requests are read with, of `kind`, up to the backend's revision (R3). */
+  #syncVocabulary(kind: ContentKind): Promise<void> {
     return this.#once(`vocabulary:${kind}`, async () => {
-      const since = this.#names.since(kind);
-      this.#names.apply(
+      const since = this.#vocabulary.since(kind);
+      this.#vocabulary.apply(
         kind,
         asVocabulary(await this.#get('/catalog/vocabulary', { kind, since: since ?? undefined })),
       );
     });
+  }
+
+  /**
+   * Brings which names belong together up to the backend's revision (R3e),
+   * for what is worked out here and for the screens alike (`data/names.ts`).
+   */
+  #syncNames(): Promise<void> {
+    return this.#once('names', async () => {
+      const answer = asNames(await this.#get('/catalog/names', { since: this.#known?.revision }));
+      if (answer.unchanged || (this.#known && answer.revision < this.#known.revision)) return;
+      this.#known = { revision: answer.revision, groups: answer.groups };
+      setNames(answer.groups);
+    });
+  }
+
+  /** The same for something that can do without: names it could not ask about are compared by their spelling. */
+  #tryNames(): Promise<void> {
+    return this.#syncNames().catch(() => undefined);
   }
 
   /** The kinds on offer, read once: they do not change while the backend runs. */
@@ -352,6 +390,7 @@ export class HttpApi implements Api {
         { kind, ...(feed ? { feed } : {}), ...(category ? { category } : {}) },
         feed || category ? LONG_MS : undefined,
       ),
+      this.#tryNames(),
     ]);
     const latest = list<TitleSummary>(home, 'latest');
     const chart = list<HomeResponse['chart'][number]>(home, 'chart');
@@ -429,7 +468,7 @@ export class HttpApi implements Api {
     if (relatedTitles.length > 0) this.#relatedByTitle.set(wire.id, relatedTitles);
     const relatedMap = new Map(relatedTitles.map((item) => [item.id, item]));
     const hidden = options?.hidden ?? [];
-    await this.#syncPool(wire.kind);
+    await Promise.all([this.#syncPool(wire.kind), this.#tryNames()]);
     const ranked = this.#rankHybridSimilar(
       wire.id,
       wire.kind,
@@ -471,7 +510,7 @@ export class HttpApi implements Api {
     readonly cursor?: string;
   }): Promise<SimilarTitlesPage> {
     if (!askable(titleId)) return { items: [], hasMore: false };
-    await this.#syncPool(kind);
+    await Promise.all([this.#syncPool(kind), this.#tryNames()]);
     const hiddenAndExcluded = [...new Set([...hidden, ...exclude])];
     const currentLocale = getLocale();
     if (this.#relatedLocale !== currentLocale) {
@@ -518,7 +557,7 @@ export class HttpApi implements Api {
     const hasMore = isRecord(answer) && answer.hasMore === true;
     if (wireItems.length > 0) {
       try {
-        await this.#syncPool(kind);
+        await Promise.all([this.#syncPool(kind), this.#tryNames()]);
       } catch {
         // Pool sync failure must not discard live similar results.
       }
@@ -601,13 +640,24 @@ export class HttpApi implements Api {
     return [...list<Stream>(answer, 'streams')];
   }
 
+  async getNames(): Promise<KnownNames> {
+    try {
+      await this.#syncNames();
+    } catch (error) {
+      // A backend from before the route knows of no names that belong together.
+      if (!isMissingRoute(error)) throw error;
+    }
+    return this.#known ?? { revision: 0, groups: [] };
+  }
+
   /* Search */
 
   async interpretRequest(text: string): Promise<Interpretation> {
     const kinds = await this.#offered();
-    await Promise.all(kinds.map((kind) => this.#syncNames(kind)));
-    const { key, vocabulary } = this.#names.merged(kinds);
-    // The reader is rebuilt only when the names changed (it indexes every name it is given).
+    await Promise.all([...kinds.map((kind) => this.#syncVocabulary(kind)), this.#tryNames()]);
+    const { key: revisions, vocabulary } = this.#vocabulary.merged(kinds);
+    // The reader indexes every name, in the interface's language where it can: it is rebuilt when one of them changed.
+    const key = `${revisions};${namesVersion()};${getLocale()}`;
     const held =
       this.#reader?.key === key ? this.#reader : (this.#reader = { key, reader: createRequestReader(vocabulary) });
     return held.reader.read(text, new Date(this.#now()).getFullYear());

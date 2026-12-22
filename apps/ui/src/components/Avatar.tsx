@@ -4,7 +4,7 @@ import { hashString } from '../lib/random';
 import styles from './Avatar.module.css';
 
 export interface AvatarProps {
-  /** The person, series or studio. One character of it becomes the monogram: 演员甲 gives 甲, 夜话系列 gives 夜. */
+  /** The person, series or studio. One character of it becomes the monogram: 演员甲 gives 甲, Taro Sato T, 夜话系列 夜. */
   name: string;
   /** A real portrait, when a metadata source provides one. */
   imageUrl?: string | null;
@@ -23,8 +23,9 @@ export interface AvatarProps {
 export function Avatar({ name, imageUrl, size = 36, shape = 'round', className }: AvatarProps) {
   const trimmed = name.trim();
   const characters = [...trimmed];
-  // People here are told apart by the end of the name (演员甲, 演员乙); a series or studio by its start.
-  const initial = (shape === 'round' ? characters[characters.length - 1] : characters[0])?.toUpperCase() ?? '';
+  // People are told apart by the end of a name in characters (演员甲, 演员乙); every other name by its start.
+  const atEnd = shape === 'round' && /[\u3040-\u9fff]$/.test(trimmed);
+  const initial = characters.at(atEnd ? -1 : 0)?.toUpperCase() ?? '';
   const lightness = 17 + (hashString(trimmed) % 5) * 2;
   return (
     <span

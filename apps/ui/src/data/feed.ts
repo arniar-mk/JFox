@@ -1,9 +1,12 @@
+import { nameParts } from '@jfox/names';
 import type { Reason, Recommender } from '@jfox/recommend';
+import { nameKey } from './names';
 import { SIMILAR_LIMIT, similarityReason, tasteReason, toSignals } from './recommend';
 import {
   hasSubtitles,
   toTitleRef,
   type ContentKind,
+  type FollowKind,
   type FollowTarget,
   type Recommendation,
   type RecommendationReason,
@@ -100,21 +103,27 @@ export interface FollowedTitle {
   readonly follow: FollowTarget;
 }
 
-/** Whether a title has what a follow names: the person in its cast or as its director, its series, its studio, its director, or a genre. */
-export function hasFollow(title: ReleaseFeatures, follow: Pick<FollowTarget, 'kind' | 'name'>): boolean {
-  switch (follow.kind) {
-    case 'person':
-      return title.cast.includes(follow.name) || title.director === follow.name;
-    case 'series':
-      return title.series === follow.name;
-    case 'studio':
-      return title.studio === follow.name;
-    case 'director':
-      return title.director === follow.name;
-    case 'genre':
-      return (title.genres ?? []).includes(follow.name);
-  }
+/** What a follow can name of a title. */
+type Followable = Omit<ReleaseFeatures, 'id' | 'releaseDate'>;
+
+const keyOf = (kind: FollowKind, name: string) => `${kind}\0${nameKey(kind, name)}`;
+
+/** The keys of somebody a title lists, who may have another name in brackets (`山田花子 (山田はな)`): a search finds it by either. */
+const keysIn = (kind: 'person' | 'director', label: string) =>
+  (/[(（]/.test(label) ? [label, ...nameParts(kind, label)] : [label]).map((name) => keyOf(kind, name));
+
+/** The keys of everything a follow can name of a title. Its director is a person too. */
+function keysOf({ cast, series, studio, director, genres = [] }: Followable): string[] {
+  const keys = cast.flatMap((name) => keysIn('person', name));
+  if (director !== null) keys.push(...keysIn('person', director), ...keysIn('director', director));
+  if (series !== null) keys.push(keyOf('series', series));
+  if (studio !== null) keys.push(keyOf('studio', studio));
+  return keys.concat(genres.map((name) => keyOf('genre', name)));
 }
+
+/** Whether a title has what a follow names, under any of its names. */
+export const hasFollow = (title: Followable, follow: Pick<FollowTarget, 'kind' | 'name'>): boolean =>
+  keysOf(title).includes(keyOf(follow.kind, follow.name));
 
 const DAY_MS = 86_400_000;
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -122,7 +131,8 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /**
  * Titles of the pool released within the last `days` days that have
  * something the user follows, newest first, hidden ones left out, each once
- * with the first of `follows` it has.
+ * with the first of `follows` it has: two follows of one person give a
+ * release under the first of them.
  */
 export function followedReleases(
   pool: Iterable<ReleaseFeatures>,
@@ -131,6 +141,12 @@ export function followedReleases(
 ): FollowedTitle[] {
   const wanted = follows.filter((follow) => follow.contentKind === undefined || follow.contentKind === options.kind);
   if (wanted.length === 0 || options.limit <= 0) return [];
+  /** Where in `wanted` each thing is followed first. */
+  const places = new Map<string, number>();
+  wanted.forEach(({ kind, name }, place) => {
+    const key = keyOf(kind, name);
+    if (!places.has(key)) places.set(key, place);
+  });
   const from = isoDay(options.now - options.days * DAY_MS);
   const until = isoDay(options.now);
   const hidden = new Set(options.hidden);
@@ -138,7 +154,7 @@ export function followedReleases(
   for (const title of pool) {
     const day = title.releaseDate?.slice(0, 10) ?? null;
     if (day === null || day < from || day > until || hidden.has(title.id)) continue;
-    const follow = wanted.find((candidate) => hasFollow(title, candidate));
+    const follow = wanted[Math.min(...keysOf(title).map((key) => places.get(key) ?? Infinity))];
     if (follow) found.push({ day, entry: { id: title.id, follow } });
   }
   return found

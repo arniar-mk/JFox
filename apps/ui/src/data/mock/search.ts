@@ -1,10 +1,13 @@
 import { dialogueShare, foldText, searchCues } from '@jfox/subtitle-core';
+import { getLocale } from '../../i18n';
 import type { Api } from '../api';
 import { toSummary, type TitleRecord } from '../fixtures/catalog';
 import { codeLabels, sameCode } from '../codes';
 import { createRequestReader, type RequestReader } from '../interpret';
-import type { FilterToken, SubtitleHit } from '../types';
+import { namesVersion } from '../names';
+import type { FilterToken, FollowKind, SubtitleHit } from '../types';
 import type { MockContext } from './context';
+import { hasName, named, namesIn, namesOfAll } from './names';
 
 /** Tokens whose words the backend searches the sources for (a negated one excludes, it searches nothing). */
 const SEARCHED: ReadonlySet<FilterToken['type']> = new Set([
@@ -21,7 +24,6 @@ const SEARCHED: ReadonlySet<FilterToken['type']> = new Set([
 const HIGH_DIALOGUE = 0.2;
 const LOW_DIALOGUE = 0.15;
 const unique = <T>(values: readonly T[]): T[] => [...new Set(values)];
-const present = (values: ReadonlyArray<string | null>): string[] => values.filter((v): v is string => v !== null);
 
 /** Share of the runtime with dialogue; -1 when there is no band to measure (no subtitles, or a series). */
 function share(record: TitleRecord): number {
@@ -49,24 +51,32 @@ export function createSearchMock(
   ctx: MockContext,
 ): Pick<Api, 'interpretRequest' | 'searchTitles' | 'searchSubtitles' | 'getSearchFacets' | 'searchFacetValues' | 'listActresses'> {
   /*
-   * The names of the titles the sources describe, read once for as long as
-   * the pool stays as it is (installing the first source or removing the
-   * last one changes it; imports change subtitles, never names).
+   * The names the sources have, read once for as long as the pool stays as
+   * it is (installing the first source or removing the last one changes it;
+   * imports change subtitles, never names), and what is known about names
+   * and the language they are shown in.
    */
-  let reader: { readonly size: number; readonly reader: RequestReader } | null = null;
+  let reader: { readonly key: string; readonly reader: RequestReader } | null = null;
   const readerOf = (): RequestReader => {
+    ctx.shareNames();
     const all = ctx.pool();
-    if (reader?.size === all.length) return reader.reader;
+    const key = `${all.length}:${namesVersion()}:${getLocale()}`;
+    if (reader?.key === key) return reader.reader;
+    const written = (kind: FollowKind) =>
+      unique([
+        ...all.flatMap((record) => namesIn(record, kind)),
+        ...ctx.state.names.groups.flatMap((group) => (group.kind === kind ? group.names : [])),
+      ]);
     const read = createRequestReader({
-      people: unique(all.flatMap((r) => r.cast)),
-      series: unique(present(all.map((r) => r.series))),
-      directors: unique(present(all.map((r) => r.director))),
-      studios: unique(present(all.map((r) => r.studio))),
-      genres: unique(all.flatMap((r) => r.genres)),
+      people: written('person'),
+      series: written('series'),
+      directors: written('director'),
+      studios: written('studio'),
+      genres: written('genre'),
       codeLabels: codeLabels(all.map((r) => r.code)),
       kinds: ctx.kinds,
     });
-    reader = { size: all.length, reader: read };
+    reader = { key, reader: read };
     return read;
   };
 
@@ -100,15 +110,11 @@ export function createSearchMock(
         // `JFX-00204`, `jfx204` and `JFX-204` are one work; a variant (`JFX-204-C`) is the same title.
         return sameCode(record.code, token.value);
       case 'person':
-        return record.cast.includes(token.value);
       case 'series':
-        return record.series === token.value;
       case 'director':
-        return record.director === token.value;
       case 'studio':
-        return record.studio === token.value;
       case 'genre':
-        return record.genres.includes(token.value);
+        return hasName(ctx, record, token.type, token.value);
       case 'releasedFrom':
         return year !== null && year >= token.year;
       case 'releasedUntil':
@@ -132,18 +138,15 @@ export function createSearchMock(
           .pool()
           .filter(
             (r) =>
-              r.series === token.value ||
               r.id === token.value ||
               sameCode(r.code, token.value) ||
               Object.values(r.name).includes(token.value) ||
-              r.cast.includes(token.value) ||
-              r.director === token.value ||
-              r.studio === token.value,
+              (['series', 'person', 'director', 'studio'] as const).some((kind) => hasName(ctx, r, kind, token.value)),
           );
         return anchors.some(
           (a) =>
-            (a.series !== null && a.series === record.series) ||
-            (a.director !== null && a.director === record.director),
+            (a.series !== null && hasName(ctx, record, 'series', a.series)) ||
+            (a.director !== null && hasName(ctx, record, 'director', a.director)),
         );
       }
     }
@@ -235,6 +238,7 @@ export function createSearchMock(
 
     getSearchFacets(kind) {
       const pool = ctx.pool(kind);
+      const listed = (of: FollowKind) => namesOfAll(ctx, pool, of).map(({ name }) => name).sort();
       const years = unique(
         pool
           .map((record) => record.releaseDate)
@@ -242,24 +246,17 @@ export function createSearchMock(
           .map((date) => Number(date.slice(0, 4))),
       ).sort((a, b) => b - a);
       return ctx.reply({
-        categories: unique(pool.flatMap((record) => record.genres))
-          .sort()
-          .map((label) => ({ label })),
-        studios: unique(present(pool.map((record) => record.studio))).sort(),
-        people: unique(pool.flatMap((record) => record.cast)).sort(),
+        categories: listed('genre').map((label) => ({ label })),
+        studios: listed('studio'),
+        people: listed('person'),
         years,
       });
     },
 
     searchFacetValues(kind, facet, query) {
-      const needle = query.trim().toLowerCase();
-      if (!needle) return ctx.reply([]);
-      const pool = ctx.pool(kind);
-      const values =
-        facet === 'studio'
-          ? unique(present(pool.map((record) => record.studio)))
-          : unique(pool.flatMap((record) => record.cast));
-      return ctx.reply(values.filter((value) => value.toLowerCase().includes(needle)).sort().slice(0, 60));
+      if (!query.trim()) return ctx.reply([]);
+      const values = namesOfAll(ctx, ctx.pool(kind), facet).map(({ name }) => name);
+      return ctx.reply(values.filter(named(ctx, facet, query)).sort().slice(0, 60));
     },
 
     listActresses(request = {}) {
@@ -267,22 +264,19 @@ export function createSearchMock(
       if (ctx.state.challenge && ctx.state.sources.some((source) => source.enabled && source.role === 'video')) {
         return ctx.fail('needs-verification');
       }
-      const q = (request.q ?? '').trim().toLowerCase();
+      const q = (request.q ?? '').trim();
       const sort = request.sort === 'count' ? 'count' : 'popular';
       const limit = Math.max(1, Math.min(request.limit ?? 24, 60));
       const offset = request.cursor && /^\d+$/.test(request.cursor) ? Number(request.cursor) : 0;
-      const counts = new Map<string, number>();
-      for (const record of ctx.pool('live-action')) {
-        for (const name of record.cast) counts.set(name, (counts.get(name) ?? 0) + 1);
-      }
-      const list = [...counts.entries()]
-        .filter(([name]) => !q || name.toLowerCase().includes(q))
-        .sort((a, b) => (sort === 'count' ? b[1] - a[1] : 0) || a[0].localeCompare(b[0]));
+      const wanted = named(ctx, 'person', q);
+      const list = namesOfAll(ctx, ctx.pool('live-action'), 'person')
+        .filter(({ name }) => !q || wanted(name))
+        .sort((a, b) => (sort === 'count' ? b.titles - a.titles : 0) || a.name.localeCompare(b.name));
       const slice = list.slice(offset, offset + limit);
       const nextOffset = offset + slice.length;
       const hasMore = nextOffset < list.length;
       return ctx.reply({
-        items: slice.map(([name, workCount]) => ({ name, avatarUrl: null, workCount })),
+        items: slice.map(({ name, titles }) => ({ name, avatarUrl: null, workCount: titles })),
         ...(hasMore ? { nextCursor: String(nextOffset) } : {}),
         hasMore,
       });

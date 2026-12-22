@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setNames } from '../data/names';
 import { en } from './en';
 import { interpolate, setLocale, t, tKind } from './index';
 import { zhCN } from './zh-CN';
@@ -15,6 +16,7 @@ import {
   formatList,
   formatMoment,
   formatMonthDay,
+  formatNames,
   formatOffset,
   formatRuntime,
   formatTitleRef,
@@ -199,6 +201,67 @@ describe('describeReason', () => {
     expect(describeReason({ kind: 'sameSeriesAndDirectorAsWatched', ref: named })).toBe(
       '和你看完的《夜之车站》同系列、同导演',
     );
+  });
+});
+
+describe('a name in a sentence', () => {
+  afterEach(() => {
+    setNames([]);
+    setLocale('zh-CN');
+  });
+  const known = () =>
+    setNames([
+      { kind: 'person', names: ['山田花子', 'Hanako Yamada', '山田はな'] },
+      { kind: 'director', names: ['导演甲', 'Director A'] },
+      { kind: 'studio', names: ['片商一', 'Studio One'] },
+      { kind: 'series', names: ['系列一', 'Series One'] },
+    ]);
+  const ref = { id: 'jfx-204', code: 'JFX-204', name: {} };
+
+  it('is the one in the language of the interface, whichever a reason came with', () => {
+    known();
+    expect(describeReason({ kind: 'followedPerson', name: 'Hanako Yamada' })).toBe('你关注了山田花子');
+    expect(describeReason({ kind: 'followedSeries', name: 'Series One' })).toBe('你关注了系列一');
+    expect(describeReason({ kind: 'followedStudio', name: 'Studio One' })).toBe('你关注了片商一');
+    expect(describeReason({ kind: 'followedDirector', name: 'Director A' })).toBe('你关注了导演甲');
+    expect(describeReason({ kind: 'followedGenre', name: 'uniform' })).toBe('你关注了制服诱惑');
+    expect(describeReason({ kind: 'sameCast', name: '山田はな' })).toBe('同样有山田花子');
+    expect(describeReason({ kind: 'sameDirector', name: 'Director A' })).toBe('同样是导演甲的作品');
+    expect(describeReason({ kind: 'sameStudio', name: 'Studio One' })).toBe('同样出自片商一');
+    expect(describeReason({ kind: 'sameSeries', series: 'Series One' })).toBe('同属系列一');
+    expect(describeReason({ kind: 'sameSeriesAsFavourite', ref, series: 'Series One' })).toBe(
+      '和你收藏的 JFX-204 同属系列一',
+    );
+    setLocale('en');
+    expect(describeReason({ kind: 'followedPerson', name: '山田花子' })).toBe('You follow Hanako Yamada');
+  });
+
+  it('is there once, whatever the source calls it', () => {
+    known();
+    expect(formatNames('person', ['山田花子', '佐藤', 'Hanako Yamada'])).toBe('山田花子、佐藤');
+    expect(describeReason({ kind: 'sameGenres', genres: ['制服誘惑', 'Uniform', '都市'] })).toBe(
+      '同样是制服诱惑、都市题材',
+    );
+    expect(describeReason({ kind: 'sharedGenres', ref, genres: ['uniform', '制服诱惑'] })).toBe(
+      '和 JFX-204 同样是制服诱惑题材',
+    );
+    // Two genres, one word for both.
+    setLocale('es');
+    expect(formatNames('genre', ['老师', '女教师'])).toBe('Profesora');
+  });
+
+  it('labels a filter the same way', () => {
+    known();
+    expect(describeToken({ type: 'person', value: 'Hanako Yamada' })).toBe('演员：山田花子');
+    expect(describeToken({ type: 'director', value: 'Director A', negated: true })).toBe('导演：不要导演甲');
+    expect(describeToken({ type: 'studio', value: 'Studio One' })).toBe('片商：片商一');
+    expect(describeToken({ type: 'series', value: 'Series One' })).toBe('系列：系列一');
+    expect(describeToken({ type: 'similarTo', value: 'Series One' })).toBe('相似于：系列一');
+    expect(describeToken({ type: 'similarTo', value: 'Hanako Yamada' })).toBe('相似于：山田花子');
+    // What somebody typed stays as typed.
+    expect(describeToken({ type: 'keyword', value: 'Hanako Yamada' })).toBe('关键词：Hanako Yamada');
+    setLocale('en');
+    expect(describeToken({ type: 'person', value: '山田はな' })).toBe('Cast: Hanako Yamada');
   });
 });
 

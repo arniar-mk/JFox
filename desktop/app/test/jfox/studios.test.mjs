@@ -20,6 +20,16 @@ describe('studio inference from real JAV prefixes', () => {
     assert.equal(studioSearchPrefixes('Unknown Studio'), null);
   });
 
+  test('finds the prefixes of a studio by any spelling of its name', () => {
+    for (const studio of KNOWN_STUDIOS) {
+      const prefixes = studioSearchPrefixes(studio);
+      assert.ok(prefixes.length > 0, studio);
+      for (const spelled of [studio.toLowerCase(), studio.toUpperCase(), studio.replace(/[ -]/g, ''), ' ' + studio.replace(/-/g, ' ') + ' ']) {
+        assert.deepEqual(studioSearchPrefixes(spelled), prefixes, spelled);
+      }
+    }
+  });
+
   test('explicit work studio wins over inferred studio and backfillStudios populates missing rows', () => {
     const dir = mkdtempSync(join(tmpdir(), 'jfox-studios-'));
     const store = new Store(join(dir, 'jfox.sqlite'));

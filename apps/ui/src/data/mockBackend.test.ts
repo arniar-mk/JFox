@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_LOCALE, setLocale } from '../i18n';
 import { ApiError } from './api';
 import { SAMPLE_REPOSITORIES } from './fixtures/system';
 import type { MockStorage } from './mock/context';
-import type { Capabilities, FilterToken } from './types';
+import { sameName, setNames } from './names';
+import type { Capabilities, FilterToken, FollowKind } from './types';
 import { MockApi, type MockApiOptions } from './mockApi';
 
 /*
@@ -733,5 +735,122 @@ describe('without the subtitle library', () => {
         (await mock.searchTitles({ tokens: [], kind, sort })).titles.map((t) => t.id);
       expect(await ids('dialogue')).toEqual(await ids('newest'));
     }
+  });
+});
+
+describe('several names of one person', () => {
+  const HANAKO = ['演员甲', 'Hanako Yamada', '山田はな'];
+  const find = async (api: MockApi, token: FilterToken) =>
+    (await api.searchTitles({ tokens: [token], kind: 'live-action' })).titles.map((t) => t.id);
+
+  beforeEach(() => setLocale('zh-CN'));
+  afterEach(() => {
+    setNames([]);
+    setLocale(DEFAULT_LOCALE);
+  });
+
+  it('are not known by default, and what a test says about names is left alone', async () => {
+    setNames([{ kind: 'person', names: ['演员甲', '佐藤'] }]);
+    const api = make();
+    expect(await api.getNames!()).toEqual({ revision: 0, groups: [] });
+    await api.getHomeFeed({ kind: 'live-action', signals: nobody });
+    expect(sameName('person', '演员甲', '佐藤')).toBe(true);
+    expect((await api.getTitle('JFX-209'))?.cast).toEqual(['演员甲']);
+    expect(await find(api, { type: 'person', value: 'Hanako Yamada' })).toEqual([]);
+  });
+
+  it('find the same titles, whichever of them a title is listed under', async () => {
+    const api = make({ names: true });
+    expect(await api.getTitle('JFX-209')).toMatchObject({
+      cast: ['Hanako Yamada'],
+      series: 'Night Talk',
+      director: 'Taro Yamada',
+      studio: 'Studio One',
+      genres: ['Drama', '书房'],
+    });
+    const same: ReadonlyArray<[FollowKind | 'similarTo', readonly string[], readonly string[]]> = [
+      ['person', HANAKO, ['JFX-231', 'JFX-204', 'JFX-209']],
+      ['series', ['夜话系列', 'Night Talk'], ['JFX-204', 'JFX-188', 'JFX-209']],
+      ['director', ['导演乙', 'Taro Yamada'], await find(api, { type: 'studio', value: '片商一' })],
+      ['studio', ['片商一', 'studio one'], await find(api, { type: 'studio', value: 'Studio One' })],
+      ['similarTo', ['夜话系列', 'Night Talk'], await find(api, { type: 'similarTo', value: 'JFX-209' })],
+    ];
+    for (const [type, names, ids] of same) {
+      expect(ids, type).toContain('JFX-209');
+      expect(ids, type).toContain('JFX-204');
+      for (const value of names) expect((await find(api, { type, value })).sort(), value).toEqual([...ids].sort());
+    }
+    expect(await find(api, { type: 'genre', value: '剧情' })).toEqual(
+      await find(api, { type: 'genre', value: 'drama' }),
+    );
+    const others = await find(api, { type: 'person', value: '山田はな', negated: true });
+    expect(others).toHaveLength(7);
+    expect(others).not.toContain('JFX-209');
+  });
+
+  it('are one entry of every list, under the name for the language, and found by any', async () => {
+    const api = make({ names: true });
+    const facets = await api.getSearchFacets!('live-action');
+    expect(facets.people).toEqual(['演员丁', '演员丙', '演员乙', '演员戊', '演员甲']);
+    expect(facets.studios).toEqual(['片商一', '片商二']);
+    expect(facets.categories.filter(({ label }) => sameName('genre', label, '剧情'))).toHaveLength(1);
+    for (const typed of ['yamada', '演员甲', 'はな']) {
+      expect(await api.searchFacetValues!('live-action', 'person', typed), typed).toEqual(['演员甲']);
+    }
+    const [card, ...more] = (await api.listActresses!({ q: 'hanakoyamada' })).items;
+    expect([card, more]).toEqual([{ name: '演员甲', avatarUrl: null, workCount: 3 }, []]);
+    const { shelves, studios } = await api.getHomeShelves!('live-action');
+    expect(shelves.filter(({ title }) => sameName('genre', title, '剧情'))).toHaveLength(1);
+    expect(shelves[0]!.titles.map((t) => t.id)).toEqual(expect.arrayContaining(['JFX-204', 'JFX-209']));
+    expect(studios).toEqual(['片商一', '片商二']);
+
+    setLocale('en');
+    expect((await api.getSearchFacets!('live-action')).studios).toEqual(['Studio One', '片商二']);
+    expect(await api.searchFacetValues!('live-action', 'studio', '片商一')).toEqual(['Studio One']);
+    expect((await api.listActresses!({ q: '演员甲' })).items.map((entry) => entry.name)).toEqual(['Hanako Yamada']);
+  });
+
+  it('make one follow: the same recommendations, similar titles and releases', async () => {
+    const api = make({ names: true, chart: false });
+    const following = (...names: string[]) =>
+      api.getHomeFeed({
+        kind: 'live-action',
+        signals: { ...nobody, follows: names.map((name) => ({ kind: 'person', name })) },
+      });
+    const [first, ...others] = await Promise.all([...HANAKO.map((name) => following(name)), following(...HANAKO)]);
+    expect(first!.recommendations.map((entry) => entry.title.id).sort()).toEqual(['JFX-204', 'JFX-209', 'JFX-231']);
+    for (const feed of others) expect(feed.recommendations).toEqual(first!.recommendations);
+    const similar = async () =>
+      (await api.getTitle('JFX-204'))?.similar.find((entry) => entry.title.id === 'JFX-209')?.reason;
+    expect(await similar()).toMatchObject({ kind: 'sameSeries', series: '夜话系列' });
+    setLocale('en');
+    expect(await similar()).toMatchObject({ kind: 'sameSeries', series: 'Night Talk' });
+
+    api.learnNames([{ kind: 'person', names: ['演员戊', '佐藤'] }]);
+    const { fromFollows } = await following('佐藤', '演员戊');
+    expect(fromFollows.map((entry) => [entry.title.id, entry.follow.name])).toEqual([
+      ['JFX-251', '佐藤'],
+      ['JFX-240', '佐藤'],
+    ]);
+  });
+
+  it('are read in a request, and announced when more is learnt', async () => {
+    const api = make({ names: true });
+    const read = async (text: string) => (await api.interpretRequest(text)).tokens;
+    expect(await read('Hanako Yamada、山田はな、studio one')).toEqual([
+      { type: 'person', value: '演员甲' },
+      { type: 'studio', value: '片商一' },
+    ]);
+    const heard = vi.fn();
+    api.watch('names', heard);
+    const before = await api.getNames!();
+    expect(await read('佐藤')).toEqual([{ type: 'keyword', value: '佐藤' }]);
+    api.learnNames([...before.groups, { kind: 'person', names: ['演员乙', '佐藤'] }]);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect((await api.getNames!()).revision).toBeGreaterThan(before.revision);
+    expect(await read('佐藤')).toEqual([{ type: 'person', value: '演员乙' }]);
+    expect(await find(api, { type: 'person', value: '佐藤' })).toEqual(
+      await find(api, { type: 'person', value: '演员乙' }),
+    );
   });
 });

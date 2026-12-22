@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../api';
-import { envelopeOf, errorFromAnswer, transportError } from './errors';
+import { envelopeOf, errorFromAnswer, isMissingRoute, transportError } from './errors';
 
 const envelope = (code: string, more: Record<string, unknown> = {}) => ({
   error: { code, messageKey: `errors.${code}`, retryable: false, requestId: 'req-7', operation: 'x', ...more },
@@ -63,6 +63,16 @@ describe('error mapping (spec §2.2)', () => {
       requestId: '-',
     });
     expect(errorFromAnswer(409, { error: { code: 'CONFLICT' } }).message).toBe('CONFLICT -');
+  });
+
+  it('tells an address the backend does not serve from everything else that went wrong', () => {
+    expect(isMissingRoute(errorFromAnswer(404, envelope('NOT_FOUND', { causeCategory: 'not_found' })))).toBe(true);
+    expect(isMissingRoute(errorFromAnswer(404, 'Not Found'))).toBe(true);
+    // What was asked for is not there, but the route is.
+    expect(isMissingRoute(errorFromAnswer(404, envelope('NOT_FOUND', { causeCategory: 'request' })))).toBe(false);
+    expect(isMissingRoute(errorFromAnswer(503, envelope('UNAVAILABLE')))).toBe(false);
+    expect(isMissingRoute(transportError('NETWORK'))).toBe(false);
+    expect(isMissingRoute(new Error('NOT_FOUND -'))).toBe(false);
   });
 
   it('names a request without a usable answer in the message', () => {

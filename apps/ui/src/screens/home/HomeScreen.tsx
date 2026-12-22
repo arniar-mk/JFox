@@ -14,10 +14,11 @@ import { useToast } from '../../components/Toast';
 import { WatchProgress } from '../../components/WatchProgress';
 import { useApi, useWatched } from '../../data/ApiContext';
 import { encodeTokens } from '../../data/filters';
+import { uniqueNames } from '../../data/names';
 import type { Episode, HomeFeed, HomeShelfSection, HomeShelves, TitleDetail, TitleSummary } from '../../data/types';
 import { Icon } from '../../design/icons';
 import { t, tKind } from '../../i18n';
-import { followLabel, localizeContentText, shelfTitle } from '../../i18n/content';
+import { followLabel, shelfTitle } from '../../i18n/content';
 import { describeReason, formatEpisode, formatMonthDay, formatRuntime, titleDisplayLang, titleName } from '../../i18n/format';
 import { nextBatch } from '../../lib/batch';
 import { useAsync, useStable } from '../../lib/hooks';
@@ -32,6 +33,7 @@ import { isFavourite, selectSignals, selectUnfinished, selectWatched, type Progr
 import { useLibraryTitles } from '../library/useLibraryTitles';
 import styles from './HomeScreen.module.css';
 import { homeLayout, SHELF_FROM, type ShelfPage } from './layout';
+import { kickerOf } from './lead';
 
 /** How many of today's titles a phone shows until 展开 is pressed (HomeScreen.module.css hides the others). */
 const TOP_SHORT = 3;
@@ -153,7 +155,7 @@ export default function HomeScreen() {
 
   const {
     spotlight: spotlightTitle,
-    kicker,
+    pick,
     topFive,
     recommendations,
     fromFollows,
@@ -238,7 +240,7 @@ export default function HomeScreen() {
   }, [shelfPages]);
 
   const chart = feedData?.chart ?? [];
-  const studios = shelvesData.studios;
+  const studios = uniqueNames('studio', shelvesData.studios);
   const compactStudios = studios.length > 0 && studios.length < SHELF_FROM;
   const initialLoading = feed.status === 'loading' && !feedData;
   const nothingToShow =
@@ -320,7 +322,7 @@ export default function HomeScreen() {
             <div className={styles.bento}>
               <BentoSpotlight
                 title={spotlightTitle}
-                kicker={kicker}
+                kicker={pick ? kickerOf(pick) : undefined}
                 resume={resuming && leadTitle?.id === spotlightTitle.id ? resuming : null}
                 detail={leadTitle?.id === spotlightTitle.id ? leadTitle : null}
                 way={way}
@@ -470,7 +472,7 @@ export default function HomeScreen() {
                       href={href.find('', encodeTokens([{ type: 'studio', value: studio }]))}
                       trailingIcon="chevronRight"
                     >
-                      {localizeContentText(studio)}
+                      {followLabel('studio', studio)}
                     </Button>
                   ))}
                 </section>
@@ -548,7 +550,7 @@ export default function HomeScreen() {
                     to={href.find('', encodeTokens([{ type: 'studio', value: studio }]))}
                     className={styles.studioTile}
                   >
-                    <span className={styles.studioName}>{localizeContentText(studio)}</span>
+                    <span className={styles.studioName}>{followLabel('studio', studio)}</span>
                     <Icon name="chevronRight" size={15} className={styles.studioArrow} />
                   </Link>
                 ))}

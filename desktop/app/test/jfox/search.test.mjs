@@ -2,8 +2,8 @@
 // own; the live part (per-word hits, the word cache) is in catalog.test.mjs.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { normalizeCode } from '../../dist/jfox/libs.js';
-import { liveWords, readQuery, relevance, searchIndex } from '../../dist/jfox/search.js';
+import { createNameIndex, foldName, normalizeCode } from '../../dist/jfox/libs.js';
+import { liveSubjects, nameKey, readQuery, relevance, searchIndex } from '../../dist/jfox/search.js';
 
 const canonical = (code) => normalizeCode(code);
 const title = (id, fields = {}) => {
@@ -20,6 +20,20 @@ const INDEX = [
 ];
 const run = (query, hits = new Map()) => searchIndex(INDEX, { tokens: [], ...query }, hits, canonical);
 const found = (query, hits) => run(query, hits).titles.map((item) => item.id);
+const values = (tokens, wanted) => liveSubjects(tokens, canonical).filter((subject) => subject.wanted === wanted).map(({ value }) => value);
+
+/** What the backend's store of names tells the search: who goes by which names. */
+const NAMES = createNameIndex([
+  { kind: 'person', names: ['山田花子', 'Hanako Yamada', '山田はな'] },
+  { kind: 'person', names: ['佐藤一', 'Hajime Sato'] },
+  { kind: 'series', names: ['系列一', 'Series One'] },
+  { kind: 'director', names: ['监督甲', 'Director Ko'] },
+  { kind: 'studio', names: ['片商一', 'Studio One'] },
+]);
+const people = {
+  keyOf: NAMES.key,
+  aliasesOf: (kind, value) => new Set(NAMES.names(kind, value).map((name) => foldName(kind, name))),
+};
 
 describe('reading a SearchRequest', () => {
   test('a valid query passes; shapes, lengths, limits and kinds are checked', () => {
@@ -49,9 +63,9 @@ describe('reading a SearchRequest', () => {
     for (const query of bad) assert.throws(() => readQuery(query), { code: 'BAD_REQUEST', statusCode: 400 }, JSON.stringify(query));
   });
 
-  test('the words searched live: wanted code (canonical), keyword, person, series, director, studio, genre, similarTo; each once, at most 8', () => {
+  test('what is asked live: wanted code (canonical), keyword, person, series, director, studio, genre, similarTo; each once', () => {
     assert.deepEqual(
-      liveWords(
+      values(
         [
           { type: 'code', value: 'mock101' },
           { type: 'keyword', value: 'a' },
@@ -64,34 +78,47 @@ describe('reading a SearchRequest', () => {
           { type: 'studio', value: 'f' },
           { type: 'genre', value: 'g' },
           { type: 'similarTo', value: 'h' },
-          { type: 'keyword', value: 'i' },
-          { type: 'keyword', value: 'j' },
         ],
-        canonical,
+        true,
       ),
       ['MOCK-101', 'a', 'c', 'd', 'e', 'f', 'g', 'h'],
     );
   });
 
-  test('unwanted words are searched too, after the wanted ones: a negated person, series, director, studio, genre or keyword (not a code or similarTo)', () => {
-    assert.deepEqual(
-      liveWords(
-        [
-          { type: 'person', value: 'b', negated: true },
-          { type: 'keyword', value: 'a' },
-          { type: 'code', value: 'mock102', negated: true },
-          { type: 'similarTo', value: 's', negated: true },
-          { type: 'series', value: 'c', negated: true },
-          { type: 'keyword', value: 'a', negated: true },
-          { type: 'director', value: 'd', negated: true },
-          { type: 'studio', value: 'e', negated: true },
-          { type: 'genre', value: 'f', negated: true },
-          { type: 'keyword', value: 'g', negated: true },
-        ],
-        canonical,
-      ),
-      ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
-    );
+  test('the unwanted are asked for too, after the wanted: a negated person, series, director, studio, genre or keyword (not a code or similarTo)', () => {
+    const tokens = [
+      { type: 'person', value: 'b', negated: true },
+      { type: 'keyword', value: 'a' },
+      { type: 'code', value: 'mock102', negated: true },
+      { type: 'similarTo', value: 's', negated: true },
+      { type: 'series', value: 'c', negated: true },
+      { type: 'keyword', value: 'a', negated: true },
+      { type: 'director', value: 'd', negated: true },
+      { type: 'studio', value: 'e', negated: true },
+      { type: 'genre', value: 'f', negated: true },
+      { type: 'keyword', value: 'g', negated: true },
+    ];
+    assert.deepEqual(values(tokens, true), ['a']);
+    assert.deepEqual(values(tokens, false), ['b', 'c', 'd', 'e', 'f', 'g']);
+    assert.deepEqual(liveSubjects(tokens, canonical).map(({ value }) => value), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+  });
+
+  test('two names of one person, or two words for one genre, are asked for once; a keyword of the same text is another thing', () => {
+    const tokens = [
+      { type: 'person', value: '山田花子' },
+      { type: 'person', value: '山田 花子（山田はな）' },
+      { type: 'person', value: 'Hanako Yamada' },
+      { type: 'genre', value: '恋爱' },
+      { type: 'genre', value: 'Romance' },
+      { type: 'keyword', value: '山田花子' },
+    ];
+    // Without a store the spelling tells, and for genres the table.
+    assert.deepEqual(values(tokens, true), ['山田花子', 'Hanako Yamada', '恋爱', '山田花子']);
+    assert.deepEqual(liveSubjects(tokens, canonical, people.keyOf).map(({ kind, value }) => [kind, value]), [
+      ['person', '山田花子'],
+      ['genre', '恋爱'],
+      [null, '山田花子'],
+    ]);
   });
 });
 
@@ -149,7 +176,7 @@ describe('matching (step 3)', () => {
     assert.deepEqual(found({ tokens: [{ type: 'similarTo', value: 'nobody' }] }), []);
   });
 
-  test('similarTo and code read the pool once per token, not once per title: 4,000 titles answer in well under 100 ms', () => {
+  test('similarTo, code and person work out once per value what they need, not once per title: 4,000 titles answer in well under 100 ms', () => {
     // R7 runs on the main process, which also serves the UI and every media read.
     const labels = new Set(Array.from({ length: 40 }, (_, n) => 'LBL' + String.fromCharCode(65 + (n % 26)) + (n >= 26 ? 'X' : '')));
     const withLabels = (code) => normalizeCode(code, { labels });
@@ -170,6 +197,9 @@ describe('matching (step 3)', () => {
     const code = timed({ type: 'code', value: 'lblc-102' });
     assert.equal(code.total, 1);
     assert.ok(code.ms < 100, 'code took ' + code.ms.toFixed(0) + ' ms');
+    const person = timed({ type: 'person', value: '俳優7' });
+    assert.equal(person.total, 14);
+    assert.ok(person.ms < 100, 'person took ' + person.ms.toFixed(0) + ' ms');
   });
 
   test('a negated person, series, director, studio, genre or keyword excludes every title its live search found, whatever the stored field says', () => {
@@ -212,21 +242,6 @@ describe('order and paging (steps 4 and 5)', () => {
     assert.equal(run({ offset: 2, limit: 2 }).total, 5);
   });
 
-  test('categoryHits lets wanted genre tokens match live category feeds even when stored genres differ', () => {
-    const categoryHits = new Map([['中文字幕', new Set(['MOCK-103'])]]);
-    const res = searchIndex(
-      INDEX,
-      { tokens: [{ type: 'genre', value: '中文字幕' }] },
-      new Map(),
-      canonical,
-      categoryHits,
-    );
-    assert.deepEqual(
-      res.titles.map((item) => item.id),
-      ['MOCK-103'],
-    );
-  });
-
   test('readQuery accepts popular, longest and shortest sorts', () => {
     for (const sort of ['relevance', 'popular', 'newest', 'longest', 'shortest', 'dialogue']) {
       assert.equal(readQuery({ tokens: [], sort }).sort, sort);
@@ -249,7 +264,7 @@ describe('order and paging (steps 4 and 5)', () => {
       ['CCC-003', 1],
     ]);
     assert.deepEqual(
-      searchIndex(pool, { tokens: [], sort: 'newest' }, new Map(), canonical, undefined, { liveRank, liveSortedNewest: true }).titles.map((t) => t.id),
+      searchIndex(pool, { tokens: [], sort: 'newest' }, new Map(), canonical, { liveRank, liveSortedNewest: true }).titles.map((t) => t.id),
       ['AAA-001', 'CCC-003', 'BBB-002'],
     );
   });
@@ -263,7 +278,7 @@ describe('order and paging (steps 4 and 5)', () => {
     ];
     const liveRank = new Map([['T-LIVE', 0]]);
     assert.deepEqual(
-      searchIndex(pool, { tokens: [], sort: 'popular' }, new Map(), canonical, undefined, { liveRank }).titles.map((t) => t.id),
+      searchIndex(pool, { tokens: [], sort: 'popular' }, new Map(), canonical, { liveRank }).titles.map((t) => t.id),
       ['T-LIVE', 'T-HOT', 'T-MULTI', 'T-NEW'],
     );
   });
@@ -297,42 +312,80 @@ describe('order and paging (steps 4 and 5)', () => {
       ['PART-A', 20],
     ]);
     assert.deepEqual(
-      searchIndex(pool, { tokens: [{ type: 'keyword', value: 'テスト' }], sort: 'relevance' }, new Map(), canonical, undefined, { liveRank }).titles.map((t) => t.id),
+      searchIndex(pool, { tokens: [{ type: 'keyword', value: 'テスト' }], sort: 'relevance' }, new Map(), canonical, { liveRank }).titles.map((t) => t.id),
       ['EXACT', 'PART-B', 'PART-A'],
     );
   });
+});
 
-  test('exact entityHits ignores fuzzy hits, folds CJK variants in cast, and strictFallback drops wrong actresses', () => {
-    const pool = [
-      title('EXACT-1', { names: ['作品一'], cast: [] }),
-      title('CAST-VAR', { names: ['作品二'], cast: ['瀬户环奈'] }),
-      title('FUZZY-BAD', { names: ['BKD-248 真田沙耶子'], cast: [] }),
-      title('FUZZY-GOOD', { names: ['JUR-102 山田ゆり'], cast: [] }),
-    ];
-    const hits = new Map([
-      ['山田ゆり', new Set(['FUZZY-BAD', 'FUZZY-GOOD'])],
-      ['瀬戸環奈', new Set(['FUZZY-BAD'])],
-    ]);
-    // Exact taxonomy mode: only entityHits + alias-matched cast pass; fuzzy hits ignored.
-    const exact = searchIndex(
-      pool,
-      { tokens: [{ type: 'person', value: '瀬戸環奈' }] },
-      hits,
-      canonical,
-      undefined,
-      { entity: { entityHits: new Map([['person\0瀬戸環奈', new Set(['EXACT-1'])]]) } },
-    );
-    assert.deepEqual(exact.titles.map((t) => t.id).sort(), ['CAST-VAR', 'EXACT-1']);
+describe('people, series, directors, studios and genres are told by who or what they are, not by the name given', () => {
+  const POOL = [
+    title('JFX-201', { cast: ['山田花子'], series: '系列一', director: '监督甲', studio: '片商一', genres: ['恋爱'], releaseDate: '2026-01-06' }),
+    title('JFX-202', { cast: ['佐藤一', 'Hanako Yamada'], series: 'Series One', director: 'Director Ko', studio: 'STUDIO ONE', genres: ['Romance'], releaseDate: '2026-01-05' }),
+    title('JFX-203', { cast: ['山田花子（山田はな）'], releaseDate: '2026-01-04' }),
+    title('JFX-204', { cast: ['佐藤一'], series: '系列二', director: '监督乙', studio: '片商二', genres: ['剧情'], releaseDate: '2026-01-03' }),
+    // List items: nothing is known but a name.
+    title('JFX-205', { names: ['作品五 山田はな'], releaseDate: '2026-01-02' }),
+    title('JFX-206', { names: ['作品六'], releaseDate: '2026-01-01' }),
+  ];
+  const ALL = POOL.map(({ id }) => id);
+  const ids = (tokens, { hits = new Map(), ...entity } = people) => searchIndex(POOL, { tokens }, hits, canonical, { entity }).titles.map(({ id }) => id);
+  const at = (kind, value) => nameKey(kind, NAMES.key(kind, value));
+  const NAMED = [
+    ['person', ['山田花子', 'Hanako Yamada', '山田はな', '山田花子 (山田はな)', '山田 花子', 'HANAKO YAMADA'], ['JFX-201', 'JFX-202', 'JFX-203']],
+    ['series', ['系列一', 'Series One', 'SERIES ONE'], ['JFX-201', 'JFX-202']],
+    ['director', ['监督甲', 'Director Ko'], ['JFX-201', 'JFX-202']],
+    ['studio', ['片商一', 'Studio One', 'studio-one'], ['JFX-201', 'JFX-202']],
+    ['genre', ['恋爱', 'Romance', 'romance'], ['JFX-201', 'JFX-202']],
+  ];
 
-    // Strict fallback mode: rejects fuzzy hits whose title does not contain the person's name.
-    const strict = searchIndex(
-      pool,
-      { tokens: [{ type: 'person', value: '山田ゆり' }] },
-      hits,
-      canonical,
-      undefined,
-      { entity: { strictFallback: new Set(['person\0山田ゆり']) } },
-    );
-    assert.deepEqual(strict.titles.map((t) => t.id), ['FUZZY-GOOD']);
+  test('every name finds the same titles, and unwanted leaves the same ones out', () => {
+    for (const [type, names, expected] of NAMED) {
+      for (const value of names) {
+        assert.deepEqual(ids([{ type, value }]), expected, type + ' ' + value);
+        assert.deepEqual(ids([{ type, value, negated: true }]), ALL.filter((id) => !expected.includes(id)), 'not ' + type + ' ' + value);
+      }
+      assert.deepEqual(ids(names.map((value) => ({ type, value }))), expected, 'all the names of one at once are one condition');
+    }
+  });
+
+  test('so do the titles the sources gave for it: from its pages, or from a search for its names', () => {
+    for (const [type, names, expected] of NAMED) {
+      const found = new Map([[at(type, names[0]), new Set(['JFX-204', 'JFX-206'])]]);
+      for (const value of names) {
+        assert.deepEqual(ids([{ type, value }], { ...people, entityHits: found }), [...expected, 'JFX-204', 'JFX-206'], 'on a page: ' + type + ' ' + value);
+        assert.deepEqual(ids([{ type, value }], { ...people, nameHits: found }), [...expected, 'JFX-206'], 'found by name, where the title does not say otherwise: ' + type + ' ' + value);
+        const without = ALL.filter((id) => !expected.includes(id) && id !== 'JFX-204' && id !== 'JFX-206');
+        assert.deepEqual(ids([{ type, value, negated: true }], { ...people, entityHits: found }), without, 'unwanted, on a page: ' + type + ' ' + value);
+        assert.deepEqual(ids([{ type, value, negated: true }], { ...people, nameHits: found }), without, 'unwanted, found by name: ' + type + ' ' + value);
+      }
+    }
+  });
+
+  test('similarTo: whoever is named by another name, and titles of the series or director under another name', () => {
+    for (const value of ['山田花子', 'Hanako Yamada', 'JFX-201', 'JFX-202', '系列一', 'Series One', '片商一', 'Studio One', 'Director Ko']) {
+      assert.deepEqual(ids([{ type: 'similarTo', value }]), ['JFX-201', 'JFX-202'], value);
+    }
+  });
+
+  test('of a person who has a page only the page counts, not what a search found; without any, a title found must have one of the names in its own', () => {
+    const nameHits = new Map([[at('person', '山田花子'), new Set(['JFX-204', 'JFX-205', 'JFX-206'])]]);
+    const entityHits = new Map([[at('person', '山田花子'), new Set(['JFX-206'])]]);
+    const strictFallback = new Set([at('person', '山田花子')]);
+    for (const value of ['山田花子', 'Hanako Yamada']) {
+      assert.deepEqual(ids([{ type: 'person', value }], { ...people, nameHits, entityHits }), ['JFX-201', 'JFX-202', 'JFX-203', 'JFX-206'], value);
+      assert.deepEqual(ids([{ type: 'person', value }], { ...people, nameHits, strictFallback }), ['JFX-201', 'JFX-202', 'JFX-203', 'JFX-205'], value);
+    }
+  });
+
+  test('without a store of names, one name is told in its spellings (瀬 and 濑 are one character), and a genre by the table', () => {
+    const pool = [title('JFX-211', { cast: ['濑户 花子'], genres: ['恋爱'] }), title('JFX-212', { cast: ['瀬戸花子'], genres: ['Romance'] }), title('JFX-213', { cast: ['Hanako Seto'] }), title('JFX-214')];
+    const spelled = (token, hits = new Map(), ranking) => searchIndex(pool, { tokens: [token] }, hits, canonical, ranking).titles.map(({ id }) => id);
+    assert.deepEqual(spelled({ type: 'person', value: '瀬戸花子' }), ['JFX-211', 'JFX-212']);
+    assert.deepEqual(spelled({ type: 'genre', value: 'romance' }), ['JFX-211', 'JFX-212']);
+    // Hits are looked up under the token's own words then.
+    assert.deepEqual(spelled({ type: 'person', value: '瀬戸花子' }, new Map([['瀬戸花子', new Set(['JFX-213', 'JFX-214'])]])), ['JFX-211', 'JFX-212', 'JFX-214']);
+    const key = nameKey('person', foldName('person', '瀬戸花子'));
+    assert.deepEqual(spelled({ type: 'person', value: '瀬戸花子' }, new Map(), { entity: { entityHits: new Map([[key, new Set(['JFX-214'])]]) } }), ['JFX-211', 'JFX-212', 'JFX-214']);
   });
 });

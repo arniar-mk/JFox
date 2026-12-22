@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../data/api';
+import { setNames } from '../data/names';
 import type { ApiTopic, SharedUserState } from '../data/types';
-import { createUserStore, EMPTY_USER_STATE, type StorageLike, type UserState } from './userStore';
+import { createUserStore, EMPTY_USER_STATE, selectFollows, type StorageLike, type UserState } from './userStore';
 import { mergeUserState, sameContent, syncUserStore } from './userSync';
 
 /** The backend's side of the document (user-state.ts there): one revision after another. */
@@ -271,6 +272,18 @@ describe('mergeUserState', () => {
     expect(merged.follows.map((f) => f.name)).toEqual(['演员乙']);
     expect(merged.hidden).toEqual(['H1', 'H2']);
     expect(merged.searches).toEqual(['two', 'one']);
+  });
+
+  it('keeps every name somebody was followed under, though the lists show one', () => {
+    const follow = (name: string) => state((s) => s.setFollowing({ kind: 'person', name }, true));
+    setNames([{ kind: 'person', names: ['山田花子', 'Hanako Yamada'] }]);
+    try {
+      const merged = mergeUserState(EMPTY_USER_STATE, follow('山田花子'), follow('Hanako Yamada'));
+      expect(merged.follows.map((f) => f.name)).toEqual(['山田花子', 'Hanako Yamada']);
+      expect(selectFollows(merged)).toHaveLength(1);
+    } finally {
+      setNames([]);
+    }
   });
 
   it('compares by content', () => {

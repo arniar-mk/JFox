@@ -45,6 +45,7 @@ describe('route audiences', () => {
       'GET /api/v1/jfox/catalog/facets',
       'GET /api/v1/jfox/catalog/facets/search',
       'GET /api/v1/jfox/actresses',
+      'GET /api/v1/jfox/catalog/names',
       'GET /api/v1/jfox/home',
       'GET /api/v1/jfox/home/shelves',
       'POST /api/v1/jfox/titles/summaries',

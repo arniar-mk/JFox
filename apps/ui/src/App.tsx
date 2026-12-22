@@ -4,6 +4,8 @@ import { EmptyState } from './components/EmptyState';
 import { ToastProvider } from './components/Toast';
 import { ApiProvider, useWatched } from './data/ApiContext';
 import type { Api } from './data/api';
+import { setNames } from './data/names';
+import { useNames } from './data/useNames';
 import type { ApiMode } from './lib/apiMode';
 import { getLocale, getNameOrder, setLocale, setNameOrder, subscribeLocale, t } from './i18n';
 import { currentArrival, useRoute } from './lib/navigation';
@@ -31,6 +33,7 @@ export function App({ api, mode, store }: AppProps) {
       <UserStoreProvider store={store}>
         <ToastProvider>
           <LockGate>
+            <KnownNames />
             <CatalogProvider>
               <Routes />
             </CatalogProvider>
@@ -69,6 +72,18 @@ function LockGate({ children }: { children: ReactNode }) {
 }
 
 /**
+ * Keeps what is known about names up to date (data/names.ts). Until it has
+ * been read, and where it cannot be, a name is known by its spelling alone.
+ */
+function KnownNames() {
+  const { data } = useWatched('names', async (api) => (api.getNames ? api.getNames() : null), []);
+  useEffect(() => {
+    if (data) setNames(data.groups);
+  }, [data]);
+  return null;
+}
+
+/**
  * The interface language and the order of names, as a key: everything below
  * a node keyed on it renders again when either changes.
  */
@@ -85,6 +100,8 @@ function Routes() {
   const route = useRoute();
   const locale = useLocale();
   const { ready } = useContentKind();
+  // Everything below shows names: it renders again, where it is, when more is known about them.
+  useNames();
 
   /*
    * A new place starts at the top; Back (and Forward, and a reload) puts the

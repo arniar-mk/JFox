@@ -1,8 +1,10 @@
 // JFox file. SPDX-License-Identifier: AGPL-3.0-only
 //
 // Change events for the UI (spec M8 R24): an in-process topic bus and the server-sent
-// event stream that carries it. The backend emits `sources` and `app-lock`; the other two
-// topics of the contract never fire before M9 and M10.
+// event stream that carries it. A topic says that something changed, not what: the UI asks
+// the route for it again (`names`: R3e). Topics and who emits them: `sources` (health,
+// installs, switches), `subtitle-library`, `phone-access`, `app-lock`, `update`,
+// `user-state` and `names` (service.ts, once for a burst of learnt names).
 //
 // The stream hijacks the reply, so the CSP hook (J3, onSend) does not run for it: the
 // route sets the JFox policy itself. Every open stream is ended when the backend stops,

@@ -9,16 +9,18 @@ import { Skeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { useApi, useWatched } from '../../data/ApiContext';
 import { encodeTokens } from '../../data/filters';
+import { nameKey } from '../../data/names';
 import type { ActressEntry, ActressSort } from '../../data/types';
 import { Icon } from '../../design/icons';
 import { t } from '../../i18n';
-import { localizeContentText } from '../../i18n/content';
+import { followLabel } from '../../i18n/content';
 import { formatTitleCount } from '../../i18n/format';
 import { needsVerification } from '../../lib/apiErrors';
 import { nextBatch } from '../../lib/batch';
 import { useKept } from '../../lib/kept';
 import { Link, navigate, useRoute } from '../../lib/navigation';
 import { href } from '../../lib/routes';
+import { firstOfEach } from '../../lib/unique';
 import { useContentKind } from '../../shell/CatalogContext';
 import { Page } from '../../shell/Page';
 import { useUserState, useUserStore } from '../../state/UserStoreContext';
@@ -41,6 +43,9 @@ interface ActressPages {
 }
 const NO_PAGES: ActressPages = { sources: null, items: null, cursor: undefined, loading: false, error: null };
 
+/** Who an entry is: the sources may list one person under several names. */
+const idOf = (entry: ActressEntry) => nameKey('person', entry.name);
+
 function ActressCard({
   entry,
   followed,
@@ -51,7 +56,7 @@ function ActressCard({
   onToggleFollow: (entry: ActressEntry, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
-  const displayName = localizeContentText(entry.name);
+  const displayName = followLabel('person', entry.name);
   const showImage = Boolean(entry.avatarUrl && !imgFailed);
   return (
     <Link to={href.find(undefined, encodeTokens([{ type: 'person', value: entry.name }]))} className={styles.card}>
@@ -153,7 +158,6 @@ export default function ActressesScreen() {
     const update = (change: (now: ActressPages) => ActressPages) =>
       setPages((now) => (now.sources === sourcesOn ? change(now) : now));
     setPages({ ...pages, loading: true, error: null });
-    const idOf = (entry: ActressEntry) => entry.name.toLowerCase();
     nextBatch({ cursor, read, idOf, known: items.map(idOf) }).then(
       (batch) => update((now) => ({ ...now, items: [...items, ...batch.items], cursor: batch.cursor, loading: false })),
       () => update((now) => ({ ...now, loading: false, error: 'failed' })),
@@ -167,7 +171,7 @@ export default function ActressesScreen() {
     const next = !isFollowing(userState, target);
     store.setFollowing(target, next);
     toast({
-      message: t(next ? 'actresses.followed' : 'actresses.unfollowed', { name: localizeContentText(entry.name) }),
+      message: t(next ? 'actresses.followed' : 'actresses.unfollowed', { name: followLabel('person', entry.name) }),
     });
   };
 
@@ -251,7 +255,7 @@ export default function ActressesScreen() {
       ) : (
         <>
           <div className={styles.grid}>
-            {pages.items.map((entry) => (
+            {firstOfEach(pages.items, idOf).map((entry) => (
               <ActressCard
                 key={`${entry.source ?? 'local'}:${entry.name}`}
                 entry={entry}

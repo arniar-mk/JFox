@@ -12,6 +12,19 @@ describe('foldName', () => {
     expect(person('髙嶋')).toBe(person('高島'));
     expect(person('鄉田')).toBe(person('郷田'));
     expect(person('篠田')).toBe(person('筱田'));
+    for (const forms of [
+      ['姫路', '姬路'],
+      ['渋谷', '澀谷', '涩谷'],
+      ['聡明', '聰明', '聪明'],
+      ['氷山', '冰山'],
+      ['蘇菲婭', '苏菲娅'],
+    ])
+      expect(new Set(forms.map(person)).size, forms.join(' ')).toBe(1);
+  });
+
+  it('does not join two characters over a form of Japan', () => {
+    expect(person('沪')).not.toBe(person('滤'));
+    expect(person('连')).not.toBe(person('联'));
   });
 
   it('takes no notice of width, case, kana, spaces and middle dots', () => {
@@ -59,6 +72,8 @@ describe('nameParts', () => {
     expect(nameParts('person', '山田花子（はな）（ハナ）')).toEqual(['山田花子', 'はな', 'ハナ']);
     expect(nameParts('director', '导演甲 (Director A)')).toEqual(['导演甲', 'Director A']);
     expect(nameParts('person', '山田花子 (2025)')).toEqual(['山田花子']);
+    expect(nameParts('person', '山田花子 (山田はな、花)')).toEqual(['山田花子', '山田はな', '花']);
+    expect(nameParts('person', '花子 (山田) (はな(山田はな))')).toEqual(['花子', '山田', 'はな', '山田はな']);
     expect(nameParts('person', ' ')).toEqual([]);
   });
 

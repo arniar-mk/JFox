@@ -70,18 +70,22 @@ export interface JfoxOptions {
   readonly phone?: PhoneOptions;
 }
 
-/** Continuation cursors for a live search word across aggregate and per-source calls. */
-export interface ScopeCursors {
-  readonly all?: string | null;
-  readonly metadata?: string | null;
-  readonly bySource?: Readonly<Record<string, string | null>>;
-}
+/**
+ * Where a live search goes on, for each of its lists (a scope, a source, a page a source
+ * keeps of somebody): the cursor of the next page, '' for the first. A list that was read
+ * to its end is not in it.
+ */
+export type ScopeCursors = ReadonlyMap<string, string>;
 
-/** A live search word: the titles it found, and when. */
+/** A live search, for a word or for somebody: the titles it found, the best first, and when. */
 export interface WordEntry {
   readonly at: number;
   readonly hits: readonly string[];
   readonly cursors?: ScopeCursors;
+  /** The names it searched for; its cursors go on with these and no others. */
+  readonly words?: readonly string[];
+  /** The request it was last read for (R7). The same again, under whichever names, reads no further. */
+  readonly asked?: string;
 }
 
 export interface HomeCursorSource {
@@ -130,8 +134,29 @@ export interface ActressCursorSource {
   done: boolean;
 }
 
+/** A row of a ranking of performers. */
+export interface PersonRow {
+  readonly source: string;
+  /** What the source wrote, with other names in brackets; `name` is the one before them. */
+  readonly label: string;
+  readonly name: string;
+  /** What it links to, `/` for nothing. */
+  readonly path: string;
+  readonly avatarUrl: string | null;
+  readonly workCount: number | undefined;
+  /** Its place on its page when the sources take turns. */
+  readonly rank: number;
+}
+
+/** Somebody the directory of performers has come to; the rows of later pages are compared with theirs. */
+export interface ListedPerson {
+  rows: readonly PersonRow[];
+  /** Who has the card they are on, by the place in the list, when not they themselves: their names only come out alike in Latin letters. */
+  shownWith: number | null;
+}
+
 export interface ActressCursorEntry {
-  readonly seen: Set<string>;
+  readonly listed: readonly ListedPerson[];
   readonly sources: ActressCursorSource[];
   expiresAt: number;
 }
@@ -151,10 +176,17 @@ export interface CachedHomeShelf {
   readonly upstreamCursor?: string;
 }
 
-export type SimilarTask =
-  | { readonly kind: 'sameCast'; readonly name: string; cursors?: ScopeCursors; done: boolean }
-  | { readonly kind: 'sameGenres'; readonly genre: string; readonly target: LiveCategoryTarget; cursor?: string; done: boolean }
-  | { readonly kind: 'sameStudio'; readonly name: string; readonly prefix: string; cursors?: ScopeCursors; done: boolean };
+/** One way to more titles like one. `name` and `genre`: as that title has them. */
+export type SimilarTask = (
+  | {
+      readonly kind: 'sameCast' | 'sameStudio';
+      readonly name: string;
+      /** The pages sources keep of them; without any, `words` are searched for. */
+      readonly pages: ReadonlyArray<{ readonly source: SourceInfo; readonly category: string }>;
+      readonly words: readonly string[];
+    }
+  | { readonly kind: 'sameGenres'; readonly genre: string; readonly target: LiveCategoryTarget }
+) & { cursors?: ScopeCursors; done: boolean };
 
 export interface SimilarCursorEntry {
   readonly titleId: string;
@@ -178,6 +210,8 @@ export const WORD_TTL_MS = 10 * 60 * 1000;
  * last ten minutes; a lost one is read again from the first page.
  */
 export const CURSOR_TTL_MS = 6 * 60 * 60 * 1000;
+/** How long no name must have been learnt before the UI hears of it: one answer often teaches many. */
+export const NAMES_QUIET_MS = 300;
 
 /** An install candidate upstream holds for one plugin of one repository (spec M8 5.1). */
 export interface Candidate {
@@ -253,7 +287,7 @@ export class Jfox {
   readonly hotBySource = new Map<string, readonly string[]>();
   /** Last timestamp the hot-feed ranking cache was warmed. */
   hotWarmedAt = 0;
-  /** Recent entity bootstrap probe timestamps keyed by `${kind}\0${foldedName}`. */
+  /** When the sources were last probed for pages of somebody, by `nameKey(kind, entities.keyOf(kind, name))`: once for all names. */
   readonly entityProbeAt = new Map<string, number>();
   /** Recent lazy cross-source cover backfill timestamps keyed by `titleId`. */
   readonly coverBackfillAt = new Map<string, number>();
@@ -273,6 +307,7 @@ export class Jfox {
   /** The installed keys at the last look (see sources()). */
   private installedKeys: string | undefined;
   private readonly stamps = new Map<string, Stamp>();
+  private namesTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(options: JfoxOptions) {
     this.now = options.now ?? Date.now;
@@ -302,7 +337,7 @@ export class Jfox {
     this.store = new Store(options.database);
     try {
       this.subtitles = new SubtitleStore(join(dirname(options.database), 'subtitles'), this.now);
-      this.entities = new EntityStore(join(dirname(options.database), 'entities.json'));
+      this.entities = new EntityStore(join(dirname(options.database), 'entities.json'), () => this.namesChanged());
       this.titles = new TitleStore(this.store, () => this.sources(), {
         now: this.now,
         ...(options.changeLogRows ? { changeLogRows: options.changeLogRows } : {}),
@@ -346,6 +381,13 @@ export class Jfox {
     } catch {
       // Entity hydration must never block backend startup.
     }
+  }
+
+  /** Tells the UI once that names were learnt, however many: it reads all of them again (R3e). */
+  private namesChanged(): void {
+    clearTimeout(this.namesTimer);
+    this.namesTimer = setTimeout(() => this.events.emit('names'), NAMES_QUIET_MS);
+    this.namesTimer.unref();
   }
 
   /** Syncs source plugins supporting a `language` setting to the caller's `x-jfox-locale` header. */
@@ -601,6 +643,7 @@ export class Jfox {
   }
 
   close(): void {
+    clearTimeout(this.namesTimer);
     this.update.close();
     this.events.closeAll();
     this.store.close();

@@ -1,5 +1,5 @@
 import { createRecommender, type TitleFeatures } from '@jfox/recommend';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   followedReleases,
   hasFollow,
@@ -11,6 +11,7 @@ import {
   type ReleaseFeatures,
 } from './feed';
 import { fixtureSummary } from './fixtures/catalog';
+import { setNames } from './names';
 import type { FollowTarget, TitleSummary, UserSignals } from './types';
 
 const NOW = Date.UTC(2026, 11, 14, 12);
@@ -136,6 +137,48 @@ describe('releases of what the user follows', () => {
     ]);
     expect(followedReleases(pool, [], options)).toEqual([]);
     expect(followedReleases(pool, [person('甲')], { ...options, limit: 0 })).toEqual([]);
+  });
+
+  describe('under several names', () => {
+    afterEach(() => setNames([]));
+    const groups = [
+      { kind: 'person', names: ['山田花子', 'Hanako Yamada'] },
+      { kind: 'studio', names: ['片商一', 'Studio One'] },
+    ] as const;
+
+    it('matches any name of what is followed, of its own kind', () => {
+      const title = release('X', '2026-12-01', { cast: ['Hanako Yamada'], studio: 'Studio One', genres: ['剧情'] });
+      expect(hasFollow(title, person('山田花子'))).toBe(false);
+      setNames(groups);
+      expect(hasFollow(title, person('山田花子'))).toBe(true);
+      expect(hasFollow(title, person('佐藤'))).toBe(false);
+      expect(hasFollow(title, { kind: 'studio', name: '片商一' })).toBe(true);
+      expect(hasFollow(title, { kind: 'genre', name: 'Drama' })).toBe(true);
+      expect(hasFollow(title, { kind: 'director', name: '山田花子' })).toBe(false);
+    });
+
+    it('finds somebody by the name a source has in brackets, though no page says that it is theirs', () => {
+      const title = release('X', '2026-12-01', { cast: ['山田花子（山田はな）'], director: '佐藤 (佐藤一)' });
+      expect(hasFollow(title, person('山田花子'))).toBe(true);
+      expect(hasFollow(title, person('山田はな'))).toBe(true);
+      expect(hasFollow(title, { kind: 'director', name: '佐藤一' })).toBe(true);
+      expect(hasFollow(title, person('Hanako Yamada'))).toBe(false);
+    });
+
+    it('lists a release once for two follows of one person, under the first', () => {
+      setNames(groups);
+      const pool = [
+        release('ONE', '2026-12-03', { cast: ['山田花子'] }),
+        release('TWO', '2026-12-02', { cast: ['Hanako Yamada'] }),
+        release('OTHER', '2026-12-01', { cast: ['佐藤'] }),
+      ];
+      const follows = [person('Hanako Yamada'), person('佐藤'), person('山田花子')];
+      expect(followedReleases(pool, follows, options)).toEqual([
+        { id: 'ONE', follow: person('Hanako Yamada') },
+        { id: 'TWO', follow: person('Hanako Yamada') },
+        { id: 'OTHER', follow: person('佐藤') },
+      ]);
+    });
   });
 });
 

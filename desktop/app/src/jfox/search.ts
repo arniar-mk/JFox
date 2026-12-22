@@ -2,19 +2,22 @@
 //
 // Search semantics on the title index (spec M8 3.9), the same as the UI's MockApi
 // (apps/ui/src/data/mock/search.ts, `matches` and `relevance`), with one addition: what a
-// live search found. A word searched live on the sources has hits, the titles its answers
+// live search found. What is searched live on the sources has hits, the titles its answers
 // became; a keyword matches its hits, and a person, series, director, studio or genre
 // matches its hits where the title's own field is unknown. Unwanted (negated), such a
 // value excludes every title its hits name, whatever the title's own field says: list
 // items carry no cast, so the index alone cannot tell who is in them.
 //
+// People, series, directors, studios and genres are compared by who or what they are
+// (EntityStore.keyOf), whichever of its names a token or a title has. The rest is text.
+//
 // Pure functions; this module does not import 'electron'.
-import { foldEntityName, type EntityKind } from './entities.js';
 import { badRequest } from './errors.js';
-import { dialogueShare, foldText } from './libs.js';
+import { createNameIndex, dialogueShare, foldName, foldText, nameParts, type NameKind } from './libs.js';
 import type { ContentKind, FilterToken, SubtitleSummary, TitleQuery, TitleSummary } from './types.js';
 
 export const MAX_TOKENS = 32;
+/** Words and names one request searches the sources for. */
 export const MAX_LIVE_WORDS = 8;
 export const MAX_RESULTS = 2000;
 const KINDS: readonly ContentKind[] = ['live-action', 'animation'];
@@ -46,13 +49,23 @@ export interface Indexed {
   readonly summary: TitleSummary;
 }
 
-/** Exact taxonomy page hits, alias folding and strict fallback controls for entity tokens. */
+/** One key for all names of the same person, series, director, studio or genre. */
+export type KeyOf = (kind: NameKind, value: string) => string;
+
+/** Where the one with this key stands in the maps and sets of an EntityMatchContext. */
+export const nameKey = (kind: NameKind, key: string): string => kind + '\0' + key;
+
+/** Who the names in a request are, and what the sources gave for them, by `nameKey`. */
 export interface EntityMatchContext {
-  /** Exact verified taxonomy page hits keyed by `${type}\0${value}`. */
-  readonly entityHits?: ReadonlyMap<string, ReadonlySet<string>>;
-  /** Returns all folded aliases (via foldEntityName) for an entity token. */
-  readonly aliasesOf?: (kind: EntityKind, value: string) => ReadonlySet<string>;
-  /** Entity keys (`${type}\0${value}`) that fell back to fuzzy search and require strict name confirmation. */
+  /** EntityStore.keyOf. Without it a name is told by its spelling, a genre also by the table of @jfox/names. */
+  readonly keyOf?: KeyOf;
+  /** EntityStore.aliasesOf: all names of a person, folded. */
+  readonly aliasesOf?: (kind: NameKind, value: string) => ReadonlySet<string>;
+  /** Titles on the pages the sources keep of it. */
+  readonly entityHits?: Hits;
+  /** Titles a search for its names found. Where it has none, the hits of the token's own words count. */
+  readonly nameHits?: Hits;
+  /** People no source has a page of. A title found by their names must have one of these in its own name. */
   readonly strictFallback?: ReadonlySet<string>;
 }
 
@@ -62,11 +75,10 @@ export interface SearchRanking {
   readonly liveRank?: ReadonlyMap<string, number>;
   /** True when upstream live calls themselves were sorted by newest (e.g. post_date/released_at/release_date). */
   readonly liveSortedNewest?: boolean;
-  /** Exact taxonomy entity matching context when enabled sources provide entity pages. */
   readonly entity?: EntityMatchContext;
 }
 
-/** word → ids of the titles a live search for it found. */
+/** What was searched live → ids of the titles found. */
 export type Hits = ReadonlyMap<string, ReadonlySet<string>>;
 
 type Value = Record<string, unknown>;
@@ -117,30 +129,44 @@ export function readQuery(input: unknown): TitleQuery {
   };
 }
 
-/** The token types whose unknown field a live hit stands in for. */
-const FIELD_TYPES = new Set(['person', 'series', 'director', 'studio', 'genre']);
-/** Searched live when unwanted too: what they exclude depends on what the sources say. */
-const UNWANTED_LIVE = new Set(['keyword', ...FIELD_TYPES]);
-const WANTED_LIVE = new Set(['keyword', ...FIELD_TYPES, 'similarTo']);
+/** The tokens that name somebody or something. A live hit stands in for the field where a title does not know it. */
+type NameToken = Extract<FilterToken, { type: NameKind }>;
+const NAME_TYPES: ReadonlySet<string> = new Set<NameKind>(['person', 'series', 'director', 'studio', 'genre']);
+export const isName = (token: FilterToken): token is NameToken => NAME_TYPES.has(token.type);
+
+/** Names nobody has said anything about: two are one when they are one name in another spelling. */
+const bySpelling: KeyOf = createNameIndex([]).key;
+
+/** Something a request names that the sources are asked for. */
+export interface LiveSubject {
+  /** null: words, searched for as they are (a code, a keyword, what a similarTo names). */
+  readonly kind: NameKind | null;
+  readonly value: string;
+  readonly wanted: boolean;
+}
 
 /**
- * The words to search live (step 1): values of the wanted code (canonical), keyword,
- * person, series, director, studio, genre and similarTo tokens, in order; then the values
- * of the unwanted keyword, person, series, director, studio and genre tokens, whose live
- * hits a negation excludes. Each once, at most 8.
+ * What to ask the sources for (step 1): the wanted codes (canonical), keywords, people,
+ * series, directors, studios, genres and similarTo values, in order; then the unwanted
+ * keywords, people, series, directors, studios and genres, whose live hits a negation
+ * excludes. Each once, under whichever names it is given.
  */
-export function liveWords(tokens: readonly FilterToken[], canonical: (code: string) => string | null): string[] {
-  const words: string[] = [];
-  const add = (word: string) => {
-    if (words.length < MAX_LIVE_WORDS && !words.includes(word)) words.push(word);
+export function liveSubjects(tokens: readonly FilterToken[], canonical: (code: string) => string | null, keyOf: KeyOf = bySpelling): LiveSubject[] {
+  const subjects = new Map<string, LiveSubject>();
+  const add = (at: string, subject: LiveSubject) => {
+    if (!subjects.has(at)) subjects.set(at, subject);
   };
-  for (const token of tokens) {
-    if (token.negated) continue;
-    if (token.type === 'code') add(canonical(token.value) ?? token.value);
-    else if (WANTED_LIVE.has(token.type)) add((token as { value: string }).value);
+  for (const wanted of [true, false]) {
+    for (const token of tokens) {
+      if ((token.negated !== true) !== wanted) continue;
+      if (isName(token)) add(nameKey(token.type, keyOf(token.type, token.value)), { kind: token.type, value: token.value, wanted });
+      else if (token.type === 'code' && wanted) {
+        const value = canonical(token.value) ?? token.value;
+        add(value, { kind: null, value, wanted });
+      } else if (token.type === 'keyword' || (token.type === 'similarTo' && wanted)) add(token.value, { kind: null, value: token.value, wanted });
+    }
   }
-  for (const token of tokens) if (token.negated && UNWANTED_LIVE.has(token.type)) add((token as { value: string }).value);
-  return words;
+  return [...subjects.values()];
 }
 
 export interface Matcher {
@@ -148,89 +174,71 @@ export interface Matcher {
   holds(title: Indexed, token: FilterToken): boolean;
 }
 
+/** What a title says in the field for one kind of names. */
+function labelsOf(title: Indexed, kind: NameKind): readonly string[] {
+  if (kind === 'person') return title.cast;
+  if (kind === 'genre') return title.genres;
+  const label = title[kind];
+  return label === null ? [] : [label];
+}
+
 /**
  * Step 3. What a token needs from the pool (the anchors of a similarTo, the canonical key
- * of a code, the folded keyword) is worked out once per value, not once per title.
+ * of a code, the folded keyword) and who a name is are worked out once per value, not
+ * once per title.
  */
-export function matcher(
-  all: readonly Indexed[],
-  hits: Hits,
-  canonical: (code: string) => string | null,
-  categoryHits?: Hits,
-  entity?: EntityMatchContext,
-): Matcher {
-  const found = (value: string, id: string) => hits.get(value)?.has(id) ?? false;
-  const once = <T>(work: (value: string) => T) => {
+export function matcher(all: readonly Indexed[], hits: Hits, canonical: (code: string) => string | null, entity: EntityMatchContext = {}): Matcher {
+  const once = <A extends string[], T>(work: (...values: A) => T) => {
     const known = new Map<string, T>();
-    return (value: string): T => {
-      if (!known.has(value)) known.set(value, work(value));
-      return known.get(value) as T;
+    return (...values: A): T => {
+      const at = values.join('\0');
+      if (!known.has(at)) known.set(at, work(...values));
+      return known.get(at) as T;
     };
   };
-  const keyOf = once((value) => canonical(value) ?? value);
-  const sameCode = (code: string | null, value: string) => code !== null && code === keyOf(value);
+  const codeKey = once((value: string) => canonical(value) ?? value);
+  const sameCode = (code: string | null, value: string) => code !== null && code === codeKey(value);
   const folded = once(foldText);
-  const aliasesFor = (kind: EntityKind, value: string): ReadonlySet<string> => {
-    const resolved = entity?.aliasesOf?.(kind, value);
-    if (resolved && resolved.size > 0) return resolved;
-    const base = foldEntityName(value);
-    return new Set(base ? [base] : []);
+  const keyOf = once(entity.keyOf ?? bySpelling);
+  /** Everybody a title's label names: a cast may say `山田花子 (山田はな)`. */
+  const keysIn = once((kind: NameKind, label: string): ReadonlySet<string> => new Set([label, ...nameParts(kind, label)].map((name) => keyOf(kind, name))));
+  /** Whether a title's own field names one of these; null when the title does not know the field. */
+  const names = (title: Indexed, kind: NameKind, keys: ReadonlySet<string>): boolean | null => {
+    const labels = labelsOf(title, kind);
+    return labels.length ? labels.some((label) => [...keysIn(kind, label)].some((key) => keys.has(key))) : null;
   };
+  const only = once((kind: NameKind, value: string): ReadonlySet<string> => new Set([keyOf(kind, value)]));
   /** The series and directors of the titles a similarTo value names. */
-  const anchorsOf = once((value) => {
+  const anchorsOf = once((value: string) => {
     const series = new Set<string>();
     const directors = new Set<string>();
+    const kinds = ['series', 'person', 'director', 'studio'] as const;
     for (const other of all) {
-      const named = other.series === value || other.id === value || sameCode(other.code, value) || other.names.includes(value) || other.cast.includes(value) || other.director === value || other.studio === value;
+      const named = other.id === value || sameCode(other.code, value) || other.names.includes(value) || kinds.some((kind) => names(other, kind, only(kind, value)));
       if (!named) continue;
-      if (other.series !== null) series.add(other.series);
-      if (other.director !== null) directors.add(other.director);
+      if (other.series !== null) for (const key of keysIn('series', other.series)) series.add(key);
+      if (other.director !== null) for (const key of keysIn('director', other.director)) directors.add(key);
     }
     return { series, directors };
   });
-  /** The field's own answer: true, false, or null when the title does not know the field. */
-  const field = (title: Indexed, type: string, value: string): boolean | null => {
-    switch (type) {
-      case 'person': {
-        if (!title.cast.length) return null;
-        const aliases = aliasesFor('person', value);
-        return title.cast.some((member) => aliases.has(foldEntityName(member)));
-      }
-      case 'genre':
-        return title.genres.length ? title.genres.includes(value) : null;
-      case 'series': {
-        if (title.series === null) return null;
-        return aliasesFor('series', value).has(foldEntityName(title.series));
-      }
-      case 'director': {
-        if (title.director === null) return null;
-        return aliasesFor('director', value).has(foldEntityName(title.director));
-      }
-      default: {
-        if (title.studio === null) return null;
-        return aliasesFor('studio', value).has(foldEntityName(title.studio));
-      }
-    }
+  /** Whether a title's own name has one of the names of a person in it. */
+  const inTitleName = (title: Indexed, person: string) => {
+    const aliases = [...(entity.aliasesOf?.('person', person) ?? [foldName('person', person)])].filter(Boolean);
+    return title.names.some((name) => aliases.some((alias) => foldName('person', name).includes(alias)));
   };
-  const matches = (title: Indexed, token: FilterToken): boolean => {
+  const matches = (title: Indexed, token: Exclude<FilterToken, NameToken>): boolean => {
     const year = title.releaseDate ? Number(title.releaseDate.slice(0, 4)) : null;
     switch (token.type) {
       case 'keyword': {
         const needle = folded(token.value);
         const haystack = [title.code, ...title.names, ...title.cast, title.series, title.studio, title.director, ...title.genres];
-        return haystack.some((value) => typeof value === 'string' && foldText(value).includes(needle)) || found(token.value, title.id);
+        return haystack.some((value) => typeof value === 'string' && foldText(value).includes(needle)) || (hits.get(token.value)?.has(title.id) ?? false);
       }
       case 'kind':
         return title.kind === token.value;
       case 'code':
         // A variant (JFX-204-C) never makes another title.
         return sameCode(title.code, token.value);
-      case 'person':
-      case 'series':
-      case 'director':
-      case 'studio':
-      case 'genre':
-        return field(title, token.type, token.value) ?? found(token.value, title.id);
       case 'releasedFrom':
         return year !== null && year >= token.year;
       case 'releasedUntil':
@@ -250,38 +258,24 @@ export function matcher(
       }
       case 'similarTo': {
         const anchors = anchorsOf(token.value);
-        return (title.series !== null && anchors.series.has(title.series)) || (title.director !== null && anchors.directors.has(title.director));
+        return names(title, 'series', anchors.series) === true || names(title, 'director', anchors.directors) === true;
       }
     }
   };
   return {
     holds(title, token) {
-      if (!token.negated) {
-        if (token.type === 'genre' && categoryHits?.get(token.value)?.has(title.id)) return true;
-        if (token.type === 'person' || token.type === 'series' || token.type === 'director' || token.type === 'studio') {
-          const ekey = token.type + '\0' + token.value;
-          const exactHits = entity?.entityHits?.get(ekey);
-          if (exactHits) {
-            return exactHits.has(title.id) || field(title, token.type, token.value) === true;
-          }
-          if (entity?.strictFallback?.has(ekey)) {
-            const own = field(title, token.type, token.value);
-            if (own !== null) return own;
-            if (!found(token.value, title.id)) return false;
-            if (token.type === 'person') {
-              const aliases = aliasesFor('person', token.value);
-              const foldedNames = title.names.map(foldEntityName);
-              return [...aliases].some((alias) => alias.length > 0 && foldedNames.some((name) => name.includes(alias)));
-            }
-            return true;
-          }
-        }
-        return matches(title, token);
-      }
+      if (!isName(token)) return matches(title, token) !== (token.negated === true);
+      const at = nameKey(token.type, keyOf(token.type, token.value));
+      const own = names(title, token.type, only(token.type, token.value));
+      const pages = entity.entityHits?.get(at);
+      const named = own === true || (pages?.has(title.id) ?? false);
+      const found = (entity.nameHits?.get(at) ?? hits.get(token.value))?.has(title.id) ?? false;
       // Unwanted: a title the sources found for the value is out, whatever its own field
       // says (a list item carries no cast, so a known field may still be incomplete).
-      if (FIELD_TYPES.has(token.type)) return !(field(title, token.type, (token as { value: string }).value) === true || found((token as { value: string }).value, title.id));
-      return !matches(title, token);
+      if (token.negated) return !named && !found;
+      // A search for a name also finds others: where the title or a page of the sources says who is in it, that counts.
+      if (named || own === false || pages || !found) return named;
+      return !entity.strictFallback?.has(at) || inTitleName(title, token.value);
     },
   };
 }
@@ -313,12 +307,11 @@ export function searchIndex(
   query: TitleQuery,
   hits: Hits,
   canonical: (code: string) => string | null,
-  categoryHits?: Hits,
   ranking?: SearchRanking,
 ): { titles: TitleSummary[]; total: number } {
   const asked = query.tokens.some((token) => token.type === 'kind' && !token.negated);
   const pool = asked || query.kind === undefined ? all : all.filter((title) => title.kind === query.kind);
-  const check = matcher(all, hits, canonical, categoryHits, ranking?.entity);
+  const check = matcher(all, hits, canonical, ranking?.entity);
   let found = pool.filter((title) => query.tokens.every((token) => check.holds(title, token)));
   const liveRank = ranking?.liveRank;
   const byLiveRank = (a: Indexed, b: Indexed) => {

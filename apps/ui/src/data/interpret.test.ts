@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setLocale } from '../i18n';
 import { createRequestReader, type Vocabulary } from './interpret';
+import { setNames } from './names';
 import type { Interpretation } from './types';
 
 const vocabulary: Vocabulary = {
@@ -130,9 +132,142 @@ describe('the interpreter (@jfox/query)', () => {
   });
 
   it('promotes CJK variant entity names to canonical vocabulary tokens', () => {
-    const custom = createRequestReader({ ...vocabulary, people: [...vocabulary.people, '瀬户环奈'] });
-    expect(custom.read('瀬戸環奈', 2026).tokens).toEqual([{ type: 'person', value: '瀬户环奈' }]);
-    expect(custom.read('瀨戶環奈', 2026).tokens).toEqual([{ type: 'person', value: '瀬户环奈' }]);
+    const custom = createRequestReader({ ...vocabulary, people: [...vocabulary.people, '濑户花子'] });
+    expect(custom.read('瀬戸花子', 2026).tokens).toEqual([{ type: 'person', value: '濑户花子' }]);
+    expect(custom.read('瀨戶花子', 2026).tokens).toEqual([{ type: 'person', value: '濑户花子' }]);
+  });
+});
+
+describe('names in a request', () => {
+  const names: Vocabulary = {
+    ...vocabulary,
+    people: ['Hanako Yamada', '山田はな', '山田花子', '濑户花子', '佐藤葵', '葵'],
+    series: ['Night Talk', '夜话系列'],
+    studios: ['Studio One', '片商一'],
+    genres: ['Train', '剧情', '合集', '录像', '电车'],
+  };
+  const ask = (text: string, known = names) => createRequestReader(known).read(text, 2026);
+  const person = (value: string) => ({ type: 'person', value });
+
+  beforeEach(() => {
+    setLocale('zh-CN');
+    setNames([
+      { kind: 'person', names: ['山田花子', 'Hanako Yamada', '山田はな'] },
+      { kind: 'series', names: ['夜话系列', 'Night Talk'] },
+      { kind: 'studio', names: ['片商一', 'Studio One'] },
+      { kind: 'genre', names: ['电车', 'Train'] },
+    ]);
+  });
+  afterEach(() => setNames([]));
+
+  it('finds somebody by any name and spelling, and keeps what was typed', () => {
+    for (const text of [
+      '山田花子',
+      'Hanako Yamada',
+      'hanakoyamada',
+      '山田はな',
+      '山田ハナ',
+      '山田 花子',
+      '山田・花子',
+    ]) {
+      const result = ask(text);
+      expect(result.tokens, text).toEqual([person('山田花子')]);
+      expect(sources(result)).toEqual([text]);
+    }
+    const result = ask('不要瀬戸 花子，剧情');
+    expect(result.tokens).toEqual([
+      { ...person('濑户花子'), negated: true },
+      { type: 'genre', value: '剧情' },
+    ]);
+    expect(sources(result)).toEqual(['不要瀬戸 花子', '剧情']);
+  });
+
+  it('finds a series, a studio and a genre by another name too', () => {
+    expect(ask('night talk').tokens).toEqual([{ type: 'series', value: '夜话系列' }]);
+    expect(ask('和 Night Talk 类似').tokens).toEqual([{ type: 'similarTo', value: '夜话系列' }]);
+    expect(ask('studio one').tokens).toEqual([{ type: 'studio', value: '片商一' }]);
+    expect(ask('StudioOne').tokens).toEqual([{ type: 'studio', value: '片商一' }]);
+    expect(ask('not drama').tokens).toEqual([{ type: 'genre', value: '剧情', negated: true }]);
+  });
+
+  it('names them as the interface does, if the catalogue has that name', () => {
+    setLocale('en');
+    expect(ask('山田花子').tokens).toEqual([person('Hanako Yamada')]);
+    expect(ask('电车').tokens).toEqual([{ type: 'genre', value: 'Train' }]);
+    expect(ask('山田はな', { ...names, people: ['山田花子'] }).tokens).toEqual([person('山田花子')]);
+  });
+
+  it('asks once for somebody named twice', () => {
+    const result = ask('Hanako Yamada、山田花子');
+    expect(result.tokens).toEqual([person('山田花子')]);
+    expect(result.ignored.map((span) => result.text.slice(...span))).toEqual(['山田花子']);
+    // Read in two ways: by a name, and by a word that needed the clause to itself.
+    expect(ask('剧情 雨夜，drama').tokens).toEqual([
+      { type: 'genre', value: '剧情' },
+      { type: 'keyword', value: '雨夜' },
+    ]);
+    expect(ask('山田花子，不要 Hanako Yamada').tokens).toEqual([
+      person('山田花子'),
+      { ...person('山田花子'), negated: true },
+    ]);
+  });
+
+  it('prefers a whole name to somebody who is called half of it', () => {
+    expect(ask('佐藤 葵').tokens).toEqual([person('佐藤葵')]);
+    expect(ask('雨夜 葵').tokens).toEqual([{ type: 'keyword', value: '雨夜' }, person('葵')]);
+  });
+
+  it('takes an ordinary word for a genre only where that leaves nothing unread', () => {
+    expect(ask('train').tokens).toEqual([{ type: 'genre', value: '电车' }]);
+    expect(ask('drama with Hanako Yamada').tokens).toEqual([{ type: 'genre', value: '剧情' }, person('山田花子')]);
+    expect(ask('night train, drama').tokens).toEqual([
+      { type: 'keyword', value: 'night' },
+      { type: 'keyword', value: 'train' },
+      { type: 'genre', value: '剧情' },
+    ]);
+    expect(ask('like night train').tokens).toEqual([{ type: 'similarTo', value: 'night train' }]);
+    // The table has it for 录像.
+    expect(ask('a video with drama').tokens).toEqual([{ type: 'genre', value: '剧情' }]);
+    // On the screen the genre has this name, so nobody means another thing by it.
+    setLocale('en');
+    expect(ask('train tonight').tokens).toEqual([
+      { type: 'genre', value: 'Train' },
+      { type: 'keyword', value: 'tonight' },
+    ]);
+  });
+
+  it('reads a word two genres share in a language as the one it stands for', () => {
+    setLocale('es');
+    const read = (text: string, genres: string[]) => ask(text, { ...names, genres }).tokens;
+    const genre = (value: string) => [{ type: 'genre', value }];
+    const both = ['特别篇', '企划', 'Especial'];
+    expect(read('特别篇', both)).toEqual(genre('特别篇'));
+    expect(read('企划', both)).toEqual(genre('Especial'));
+    expect(read('especial', both)).toEqual(genre('Especial'));
+    // This one is called so on the screen, and there is no other.
+    expect(read('especial', ['特别篇'])).toEqual(genre('特别篇'));
+  });
+
+  it('leaves what it does not know as it was typed', () => {
+    expect(ask('大概兩小時的劇情片、好久不見 瀨戶、“山田 花子”').tokens).toEqual([
+      { type: 'minRuntime', minutes: 105 },
+      { type: 'maxRuntime', minutes: 135 },
+      { type: 'genre', value: '剧情' },
+      { type: 'keyword', value: '好久不見' },
+      { type: 'keyword', value: '瀨戶' },
+      { type: 'keyword', value: '山田 花子' },
+    ]);
+    expect(ask('和好久不見类似').tokens).toEqual([{ type: 'similarTo', value: '好久不見' }]);
+  });
+
+  it('finds names beside a code', () => {
+    const result = ask('jfx204瀨戶花子 drama');
+    expect(result.tokens).toEqual([
+      { type: 'code', value: 'JFX-204' },
+      person('濑户花子'),
+      { type: 'genre', value: '剧情' },
+    ]);
+    expect(sources(result)).toEqual(['jfx204', '瀨戶花子', 'drama']);
   });
 });
 

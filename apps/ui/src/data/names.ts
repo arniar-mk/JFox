@@ -16,6 +16,8 @@ import type { FollowKind, FollowTarget } from './types';
 let groups: readonly NameGroup[] = [];
 let index: NameIndex = createNameIndex(groups);
 let version = 0;
+/** Keys already worked out: Home and a title page ask for the names of every title they compare, over and over. */
+const keys = new Map<string, string>();
 const listeners = new Set<() => void>();
 
 const same = (a: readonly NameGroup[], b: readonly NameGroup[]) =>
@@ -38,6 +40,7 @@ export function setNames(next: readonly NameGroup[]): void {
   }
   groups = next;
   index = createNameIndex(next);
+  keys.clear();
   version += 1;
   listeners.forEach((listener) => listener());
 }
@@ -52,11 +55,16 @@ export function subscribeNames(listener: () => void): () => void {
 }
 
 /** The same for two names of one person (series, director, studio, genre), different otherwise. Not for showing. */
-export const nameKey = (kind: FollowKind, name: string): string => index.key(kind, name);
+export function nameKey(kind: FollowKind, name: string): string {
+  const asked = `${kind}\0${name}`;
+  let key = keys.get(asked);
+  if (key === undefined) keys.set(asked, (key = index.key(kind, name)));
+  return key;
+}
 
 /** Whether two names are of the same person, series, director, studio or genre. */
 export const sameName = (kind: FollowKind, a: string, b: string): boolean =>
-  a === b || index.key(kind, a) === index.key(kind, b);
+  a === b || nameKey(kind, a) === nameKey(kind, b);
 
 /** Whether two follows are of the same thing. The content kind is a scope, not part of what is followed. */
 export const sameFollow = (a: Pick<FollowTarget, 'kind' | 'name'>, b: Pick<FollowTarget, 'kind' | 'name'>): boolean =>

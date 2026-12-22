@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_LOCALE, setLocale } from '../../i18n';
 import { ApiError } from '../api';
 import { fixtureSummary } from '../fixtures/catalog';
-import type { Source, Stream, TitleSummary, UserSignals } from '../types';
+import { sameName, setNames } from '../names';
+import type { NameGroup, Source, Stream, TitleSummary, UserSignals } from '../types';
 import type { EventStreamFactory, EventStreamHandlers } from './events';
 import { HttpApi, type HttpApiOptions } from './HttpApi';
 import type { FetchLike } from './transport';
@@ -123,6 +125,7 @@ const summaries =
 
 afterEach(() => {
   vi.useRealTimers();
+  setNames([]);
 });
 
 describe('requests', () => {
@@ -554,10 +557,11 @@ describe('home feed (spec §3.8)', () => {
     expect(seen.map((r) => `${r.method} ${r.url}`)).toEqual([
       'GET /api/v1/jfox/catalog/features?kind=live-action',
       'GET /api/v1/jfox/home?kind=live-action',
+      'GET /api/v1/jfox/catalog/names',
       'POST /api/v1/jfox/titles/summaries',
     ]);
     // One request for every summary: the recommendations, the titles their reasons name, the follow releases.
-    expect(new Set((seen[2]!.body as { ids: string[] }).ids)).toEqual(new Set(['A-2', 'A-1', 'B-1', 'B-2']));
+    expect(new Set((seen[3]!.body as { ids: string[] }).ids)).toEqual(new Set(['A-2', 'A-1', 'B-1', 'B-2']));
   });
 
   it('asks for the changes since the revision it holds, and merges them', async () => {
@@ -755,8 +759,11 @@ describe('reading a request (R3)', () => {
     expect(seen.map((r) => r.url)).toEqual([
       '/api/v1/jfox/catalog',
       '/api/v1/jfox/catalog/vocabulary?kind=live-action',
+      '/api/v1/jfox/catalog/names',
       '/api/v1/jfox/catalog/vocabulary?kind=live-action&since=4',
+      '/api/v1/jfox/catalog/names',
       '/api/v1/jfox/catalog/vocabulary?kind=live-action&since=4',
+      '/api/v1/jfox/catalog/names',
     ]);
   });
 
@@ -780,6 +787,162 @@ describe('reading a request (R3)', () => {
     await expect(api.interpretRequest('x')).rejects.toMatchObject({ code: 'unavailable' });
     up = true;
     expect((await api.interpretRequest('x')).tokens).toEqual([{ type: 'keyword', value: 'x' }]);
+  });
+});
+
+describe('names that belong together (R3e)', () => {
+  const HANAKO: NameGroup = { kind: 'person', names: ['山田花子', 'Hanako Yamada'] };
+  const STUDIO: NameGroup = { kind: 'studio', names: ['片商一', 'Studio One'] };
+  const groups = (revision: number, ...known: NameGroup[]) => json({ revision, unchanged: false, groups: known });
+  const POOL = [
+    features('A', { cast: ['山田花子'], releaseDate: '2026-12-01' }),
+    features('B', { cast: ['Hanako Yamada'], releaseDate: '2026-12-02' }),
+    features('C', { cast: ['佐藤'], releaseDate: '2026-12-03' }),
+  ];
+  const vocabulary = {
+    revision: 1,
+    unchanged: false,
+    people: ['Hanako Yamada', '山田花子', '佐藤'],
+    series: [],
+    directors: [],
+    studios: [],
+    genres: [],
+    codeLabels: [],
+    kinds: ['live-action'],
+  };
+  const routes = {
+    'GET /catalog': () => json(catalog),
+    'GET /catalog/features': () => json({ revision: 2, kind: 'live-action', mode: 'full', titles: POOL }),
+    'GET /catalog/vocabulary': () => json(vocabulary),
+    'GET /catalog/names': () => groups(4, HANAKO),
+    'GET /home': () => json({ latest: [], chart: [] }),
+    'GET /titles/A': () =>
+      json({ title: { ...summary('A'), studio: null, director: null, genres: [], stills: [], episodes: [] } }),
+    'POST /titles/summaries': summaries(new Map(POOL.map((t) => [t.id, summary(t.id, { cast: [...t.cast] })]))),
+    'POST /titles/A/similar/more': () => json({ items: [], hasMore: false }),
+  };
+
+  beforeEach(() => setLocale('zh-CN'));
+  afterEach(() => setLocale(DEFAULT_LOCALE));
+
+  it('asks since the revision it holds, keeps that when nothing is newer, and tells the screens', async () => {
+    const answers = [
+      groups(4, HANAKO),
+      json({ revision: 4, unchanged: true }),
+      groups(6, HANAKO, STUDIO),
+      // Older than what is held.
+      groups(5),
+    ];
+    const { api, seen } = make({ 'GET /catalog/names': () => answers.shift()! });
+    expect(await api.getNames()).toEqual({ revision: 4, groups: [HANAKO] });
+    expect(sameName('person', '山田花子', 'Hanako Yamada')).toBe(true);
+    expect(await api.getNames()).toEqual({ revision: 4, groups: [HANAKO] });
+    expect(await api.getNames()).toEqual({ revision: 6, groups: [HANAKO, STUDIO] });
+    expect(sameName('studio', '片商一', 'Studio One')).toBe(true);
+    expect(await api.getNames()).toEqual({ revision: 6, groups: [HANAKO, STUDIO] });
+    expect(sameName('studio', '片商一', 'Studio One')).toBe(true);
+    expect(seen.map((r) => r.query.get('since'))).toEqual([null, '4', '4', '6']);
+  });
+
+  it('knows of none with a backend from before the route, and works without', async () => {
+    const { 'GET /catalog/names': _, ...older } = routes;
+    const { api } = make(older);
+    expect(await api.getNames()).toEqual({ revision: 0, groups: [] });
+    const signals: UserSignals = { ...nobody, follows: [{ kind: 'person', name: '山田花子' }] };
+    const feed = await api.getHomeFeed({ kind: 'live-action', signals });
+    expect(feed.fromFollows.map((entry) => entry.title.id)).toEqual(['A']);
+    expect((await api.getTitle('A'))?.similar).toEqual([]);
+    expect((await api.interpretRequest('山田花子')).tokens).toEqual([{ type: 'person', value: '山田花子' }]);
+  });
+
+  it('says so when it could not ask, and Home goes on with what is held', async () => {
+    let up = true;
+    const { api } = make({
+      ...routes,
+      'GET /catalog/names': () => (up ? groups(4, HANAKO) : envelope(503, 'UNAVAILABLE')),
+    });
+    await api.getNames();
+    up = false;
+    await expect(api.getNames()).rejects.toMatchObject({ code: 'unavailable' });
+    const signals: UserSignals = { ...nobody, follows: [{ kind: 'person', name: '山田花子' }] };
+    const feed = await api.getHomeFeed({ kind: 'live-action', signals });
+    expect(feed.fromFollows.map((entry) => entry.title.id)).toEqual(['B', 'A']);
+  });
+
+  it('refuses an answer that is not one', async () => {
+    const answers: unknown[] = [
+      {},
+      { revision: -1, unchanged: true },
+      { revision: 1, unchanged: false },
+      { revision: 1, unchanged: false, groups: ['山田花子'] },
+      { revision: 1, unchanged: false, groups: [{ kind: 'person' }] },
+      { revision: 1, unchanged: false, groups: [{ kind: 'person', names: ['山田花子', 1] }] },
+      { revision: 1, unchanged: false, groups: [{ kind: 'somebody', names: ['山田花子', 'Hanako Yamada'] }] },
+    ];
+    const { api } = make({ 'GET /catalog/names': () => json(answers.shift()) });
+    while (answers.length > 0) await expect(api.getNames()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(sameName('person', '山田花子', 'Hanako Yamada')).toBe(false);
+  });
+
+  it('is asked for once by callers at the same time, along with what they wait for anyway', async () => {
+    let answer = () => {};
+    const open = new Promise<void>((resolve) => (answer = resolve));
+    const held = Object.fromEntries(
+      Object.entries(routes).map(([route, handler]) => [route, (r: Seen) => open.then(() => handler(r))]),
+    );
+    const { api, seen } = make(held);
+    const both = Promise.all([api.getHomeFeed({ kind: 'live-action', signals: nobody }), api.getNames()]);
+    await vi.waitFor(() => expect(seen.length).toBeGreaterThanOrEqual(3));
+    // Nothing has answered: no request waits for another one.
+    expect(seen.map((r) => r.path).sort()).toEqual(['/catalog/features', '/catalog/names', '/home']);
+    answer();
+    await both;
+    expect(seen.filter((r) => r.path === '/catalog/names')).toHaveLength(1);
+  });
+
+  it('makes Home the same for either name, with each release once', async () => {
+    const { api } = make(routes);
+    const names = ['Hanako Yamada', '山田花子'];
+    const homes = await Promise.all(
+      [names, names.slice(0, 1), names.slice(1)].map((followed) =>
+        api.getHomeFeed({
+          kind: 'live-action',
+          signals: { ...nobody, follows: followed.map((name) => ({ kind: 'person', name })) },
+        }),
+      ),
+    );
+    for (const home of homes) {
+      expect(home.fromFollows.map((entry) => entry.title.id)).toEqual(['B', 'A']);
+      expect(home.recommendations.map((entry) => entry.title.id).sort()).toEqual(['A', 'B']);
+      for (const { reason } of home.recommendations) expect(reason).toMatchObject({ name: '山田花子' });
+    }
+    // Under the first of the two follows.
+    expect(homes[0]!.fromFollows.map((entry) => entry.follow.name)).toEqual(['Hanako Yamada', 'Hanako Yamada']);
+  });
+
+  it('finds titles with somebody under another name similar', async () => {
+    const { api } = make(routes);
+    const shared = { kind: 'sameCast', name: '山田花子' };
+    const title = await api.getTitle('A');
+    expect(title?.similar.map((entry) => [entry.title.id, entry.reason])).toEqual([['B', shared]]);
+    const more = await make(routes).api.getMoreSimilar({ id: 'A', kind: 'live-action', exclude: [] });
+    expect(more.items.map((entry) => [entry.title.id, entry.reason])).toEqual([['B', shared]]);
+  });
+
+  it('reads a request with what is known at the moment, in the language of the moment', async () => {
+    const known = [groups(4), groups(5, HANAKO)];
+    const { api } = make({
+      ...routes,
+      'GET /catalog/vocabulary': ({ query }) =>
+        json(query.has('since') ? { revision: vocabulary.revision, unchanged: true } : vocabulary),
+      'GET /catalog/names': () => known.shift() ?? json({ revision: 5, unchanged: true }),
+    });
+    const read = async () => (await api.interpretRequest('Hanako Yamada、山田花子')).tokens;
+    expect(await read()).toHaveLength(2);
+    // Only which names belong together has changed.
+    expect(await read()).toEqual([{ type: 'person', value: '山田花子' }]);
+    setLocale('en');
+    expect(await read()).toEqual([{ type: 'person', value: 'Hanako Yamada' }]);
   });
 });
 

@@ -15,6 +15,7 @@ import {
   type TitleSummary,
 } from '../types';
 import type { MockContext } from './context';
+import { hasName, namesOfAll } from './names';
 import { markChallenged } from './system';
 
 /** Titles on the sources' own front pages: the newest of the catalogue. */
@@ -34,6 +35,7 @@ export function createCatalogMock(
   | 'getMoreSimilar'
   | 'getTitles'
   | 'getStreams'
+  | 'getNames'
 > {
   // One recommender per content kind, built from the fixtures the first time it is needed.
   const recommenders = recommenderCache();
@@ -57,13 +59,14 @@ export function createCatalogMock(
   /** Whether the installed sources describe titles of `kind` at all: none installed, nothing to rank or list. */
   const pooled = (kind: ContentKind) => ctx.pool(kind).length > 0;
 
-  const similarTo = (record: TitleRecord, hidden: readonly string[], limit = SIMILAR_LIMIT): Recommendation[] =>
-    pooled(record.kind)
-      ? similarTitles(recommenderFor(record.kind), record.id, hidden, limit).flatMap((similar) => {
-          const title = ctx.summary(similar.id);
-          return title ? [{ title, reason: similar.reason }] : [];
-        })
-      : [];
+  const similarTo = (record: TitleRecord, hidden: readonly string[], limit = SIMILAR_LIMIT): Recommendation[] => {
+    if (!pooled(record.kind)) return [];
+    ctx.shareNames();
+    return similarTitles(recommenderFor(record.kind), record.id, hidden, limit).flatMap((similar) => {
+      const title = ctx.summary(similar.id);
+      return title ? [{ title, reason: similar.reason }] : [];
+    });
+  };
 
   /** Video sources that are on and that this build can load: the ones a request for streams asks. */
   const videoSources = () =>
@@ -83,7 +86,7 @@ export function createCatalogMock(
     if (videoSources().length === 0 || ctx.state.challenge) return [];
     return ctx
       .pool(kind)
-      .filter((record) => !hidden.includes(record.id) && (!category || record.genres.includes(category)))
+      .filter((record) => !hidden.includes(record.id) && (!category || hasName(ctx, record, 'genre', category)))
       .sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '') || a.id.localeCompare(b.id))
       .slice(0, limit)
       .map(toSummary);
@@ -103,6 +106,7 @@ export function createCatalogMock(
       if (!ctx.kinds.includes(kind) || !pooled(kind)) {
         return ctx.reply({ recommendations: [], fromFollows: [], chart: [], latest: [] });
       }
+      ctx.shareNames();
       const feed = FEEDS[kind];
       // The weekly chart stands in for a metadata source's ranking: the library fills a short list from it.
       const chart =
@@ -117,9 +121,8 @@ export function createCatalogMock(
       const recommendations = toRecommendations(ranked, ctx.summary);
       const fromFollows = feed.fromFollows.flatMap((entry) => {
         const title = ctx.summary(entry.id);
-        return title && signals.follows.some((f) => sameFollow(f, entry.follow))
-          ? [{ title, follow: entry.follow }]
-          : [];
+        const follow = signals.follows.find((f) => sameFollow(f, entry.follow));
+        return title && follow ? [{ title, follow }] : [];
       });
       const latest = latestOf(kind, signals.hidden ?? [], category);
       const nextCursor = paged && latest.length > 0 ? `${LATEST_LIMIT}:${category ?? ''}` : undefined;
@@ -143,26 +146,24 @@ export function createCatalogMock(
       }
       const pool = ctx.pool(kind);
       const todayHot = latestOf(kind, []).slice(0, 6);
-      const genres = [...new Set(pool.flatMap((record) => record.genres))].slice(0, 4);
-      const shelves: HomeShelfSection[] = genres
-        .map((genre) => ({
+      const shelves: HomeShelfSection[] = namesOfAll(ctx, pool, 'genre')
+        .slice(0, 4)
+        .map(({ name: genre }) => ({
           id: `cat:${genre}`,
           title: genre,
           kind: 'category' as const,
           key: genre,
           titles: pool
-            .filter((record) => record.genres.includes(genre))
+            .filter((record) => hasName(ctx, record, 'genre', genre))
             .slice(0, PAGE_LIMIT)
             .map(toSummary),
           ...(paged ? { nextCursor: `0:${genre}` } : {}),
         }))
         .filter((shelf) => shelf.titles.length > 0);
-      const titlesOf = new Map<string, number>();
-      for (const { studio } of pool) if (studio) titlesOf.set(studio, (titlesOf.get(studio) ?? 0) + 1);
-      const studios = [...titlesOf]
-        .sort(([, a], [, b]) => b - a)
+      const studios = namesOfAll(ctx, pool, 'studio')
+        .sort((a, b) => b.titles - a.titles)
         .slice(0, 10)
-        .map(([studio]) => studio);
+        .map(({ name }) => name);
       return ctx.reply({ todayHot, shelves, studios });
     },
 
@@ -191,6 +192,11 @@ export function createCatalogMock(
         items: allRest.slice(0, limit),
         hasMore: allRest.length > limit,
       });
+    },
+
+    getNames() {
+      ctx.shareNames();
+      return ctx.reply(ctx.state.names);
     },
 
     getTitles: (ids) =>

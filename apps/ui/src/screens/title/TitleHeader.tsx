@@ -6,9 +6,10 @@ import { MetaLine } from '../../components/MetaLine';
 import { Skeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { encodeTokens } from '../../data/filters';
+import { uniqueNames } from '../../data/names';
 import type { FilterToken, FollowKind, TitleDetail, TitleSummary } from '../../data/types';
 import { t, tKind } from '../../i18n';
-import { genreLabel, localizeContentText } from '../../i18n/content';
+import { followLabel } from '../../i18n/content';
 import { formatDate, formatEpisode, formatRuntime, titleDisplayLang, titleName } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { useCompact } from '../../lib/hooks';
@@ -44,6 +45,8 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
   const compact = useCompact();
   const favourite = isFavourite(state, title.id);
   const { kind } = title;
+  const cast = uniqueNames('person', title.cast);
+  const genres = uniqueNames('genre', title.genres);
 
   const episode = target.episode ? formatEpisode(target.episode) : null;
   const resuming = target.resumeMs !== null;
@@ -61,26 +64,26 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
         {(compact ? hasCredits(title) : hasFacts(title)) && (
           <div className={styles.facts}>
             <dl className={styles.factRow}>
-              {title.cast.length > 0 && (
-                <Fact label={tKind('meta.cast', kind)} wide={title.cast.length > 1}>
-                  {title.cast.map((person) => (
-                    <Followable key={person} kind="person" name={person} label={localizeContentText(person)} title={title} />
+              {cast.length > 0 && (
+                <Fact label={tKind('meta.cast', kind)} wide={cast.length > 1}>
+                  {cast.map((person) => (
+                    <Followable key={person} kind="person" name={person} title={title} />
                   ))}
                 </Fact>
               )}
               {title.series && (
                 <Fact label={t('meta.series')}>
-                  <Followable kind="series" name={title.series} label={localizeContentText(title.series)} title={title} />
+                  <Followable kind="series" name={title.series} title={title} />
                 </Fact>
               )}
               {title.studio && (
                 <Fact label={tKind('meta.studio', kind)}>
-                  <Followable kind="studio" name={title.studio} label={localizeContentText(title.studio)} title={title} />
+                  <Followable kind="studio" name={title.studio} title={title} />
                 </Fact>
               )}
               {title.director && (
                 <Fact label={tKind('meta.director', kind)}>
-                  <Followable kind="director" name={title.director} label={localizeContentText(title.director)} title={title} />
+                  <Followable kind="director" name={title.director} title={title} />
                 </Fact>
               )}
             </dl>
@@ -96,15 +99,14 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
                   {formatRuntime(title.runtimeMinutes)}
                 </Fact>
               )}
-              {title.genres.length > 0 && (
-                <Fact label={t('title.genres')} wide={title.genres.length > 2}>
+              {genres.length > 0 && (
+                <Fact label={t('title.genres')} wide={genres.length > 2}>
                   <span className={styles.genres}>
-                    {title.genres.map((genre) => (
+                    {genres.map((genre) => (
                       <Followable
                         key={genre}
                         kind="genre"
                         name={genre}
-                        label={genreLabel(genre)}
                         title={title}
                         className={styles.genre}
                         // Up to twenty of them: on a phone the names alone, and Find offers to follow the one opened.
@@ -302,20 +304,18 @@ function FindLink({ token, children }: { token: FilterToken; children: ReactNode
 function Followable({
   kind,
   name,
-  label,
   title,
   className,
   followable = true,
 }: {
   kind: FollowKind;
   name: string;
-  label?: string;
   title: TitleDetail;
   className?: string;
   /** False: the name alone. */
   followable?: boolean;
 }) {
-  const displayName = label ?? name;
+  const label = followLabel(kind, name);
   const store = useUserStore();
   const state = useUserState();
   const toast = useToast();
@@ -324,19 +324,19 @@ function Followable({
   const following = isFollowing(state, { kind, name });
   return (
     <span className={cx(styles.followable, className)}>
-      <FindLink token={{ type: kind, value: name }}>{displayName}</FindLink>
+      <FindLink token={{ type: kind, value: name }}>{label}</FindLink>
       {followable && (
         <IconButton
           variant="plain"
           size={compact ? 'md' : 'sm'}
           className={cx(styles.followBtn, following && styles.followBtnActive)}
           icon={following ? 'check' : 'plus'}
-          label={t(following ? 'title.unfollow' : 'title.follow', { name: displayName })}
+          label={t(following ? 'title.unfollow' : 'title.follow', { name: label })}
           pressed={following}
           pressedLook="glyph"
           onClick={() => {
             store.setFollowing({ kind, name, contentKind: title.kind }, !following);
-            toast(t(following ? 'title.unfollowed' : 'title.followed', { name: displayName }));
+            toast(t(following ? 'title.unfollowed' : 'title.followed', { name: label }));
           }}
         />
       )}

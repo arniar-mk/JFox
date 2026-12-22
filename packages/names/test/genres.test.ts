@@ -6,6 +6,9 @@ describe('the genre table', () => {
     for (const label of ['制服诱惑', '制服誘惑', 'Uniform', 'uniform', 'UNIFORM'])
       expect(genreConcept(label)).toBe('uniform');
     expect(genreConcept('水着')).toBe(genreConcept('泳装'));
+    // What Taiwan calls them.
+    expect(genreConcept('高畫質')).toBe(genreConcept('高清'));
+    expect(genreConcept('錄影')).toBe(genreConcept('录像'));
     expect(genreConcept('uncensored-leak')).toBe(genreConcept('無碼流出'));
     expect(genreConcept('Uncensored')).not.toBe(genreConcept('Uncensored Leak'));
   });

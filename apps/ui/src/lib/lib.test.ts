@@ -2,11 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { backdropBackground, capLuminance, coverBackground } from './cover';
 import { cx } from './cx';
 import { createRandom, hashString } from './random';
+import { firstOfEach } from './unique';
 
 describe('cx', () => {
   it('joins truthy class names', () => {
     expect(cx('a', false, null, undefined, '', 'b')).toBe('a b');
     expect(cx()).toBe('');
+  });
+});
+
+describe('firstOfEach', () => {
+  it('keeps the first item of each key where it is', () => {
+    expect(firstOfEach(['a1', 'b1', 'a2', 'c1', 'b2'], (item) => item[0]!)).toEqual(['a1', 'b1', 'c1']);
+  });
+
+  it('is the list itself when nothing is there twice', () => {
+    const items = ['a1', 'b1'];
+    expect(firstOfEach(items, (item) => item)).toBe(items);
   });
 });
 

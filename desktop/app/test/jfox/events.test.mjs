@@ -1,8 +1,9 @@
-// R24, the change events (spec M8 2.3): one stream, `retry`, a change per topic, the
-// keep-alive comment, the JFox policy on a hijacked reply, allowed while locked, and
-// ended when the backend stops.
+// R24, the change events (spec M8 2.3): one stream, `retry`, a change per topic, one
+// `names` for many names, the keep-alive comment, the JFox policy on a hijacked reply,
+// allowed while locked, and ended when the backend stops.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
+import { NAMES_QUIET_MS } from '../../dist/jfox/service.js';
 import { JFOX_CSP } from '../../dist/shell-hooks.js';
 import { installFromMock, jfoxClient } from './client.mjs';
 import { startTestBackend } from './harness.mjs';
@@ -35,8 +36,12 @@ function reader(response) {
   };
 }
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 describe('R24: change events', () => {
   let t, api;
+  /** A source shows somebody's page under a name. */
+  const learn = (page, label) => t.backend.jfox.entities.recordTaxonomyBatch([{ kind: 'person', label, source: 'jfoxmock', category: '/actresses/' + page }]);
   before(async () => {
     t = await startTestBackend({ jfox: { keepAliveMs: 100 } });
     api = jfoxClient(t.origin, t.gate);
@@ -67,6 +72,22 @@ describe('R24: change events', () => {
     await events.until((text) => text.includes('event: change\ndata: {"topic":"app-lock"}\n\n'));
   });
 
+  test('names that turn out to belong together arrive as one change event for all of them', async () => {
+    const told = () => events.text().split('data: {"topic":"names"}').length - 1;
+    for (let page = 1; page <= 5; page++) learn(page, '演员' + page);
+    await wait(NAMES_QUIET_MS * 2);
+    assert.equal(told(), 0, 'a name on its own says nothing new about any other');
+    for (let page = 1; page <= 5; page++) {
+      learn(page, 'Performer ' + 'ABCDE'[page - 1]);
+      await wait(NAMES_QUIET_MS / 10);
+    }
+    await events.until(() => told() > 0);
+    await wait(NAMES_QUIET_MS * 2);
+    assert.equal(told(), 1);
+    learn(1, 'Performer F');
+    await events.until(() => told() === 2);
+  });
+
   test('allowed while the app is locked', async () => {
     await api.post('/api/v1/jfox/lock/lock', {});
     const second = await api.send('GET', '/api/v1/jfox/events');
@@ -86,11 +107,16 @@ describe('R24: change events', () => {
   });
 
   test('every open stream is ended when the backend stops, and the stop does not wait for them', async () => {
+    const late = [];
+    learn(2, 'Performer G');
+    t.backend.jfox.events.listen((topic) => late.push(topic));
     const started = Date.now();
     await t.backend.stop();
     assert.ok(Date.now() - started < 5000);
     await events.ended;
     assert.equal(events.done(), true);
     assert.equal(t.backend.jfox.events.open, 0);
+    await wait(NAMES_QUIET_MS * 2);
+    assert.ok(!late.includes('names'), 'nothing is told about names once it has stopped');
   });
 });

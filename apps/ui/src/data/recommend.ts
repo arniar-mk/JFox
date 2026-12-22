@@ -6,7 +6,9 @@ import {
   type Signals,
   type TitleFeatures,
 } from '@jfox/recommend';
-import type { RecommendationReason, TitleRef, UserSignals } from './types';
+import { getLocale } from '../i18n';
+import { nameKey, nameOf, namesOf, namesVersion } from './names';
+import type { FollowKind, RecommendationReason, TitleRef, UserSignals } from './types';
 
 /*
  * Recommendations through @jfox/recommend, and the library's structured
@@ -78,15 +80,77 @@ export function similarityReason(feature: SharedFeature): RecommendationReason {
 }
 
 /**
+ * One way to write each person (series, director, studio, genre), whichever of
+ * their names is given, and never the same for two: the name in the interface's
+ * language where several are known, else the first one given. Two genres may be
+ * one word in a language; the one it does not stand for keeps the name given.
+ */
+function writer(kind: FollowKind): (name: string) => string {
+  const byKey = new Map<string, string>();
+  // Thousands of titles share their names: most are looked up here alone.
+  const byName = new Map<string, string>();
+  return (name) => {
+    let written = byName.get(name);
+    if (written === undefined) {
+      const key = nameKey(kind, name);
+      written = byKey.get(key);
+      if (written === undefined) {
+        const shown = nameOf(kind, name);
+        written = namesOf(kind, name).length > 1 && nameKey(kind, shown) === key ? shown : name;
+        byKey.set(key, written);
+      }
+      byName.set(name, written);
+    }
+    return written;
+  };
+}
+
+/**
+ * The library's recommender, for which every name of one person is the same.
+ * It compares names as text, so each is written one way, in the titles and in
+ * the follows. That is also the name its reasons give.
+ */
+function recommenderOf(titles: readonly TitleFeatures[]): Recommender {
+  const write = {
+    person: writer('person'),
+    series: writer('series'),
+    director: writer('director'),
+    studio: writer('studio'),
+    genre: writer('genre'),
+  };
+  const library = createRecommender(
+    titles.map((title) => ({
+      id: title.id,
+      cast: title.cast?.map((name) => write.person(name)),
+      series: title.series && write.series(title.series),
+      studio: title.studio && write.studio(title.studio),
+      director: title.director && write.director(title.director),
+      genres: title.genres?.map((name) => write.genre(name)),
+    })),
+  );
+  const read = (signals: Signals): Signals => ({
+    ...signals,
+    follows: signals.follows?.map(({ kind, name }) => ({ kind, name: write[kind](name) })),
+  });
+  return {
+    ...library,
+    recommend: (signals, options) => library.recommend(read(signals), options),
+    explain: (signals, id, options) => library.explain(read(signals), id, options),
+  };
+}
+
+/**
  * One recommender per set of titles (a content kind), kept while the set is
  * the same: building it costs a few milliseconds for thousands of titles,
- * ranking about one. `key` names the set (its ids).
+ * ranking about one. `key` names the set (its ids). One built before a name
+ * became known, or for another language, is replaced.
  */
 export function recommenderCache(): (key: string, titles: () => readonly TitleFeatures[]) => Recommender {
-  const built = new Map<string, Recommender>();
+  const built = new Map<string, { readonly names: string; readonly recommender: Recommender }>();
   return (key, titles) => {
-    let recommender = built.get(key);
-    if (!recommender) built.set(key, (recommender = createRecommender(titles())));
-    return recommender;
+    const names = `${namesVersion()}:${getLocale()}`;
+    let held = built.get(key);
+    if (held?.names !== names) built.set(key, (held = { names, recommender: recommenderOf(titles()) }));
+    return held.recommender;
   };
 }

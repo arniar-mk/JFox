@@ -1,7 +1,9 @@
 import { createRecommender, type Reason } from '@jfox/recommend';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setLocale } from '../i18n';
+import { setNames } from './names';
 import { recommenderCache, similarityReason, tasteReason, toSignals } from './recommend';
-import type { TitleRef } from './types';
+import type { TitleRef, UserSignals } from './types';
 
 const ref = (id: string): TitleRef => ({ id, code: id, name: { zh: id } });
 const refOf = (id: string) => (id === 'gone' ? null : ref(id));
@@ -125,5 +127,93 @@ describe('the recommender cache', () => {
     expect(cache('animation', titles)).not.toBe(first);
     expect(built).toBe(2);
     expect(first.size).toBe(2);
+  });
+});
+
+describe('a recommender over titles that name one person in several ways', () => {
+  const groups = [
+    { kind: 'person', names: ['山田花子', 'Hanako Yamada'] },
+    { kind: 'studio', names: ['片商一', 'Studio One'] },
+  ] as const;
+  const titles = [
+    { id: 'A', cast: ['山田花子'], studio: '片商一', genres: ['剧情'] },
+    { id: 'B', cast: ['Hanako Yamada', '佐藤'], studio: '片商二', genres: ['旅行'] },
+    { id: 'C', cast: ['演员甲'], studio: 'Studio One', genres: ['Drama'] },
+    { id: 'D', cast: ['演员乙'], studio: '片商二', genres: ['温泉'] },
+  ];
+  const cache = recommenderCache();
+  const recommender = () => cache('live-action', () => titles);
+  const following = (kind: 'person' | 'studio' | 'genre', name: string): UserSignals => ({
+    favourites: [],
+    follows: [{ kind, name }],
+    watched: [],
+    inProgress: [],
+  });
+  const recommended = (signals: UserSignals) =>
+    recommender()
+      .recommend(toSignals(signals))
+      .items.map((item) => item.id)
+      .sort();
+
+  beforeEach(() => {
+    setLocale('zh-CN');
+    setNames(groups);
+  });
+  afterEach(() => setNames([]));
+
+  it('gives the same for a follow under either name', () => {
+    expect(recommended(following('person', '山田花子'))).toEqual(['A', 'B']);
+    expect(recommended(following('person', 'Hanako Yamada'))).toEqual(['A', 'B']);
+    expect(recommended(following('studio', 'Studio One'))).toEqual(['A', 'C']);
+    expect(recommended(following('genre', 'drama'))).toEqual(['A', 'C']);
+  });
+
+  it('finds what titles have in common, and names it in the interface’s language', () => {
+    const inCommon = (id: string) => {
+      const similar = recommender()
+        .similarTo('A')
+        .find((other) => other.id === id);
+      return similar && [similar.reason, ...similar.also];
+    };
+    expect(inCommon('B')).toEqual([{ kind: 'samePerson', name: '山田花子' }]);
+    expect(inCommon('C')).toEqual([
+      { kind: 'sharedGenres', genres: ['剧情'] },
+      { kind: 'sameStudio', name: '片商一' },
+    ]);
+    expect(inCommon('D')).toBeUndefined();
+    setLocale('en');
+    expect(inCommon('B')).toEqual([{ kind: 'samePerson', name: 'Hanako Yamada' }]);
+    const { items } = recommender().recommend(toSignals(following('person', '山田花子')));
+    expect(items[0]!.reason).toEqual({ kind: 'followedPerson', name: 'Hanako Yamada' });
+  });
+
+  it('keeps two genres apart that are one word in a language', () => {
+    setNames([
+      { kind: 'genre', names: ['企划', 'Series Project'] },
+      { kind: 'genre', names: ['特别篇', 'Special'] },
+    ]);
+    setLocale('es');
+    const genres = ['企划', 'Series Project', '特别篇', 'Special'].map((genre) => ({ id: genre, genres: [genre] }));
+    const like = (id: string) =>
+      recommenderCache()('live-action', () => genres)
+        .similarTo(id)
+        .map((similar) => similar.id);
+    expect(like('企划')).toEqual(['Series Project']);
+    expect(like('Special')).toEqual(['特别篇']);
+  });
+
+  it('is not the one built before a name became known', () => {
+    setNames([]);
+    const before = recommender();
+    expect(before.similarTo('A').map((similar) => similar.id)).toEqual(['C']);
+    expect(recommender()).toBe(before);
+    setNames(groups);
+    expect(recommender()).not.toBe(before);
+    expect(
+      recommender()
+        .similarTo('A')
+        .map((similar) => similar.id)
+        .sort(),
+    ).toEqual(['B', 'C']);
   });
 });

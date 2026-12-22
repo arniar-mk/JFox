@@ -5,7 +5,7 @@ import { readAs } from './variants';
 const SEPARATORS = /[\s·・･　]+/g;
 const NOT_IN_A_BRAND = /[^\p{L}\p{N}]+/gu;
 const BETWEEN_WORDS = /[\s·・･　\-_/&,，、.]+/g;
-const IN_BRACKETS = /[（(]([^()（）]+)[）)]/g;
+const BETWEEN_NAMES = /[、,/;]/;
 const ONLY_A_NUMBER = /^[\d\s./:-]+$/;
 
 /** Width, case and kana made alike, `々` written out, and each character read as its base form. */
@@ -44,9 +44,9 @@ export function cleanName(raw: string): string {
 }
 
 /**
- * The names in one label. Of a person, what stands in brackets is another
- * name (`山田花子 (山田はな)`), the main one first; a number there is not. For
- * everything else brackets are part of the name (`続き (特別編)`).
+ * The names in one label. Of a person, what stands in brackets are other
+ * names (`山田花子 (山田はな、花)`), the main one first; a number there is not.
+ * For everything else brackets are part of the name (`続き (特別編)`).
  */
 export function nameParts(kind: NameKind, label: string): string[] {
   const whole = cleanName(label);
@@ -57,12 +57,17 @@ export function nameParts(kind: NameKind, label: string): string[] {
     const part = value.trim().replace(/\s+/g, ' ');
     if (part && !ONLY_A_NUMBER.test(part) && !parts.includes(part)) parts.push(part);
   };
-  const others: string[] = [];
-  const main = whole.replace(IN_BRACKETS, (_label, inner: string) => {
-    others.push(inner);
-    return ' ';
-  });
-  add(main);
-  others.forEach(add);
+  let main = '';
+  let others = '';
+  let depth = 0;
+  for (const character of whole) {
+    if (character === '(' || character === ')') {
+      depth = Math.max(0, depth + (character === '(' ? 1 : -1));
+      main += ' ';
+      others += ',';
+    } else if (depth) others += character;
+    else main += character;
+  }
+  [main, ...others.split(BETWEEN_NAMES)].forEach(add);
   return parts.length ? parts : [whole];
 }
