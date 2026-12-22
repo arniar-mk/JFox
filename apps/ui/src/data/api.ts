@@ -12,6 +12,7 @@ import type {
   HomeLatestPage,
   HomeShelves,
   Interpretation,
+  KnownNames,
   NetworkConfig,
   PhoneAccess,
   PlayableRef,
@@ -106,6 +107,12 @@ export interface Api {
    * source that could play it asks for verification.
    */
   getStreams(ref: PlayableRef): Promise<Stream[]>;
+
+  /**
+   * Which names the sources use for one person, series, director, studio or
+   * genre. Learnt as titles are read, so it grows: `watch('names')`.
+   */
+  getNames?(): Promise<KnownNames>;
 
   /* Search */
 

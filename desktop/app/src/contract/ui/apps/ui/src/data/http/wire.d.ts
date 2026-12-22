@@ -1,5 +1,5 @@
 import type { SubtitlePackage } from '../../../../../packages/subtitle-core/src/index.js';
-import type { ActressListPage, ApiTopic, AppLockStatus, AppUpdate, Catalog, ChartEntry, ContentKind, FacetSearchResult, HomeFeedChannel, HomeShelves, NetworkConfig, PhoneAccess, PlayableRef, RepositoryCheck, SearchFacets, SharedUserState, Source, Stream, SubtitleImportResult, SubtitleLibraryStatus, SubtitleSearchResult, TitleDetail, TitleQuery, TitleSearchResult, TitleSummary, UserStateSaved } from '../types/index.js';
+import type { ActressListPage, ApiTopic, AppLockStatus, AppUpdate, Catalog, ChartEntry, ContentKind, FacetSearchResult, HomeFeedChannel, HomeShelves, NameGroup, NetworkConfig, PhoneAccess, PlayableRef, RepositoryCheck, SearchFacets, SharedUserState, Source, Stream, SubtitleImportResult, SubtitleLibraryStatus, SubtitleSearchResult, TitleDetail, TitleQuery, TitleSearchResult, TitleSummary, UserStateSaved } from '../types/index.js';
 export interface ErrorEnvelope {
     readonly error: {
         readonly code: string;
@@ -59,6 +59,14 @@ export type VocabularyResponse = {
 export type FacetsResponse = SearchFacets;
 export type FacetSearchResponse = FacetSearchResult;
 export type ActressesResponse = ActressListPage;
+export type NamesResponse = {
+    readonly revision: number;
+    readonly unchanged: true;
+} | {
+    readonly revision: number;
+    readonly unchanged: false;
+    readonly groups: readonly NameGroup[];
+};
 export interface HomeResponse {
     readonly latest: readonly TitleSummary[];
     readonly chart: readonly ChartEntry[];

@@ -8,7 +8,7 @@ a package built on Electron's own Chromium (milestone M6).
 Licence: AGPL-3.0-only (`LICENSE`). What comes from where: `NOTICE` and `UPSTREAM.lock.json`.
 
 This folder is its own pnpm workspace. It shares nothing with the workspace at the
-repository root (`apps/ui`, `packages/subtitle-core`): **never run `pnpm install` at the
+repository root (`apps/ui`, `packages/*`): **never run `pnpm install` at the
 repository root from here, and never edit those folders from here.**
 
 ## Layout
@@ -74,7 +74,7 @@ Run them in `desktop/`.
 | `pnpm electron-node <script> [args]` | Runs any script on that Node. No window is opened. The Electron child runs in a process group of its own: SIGINT, SIGTERM and SIGHUP sent to the wrapper (by a terminal, pnpm, CI or a harness that knows only its pid) are passed on once, whatever still runs 10 s later (`$JFOX_STOP_GRACE_MS`) is killed, and when the script has ended anything it left behind is stopped and named; a script that exits 0 but left a process behind ends with 1. The exit code is the script's, or 128 + the signal number. |
 | `pnpm check:runner` | Starts upstream's plugin runner from the Electron binary running as Node and inspects `test/fixtures/trivial-plugin.js`. Opens no window. |
 | `pnpm build:packages` | Builds JFox's own TypeScript packages with tsc (`packages/core/src` to `dist`). Needs `pnpm build:backend` first. `pnpm typecheck:packages` checks without writing. |
-| `pnpm build:shared` | Bundles the repository's `@jfox/codes` and `@jfox/subtitle-core` for the backend into `app/shared/` (esbuild, declarations beside them, the SHA-256 of each bundle). `pnpm verify`, `pnpm test:app` and `pnpm release:mac` run it themselves. |
+| `pnpm build:shared` | Bundles the repository's `@jfox/codes`, `@jfox/names` and `@jfox/subtitle-core` for the backend into `app/shared/` (esbuild, declarations beside them, the SHA-256 of each bundle). `pnpm verify`, `pnpm test:app` and `pnpm release:mac` run it themselves. |
 | `pnpm contract:snapshot`, `pnpm check:contract` | Regenerate, or compare byte for byte, the declarations of the UI's contract in `app/src/contract/ui` (the client package's tool, `scripts/contract-snapshot.mjs`). A changed UI type fails the check. |
 | `pnpm test:jfox` | The tests of JFox's own routes and title service (milestone M8) against the mock source, on Electron's Node; scoped like `test:core`. See "JFox's own routes" below. |
 | `pnpm test:conformance` | The client package's Api conformance suite on `HttpApi` against the backend and the mock (`app/test/conformance/run.mjs`). |
@@ -306,8 +306,8 @@ through, JFox answers with its own.
 | `titles.ts`, `store.ts`, `health.ts` | | `<userData>/jfox.sqlite`: the title index (codes from `@jfox/codes` as identity, superseded ids keep resolving), the change log, source health, the lock |
 
 `/__jfox/env.json` (`{"backend":"jfox","version":1}`) and the hls.js files are static files
-of every build. `@jfox/codes` and `@jfox/subtitle-core` come from `app/shared/`
-(`pnpm build:shared`, git-ignored).
+of every build. `@jfox/codes`, `@jfox/names` and `@jfox/subtitle-core` come from
+`app/shared/` (`pnpm build:shared`, git-ignored).
 
 `pnpm test:jfox` runs `app/test/jfox/*.test.mjs` under Electron-as-Node: each file starts the
 backend (`app/dist/backend.js`) with the mock source on route P (`harness.mjs`, whose

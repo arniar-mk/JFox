@@ -87,7 +87,7 @@ export interface AppUpdate {
     readonly checkedAt: string | null;
     readonly automatic: boolean;
 }
-export type ApiTopic = 'subtitle-library' | 'sources' | 'phone-access' | 'app-lock' | 'update' | 'user-state';
+export type ApiTopic = 'subtitle-library' | 'sources' | 'phone-access' | 'app-lock' | 'update' | 'user-state' | 'names';
 export interface SharedUserState {
     readonly revision: number;
     readonly state?: Readonly<Record<string, unknown>> | null;

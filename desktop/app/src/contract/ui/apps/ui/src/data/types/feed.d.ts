@@ -5,7 +5,6 @@ export interface FollowTarget {
     readonly name: string;
     readonly contentKind?: ContentKind;
 }
-export declare function sameFollow(a: Pick<FollowTarget, 'kind' | 'name'>, b: Pick<FollowTarget, 'kind' | 'name'>): boolean;
 export interface UserSignals {
     readonly favourites: readonly string[];
     readonly follows: readonly FollowTarget[];

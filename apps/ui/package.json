@@ -12,6 +12,7 @@
   "dependencies": {
     "@jfox/align": "workspace:*",
     "@jfox/codes": "workspace:*",
+    "@jfox/names": "workspace:*",
     "@jfox/query": "workspace:*",
     "@jfox/recommend": "workspace:*",
     "@jfox/subtitle-core": "workspace:*",

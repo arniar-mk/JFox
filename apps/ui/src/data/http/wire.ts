@@ -16,6 +16,7 @@ import type {
   FacetSearchResult,
   HomeFeedChannel,
   HomeShelves,
+  NameGroup,
   NetworkConfig,
   PhoneAccess,
   PlayableRef,
@@ -114,6 +115,15 @@ export type FacetSearchResponse = FacetSearchResult;
 
 /** R3d GET /api/v1/jfox/actresses?q=&sort=&cursor=&limit= */
 export type ActressesResponse = ActressListPage;
+
+/**
+ * R3e GET /api/v1/jfox/catalog/names?since=
+ * Which names belong together. The same whatever language is asked for, so
+ * `since` holds across a change of it. Topic `names` says when to ask again.
+ */
+export type NamesResponse =
+  | { readonly revision: number; readonly unchanged: true }
+  | { readonly revision: number; readonly unchanged: false; readonly groups: readonly NameGroup[] };
 
 /** R4 GET /api/v1/jfox/home?kind=&feed=&category=&cursor= */
 export interface HomeResponse {

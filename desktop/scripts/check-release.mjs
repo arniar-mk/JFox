@@ -86,7 +86,7 @@ const asarFiles = new Set(
     .listPackage(join(resources, 'app.asar'), { isPack: false })
     .map((path) => path.replaceAll('\\', '/').replace(/^\//, '')),
 );
-const NEEDED = ['jfox/app/shared/codes/index.js', 'jfox/app/shared/codes/index.js.sha256', 'jfox/app/shared/subtitle-core/index.js', 'jfox/vendor/hls/hls.min.js', 'jfox/vendor/hls/hls.worker.js', 'jfox/vendor/hls/LICENSE'];
+const NEEDED = ['jfox/app/shared/codes/index.js', 'jfox/app/shared/codes/index.js.sha256', 'jfox/app/shared/names/index.js', 'jfox/app/shared/subtitle-core/index.js', 'jfox/vendor/hls/hls.min.js', 'jfox/vendor/hls/hls.worker.js', 'jfox/vendor/hls/LICENSE'];
 check('app.asar holds the shared libraries and hls.js\'s two files with its licence', NEEDED.every((path) => asarFiles.has(path)), NEEDED.filter((path) => !asarFiles.has(path)));
 check('app.asar does not hold the hls.js package', ![...asarFiles].some((path) => path.startsWith('jfox/node_modules/hls.js')), [...asarFiles].filter((path) => path.includes('node_modules/hls.js')).slice(0, 3));
 

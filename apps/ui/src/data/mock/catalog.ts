@@ -4,10 +4,10 @@ import { rankForUser, similarTitles, toRecommendations } from '../feed';
 import { toSummary, type TitleRecord } from '../fixtures/catalog';
 import { FEEDS } from '../fixtures/feed';
 import { buildInstalledStream, buildStreams, DEMO_SOURCE_IDS, UNSTREAMED_TITLE_IDS } from '../fixtures/system';
+import { sameFollow } from '../names';
 import { recommenderCache, SIMILAR_LIMIT } from '../recommend';
 import {
   playableKey,
-  sameFollow,
   type ContentKind,
   type HomeShelfSection,
   type Recommendation,

@@ -173,7 +173,7 @@ export interface AppUpdate {
 }
 
 /** Things that change on their own, outside a request. See `Api.watch`. */
-export type ApiTopic = 'subtitle-library' | 'sources' | 'phone-access' | 'app-lock' | 'update' | 'user-state';
+export type ApiTopic = 'subtitle-library' | 'sources' | 'phone-access' | 'app-lock' | 'update' | 'user-state' | 'names';
 
 /**
  * What the backend keeps of the user (favourites, follows, progress …), as

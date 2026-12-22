@@ -38,6 +38,9 @@ importers:
       '@jfox/codes':
         specifier: workspace:*
         version: link:../../packages/codes
+      '@jfox/names':
+        specifier: workspace:*
+        version: link:../../packages/names
       '@jfox/query':
         specifier: workspace:*
         version: link:../../packages/query
@@ -76,6 +79,12 @@ importers:
   packages/align: {}
 
   packages/codes: {}
+
+  packages/names:
+    dependencies:
+      '@jfox/subtitle-core':
+        specifier: workspace:*
+        version: link:../subtitle-core
 
   packages/query: {}
 

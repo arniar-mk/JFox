@@ -1,0 +1,78 @@
+import { createNameIndex, type NameGroup, type NameIndex } from '@jfox/names';
+import { getLocale } from '../i18n';
+import type { FollowKind, FollowTarget } from './types';
+
+/*
+ * Who is who: the names the sources use for one person, series, director,
+ * studio or genre (`Api.getNames`), as everything that compares or shows a
+ * name reads them. Two names are never compared as text elsewhere.
+ *
+ * One for the whole interface, like its language: names are compared far
+ * below any component (what somebody follows, what a title has in common with
+ * another). `App` keeps it up to date; before that, and without a backend that
+ * knows groups, a name is known by its spelling and a genre by the table.
+ */
+
+let groups: readonly NameGroup[] = [];
+let index: NameIndex = createNameIndex(groups);
+let version = 0;
+const listeners = new Set<() => void>();
+
+const same = (a: readonly NameGroup[], b: readonly NameGroup[]) =>
+  a === b ||
+  (a.length === b.length &&
+    a.every((group, at) => {
+      const other = b[at]!;
+      return (
+        group.kind === other.kind &&
+        group.names.length === other.names.length &&
+        group.names.every((name, place) => name === other.names[place])
+      );
+    }));
+
+/** Replaces what is known. Listeners hear it only when it is something else. */
+export function setNames(next: readonly NameGroup[]): void {
+  if (same(groups, next)) {
+    groups = next;
+    return;
+  }
+  groups = next;
+  index = createNameIndex(next);
+  version += 1;
+  listeners.forEach((listener) => listener());
+}
+
+/** Changes whenever `setNames` brought something new: part of the key of anything computed from names. */
+export const namesVersion = (): number => version;
+
+/** Called when what is known about names changes. */
+export function subscribeNames(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The same for two names of one person (series, director, studio, genre), different otherwise. Not for showing. */
+export const nameKey = (kind: FollowKind, name: string): string => index.key(kind, name);
+
+/** Whether two names are of the same person, series, director, studio or genre. */
+export const sameName = (kind: FollowKind, a: string, b: string): boolean =>
+  a === b || index.key(kind, a) === index.key(kind, b);
+
+/** Whether two follows are of the same thing. The content kind is a scope, not part of what is followed. */
+export const sameFollow = (a: Pick<FollowTarget, 'kind' | 'name'>, b: Pick<FollowTarget, 'kind' | 'name'>): boolean =>
+  a.kind === b.kind && sameName(a.kind, a.name, b.name);
+
+/** Every known way to write a name; the given one alone when no other is known. */
+export const namesOf = (kind: FollowKind, name: string): readonly string[] => index.names(kind, name);
+
+/** The name as the interface's language has it; the given one when no other is known. `followLabel` is the text to show. */
+export const nameOf = (kind: FollowKind, name: string): string => index.shown(kind, name, getLocale());
+
+/** The first of each name, in order: `['山田花子', 'Hanako Yamada', '佐藤']` is two people. */
+export function uniqueNames(kind: FollowKind, names: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return names.filter((name) => {
+    const key = nameKey(kind, name);
+    return !seen.has(key) && seen.add(key);
+  });
+}

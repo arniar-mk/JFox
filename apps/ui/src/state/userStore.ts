@@ -1,9 +1,9 @@
 import { classifyHistory } from '@jfox/recommend';
 import type { ContentKind, LanguageCode } from '@jfox/subtitle-core';
 import { DEFAULT_LOCALE, type Locale } from '../i18n';
+import { sameFollow } from '../data/names';
 import {
   playableKey,
-  sameFollow,
   type FollowTarget,
   type PlayableRef,
   type TitleSummary,

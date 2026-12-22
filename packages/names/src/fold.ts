@@ -1,0 +1,68 @@
+import { foldText } from '@jfox/subtitle-core';
+import type { NameKind } from './types';
+import { readAs } from './variants';
+
+const SEPARATORS = /[\s·・･　]+/g;
+const NOT_IN_A_BRAND = /[^\p{L}\p{N}]+/gu;
+const BETWEEN_WORDS = /[\s·・･　\-_/&,，、.]+/g;
+const IN_BRACKETS = /[（(]([^()（）]+)[）)]/g;
+const ONLY_A_NUMBER = /^[\d\s./:-]+$/;
+
+/** Width, case and kana made alike, `々` written out, and each character read as its base form. */
+function foldCharacters(text: string): string {
+  let out = '';
+  let previous = '';
+  for (const character of foldText(text)) {
+    previous = character === '々' && previous ? previous : readAs(character);
+    out += previous;
+  }
+  return out;
+}
+
+/**
+ * The form in which names of one kind are compared: 瀨戶 花子, 瀬戸花子 and
+ * 濑户花子 are one. A studio is a brand, often written with marks (`Name!`,
+ * `NA-ME`), so only its letters and digits count; words of a genre may be
+ * joined in several ways (`big-hats`, `Big Hats`).
+ *
+ * Folding a folded name changes nothing. Empty when there is nothing to compare.
+ */
+export function foldName(kind: NameKind, name: string): string {
+  const folded = foldCharacters(name);
+  if (kind === 'studio') return folded.replace(NOT_IN_A_BRAND, '');
+  return folded.replace(kind === 'genre' ? BETWEEN_WORDS : SEPARATORS, '');
+}
+
+/** A name as a source gives it, ready to show: usual widths, single spaces, no reading in angle brackets (`Baltan<ﾊﾞﾙﾀﾝ>`). */
+export function cleanName(raw: string): string {
+  const cleaned = raw
+    .normalize('NFKC')
+    .replace(/\s*<[^>]*>\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || raw.trim();
+}
+
+/**
+ * The names in one label. Of a person, what stands in brackets is another
+ * name (`山田花子 (山田はな)`), the main one first; a number there is not. For
+ * everything else brackets are part of the name (`続き (特別編)`).
+ */
+export function nameParts(kind: NameKind, label: string): string[] {
+  const whole = cleanName(label);
+  if (!whole) return [];
+  if (kind !== 'person' && kind !== 'director') return [whole];
+  const parts: string[] = [];
+  const add = (value: string) => {
+    const part = value.trim().replace(/\s+/g, ' ');
+    if (part && !ONLY_A_NUMBER.test(part) && !parts.includes(part)) parts.push(part);
+  };
+  const others: string[] = [];
+  const main = whole.replace(IN_BRACKETS, (_label, inner: string) => {
+    others.push(inner);
+    return ' ';
+  });
+  add(main);
+  others.forEach(add);
+  return parts.length ? parts : [whole];
+}

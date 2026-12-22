@@ -4,6 +4,7 @@
  */
 export * from './titles';
 export * from './feed';
+export * from './names';
 export * from './streams';
 export * from './search';
 export * from './subtitles';

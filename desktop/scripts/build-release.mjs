@@ -457,6 +457,7 @@ for (const required of [
     'app/static/pair/pair.js',
     'app/shared/codes/index.js',
     'app/shared/codes/index.js.sha256',
+    'app/shared/names/index.js',
     'app/shared/subtitle-core/index.js',
     'vendor/hls/hls.min.js',
     'vendor/hls/hls.worker.js',

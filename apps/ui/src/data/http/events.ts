@@ -20,6 +20,7 @@ const TOPICS: ReadonlySet<string> = new Set<ApiTopic>([
   'app-lock',
   'update',
   'user-state',
+  'names',
 ]);
 
 function topicOf(data: string): ApiTopic | null {

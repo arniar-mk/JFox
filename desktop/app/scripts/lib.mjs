@@ -38,7 +38,7 @@ export function prepare({ build = true, uiBuild = true, rebuildUi = false } = {}
     say('the headless core is not built: pnpm build:packages packages/core');
     if (node(join(desktopRoot, 'scripts/build-packages.mjs'), ['packages/core']) !== 0) throw new Error('building packages/core failed');
   }
-  if (!existsSync(join(appRoot, 'shared', 'codes', 'index.js')) || !existsSync(join(appRoot, 'shared', 'subtitle-core', 'index.js'))) {
+  if (['codes', 'names', 'subtitle-core'].some((name) => !existsSync(join(appRoot, 'shared', name, 'index.js')))) {
     say('the shared libraries are not built: pnpm build:shared');
     if (node(join(desktopRoot, 'scripts/build-shared-libs.mjs'), []) !== 0) throw new Error('pnpm build:shared failed');
   }

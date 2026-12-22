@@ -12,11 +12,6 @@ export interface FollowTarget {
   readonly contentKind?: ContentKind;
 }
 
-/** Whether two follow targets name the same thing. The content kind is a scope, not part of the identity. */
-export function sameFollow(a: Pick<FollowTarget, 'kind' | 'name'>, b: Pick<FollowTarget, 'kind' | 'name'>): boolean {
-  return a.kind === b.kind && a.name === b.name;
-}
-
 /** What the device knows about the user. Sent with feed requests; never stored remotely. */
 export interface UserSignals {
   /** Title ids. */

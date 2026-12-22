@@ -1,5 +1,5 @@
 import type { SubtitlePackage } from '../../../../packages/subtitle-core/src/index.js';
-import type { ActressListPage, ActressListRequest, ApiTopic, AppLockStatus, AppUpdate, Catalog, ContentKind, HomeFeed, HomeFeedRequest, HomeLatestPage, HomeShelves, Interpretation, NetworkConfig, PhoneAccess, PlayableRef, RepositoryCheck, SearchFacets, SharedUserState, SimilarTitlesPage, Source, Stream, SubtitleImportRequest, SubtitleImportResult, SubtitleLibraryStatus, SubtitleQuery, SubtitleSearchResult, TitleDetail, TitleQuery, TitleRequest, TitleSearchResult, TitleSummary, UserStateSaved } from './types/index.js';
+import type { ActressListPage, ActressListRequest, ApiTopic, AppLockStatus, AppUpdate, Catalog, ContentKind, HomeFeed, HomeFeedRequest, HomeLatestPage, HomeShelves, Interpretation, KnownNames, NetworkConfig, PhoneAccess, PlayableRef, RepositoryCheck, SearchFacets, SharedUserState, SimilarTitlesPage, Source, Stream, SubtitleImportRequest, SubtitleImportResult, SubtitleLibraryStatus, SubtitleQuery, SubtitleSearchResult, TitleDetail, TitleQuery, TitleRequest, TitleSearchResult, TitleSummary, UserStateSaved } from './types/index.js';
 export type ApiErrorCode = 'not-found' | 'invalid' | 'unavailable' | 'needs-verification' | 'throttled';
 export declare class ApiError extends Error {
     readonly code: ApiErrorCode;
@@ -28,6 +28,7 @@ export interface Api {
     }): Promise<SimilarTitlesPage>;
     getTitles(ids: readonly string[]): Promise<TitleSummary[]>;
     getStreams(ref: PlayableRef): Promise<Stream[]>;
+    getNames?(): Promise<KnownNames>;
     interpretRequest(text: string): Promise<Interpretation>;
     searchTitles(query: TitleQuery): Promise<TitleSearchResult>;
     searchSubtitles(query: SubtitleQuery): Promise<SubtitleSearchResult>;

@@ -2,9 +2,9 @@
 // JFox file. SPDX-License-Identifier: AGPL-3.0-only
 //
 // pnpm build:shared - the repository's own libraries the backend uses, built for Node
-// (spec M8 7.4): @jfox/codes (catalogue codes as title identity) and @jfox/subtitle-core
-// (text folding for search). The UI imports the same sources, so a code is the same code
-// in the window and in the backend.
+// (spec M8 7.4): @jfox/codes (catalogue codes as title identity), @jfox/names (which
+// spellings are one name) and @jfox/subtitle-core (text folding for search). The UI imports
+// the same sources, so a code or a name is the same one in the window and in the backend.
 //
 // For each library, into desktop/app/shared/<name>/ (git-ignored, staged into app.asar at
 // jfox/app/shared/ by build-release.mjs):
@@ -22,7 +22,7 @@ import { build } from 'esbuild';
 import { emitDeclarations } from './lib/declarations.mjs';
 import { desktopRoot, removeTree } from './lib/fsx.mjs';
 
-export const SHARED_LIBS = ['codes', 'subtitle-core'];
+export const SHARED_LIBS = ['codes', 'names', 'subtitle-core'];
 export const sharedRoot = join(desktopRoot, 'app', 'shared');
 const repositoryRoot = dirname(desktopRoot);
 
