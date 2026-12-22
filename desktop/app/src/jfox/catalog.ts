@@ -2070,44 +2070,44 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
       for (const ex of exclude) state.seen.add(ex);
     }
 
-    const relatedIds = absorbStoredRelated(jfox, titleId, session);
+    const { seen, tasks } = state;
+    const isNew = (found: string) => !seen.has(found) && jfox.titles.resolve(found)?.kind === kind;
     const collected: SimilarWireItem[] = [];
-    for (const relId of relatedIds) {
-      if (collected.length >= limit) break;
-      if (state.seen.has(relId)) continue;
-      const relRow = jfox.titles.resolve(relId);
-      if (!relRow || relRow.kind !== kind) continue;
-      state.seen.add(relId);
-      collected.push({ title: jfox.titles.summary(relRow), match: { kind: 'related' } });
-    }
+    /** Answers with as many of these as there is room for, and returns the others. */
+    const give = (ids: readonly string[], match: SimilarMatchHint): string[] => {
+      const fresh = [...new Set(ids)].filter(isNew);
+      const given = fresh.slice(0, limit - collected.length);
+      for (const found of given) {
+        seen.add(found);
+        collected.push({ title: jfox.titles.summary(jfox.titles.resolve(found)!), match });
+      }
+      return fresh.slice(given.length);
+    };
 
+    const related = give(absorbStoredRelated(jfox, titleId, session), { kind: 'related' });
     const live: Live = { jfox, call, outcomes: [], session };
-    let iterations = 0;
-    while (collected.length < limit && left() > 0 && jfox.now() < deadline && iterations++ < 10) {
-      const task = state.tasks.find((entry) => !entry.done);
+    const waiting = (task: SimilarTask) => task.rest?.some(isNew) === true;
+    for (let round = 0; collected.length < limit && round < 10; round++) {
+      const task = tasks.find((entry) => waiting(entry) || !entry.done);
       if (!task) break;
-      const sort = task.kind === 'sameCast' && task.pages.length ? 'popular' : undefined;
-      const listings =
-        task.kind === 'sameGenres' ? genreListings(live, [task.target]) : task.pages.length ? pageListings(live, 'person', task.pages, 24, sort) : wordListings(live, task.words, 24);
-      const result = await until(readListings(jfox, listings, sort, task.cursors, left()), deadline, jfox.now);
-      if (!result || result.failed) {
-        task.done = true;
-        continue;
+      if (!waiting(task)) {
+        if (left() <= 0 || jfox.now() >= deadline) break;
+        const sort = task.kind === 'sameCast' && task.pages.length ? 'popular' : undefined;
+        const listings =
+          task.kind === 'sameGenres' ? genreListings(live, [task.target]) : task.pages.length ? pageListings(live, 'person', task.pages, 24, sort) : wordListings(live, task.words, 24);
+        const result = await until(readListings(jfox, listings, sort, task.cursors, left()), deadline, jfox.now);
+        if (!result || result.failed) {
+          task.done = true;
+          continue;
+        }
+        task.cursors = result.cursors;
+        task.rest = result.hits;
+        task.done = result.cursors.size === 0;
       }
-      task.cursors = result.cursors;
-      task.done = result.cursors.size === 0;
-      const match: SimilarMatchHint = task.kind === 'sameGenres' ? { kind: task.kind, genre: task.genre } : { kind: task.kind, name: task.name };
-      for (const hitId of result.hits) {
-        if (state.seen.has(hitId)) continue;
-        const hitRow = jfox.titles.resolve(hitId);
-        if (!hitRow || hitRow.kind !== kind) continue;
-        state.seen.add(hitId);
-        collected.push({ title: jfox.titles.summary(hitRow), match });
-        if (collected.length >= limit) break;
-      }
+      task.rest = give(task.rest ?? [], task.kind === 'sameGenres' ? { kind: task.kind, genre: task.genre } : { kind: task.kind, name: task.name });
     }
 
-    const hasMore = relatedIds.some((relId) => !state.seen.has(relId)) || state.tasks.some((t) => !t.done);
+    const hasMore = related.length > 0 || tasks.some((task) => waiting(task) || !task.done);
     if (hasMore) {
       state.expiresAt = jfox.now() + 10 * 60_000;
       const nextCursor = rawCursor && jfox.similarCursors.get(rawCursor) === state ? rawCursor : jfox.rememberSimilarCursor(state);

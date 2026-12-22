@@ -435,6 +435,21 @@ describe('people, series, directors, studios and genres are searched for under a
       assert.deepEqual(items.at(-1).title.editions, ['中字']);
     });
 
+    test('what one answer has no room for comes first in the next, without asking again', async () => {
+      page('person', 'a', '/actresses/hanako', '山田花子');
+      page('person', 'b', '/models/18', '佐藤一');
+      site.pages = { 'a /actresses/hanako': [101, 102, 103, 104, 105], 'b /models/18': [105, 106] };
+      title({ actors: ['山田花子', '佐藤一'] });
+      const by = (name, ...films) => codes(films).map((id) => [id, { kind: 'sameCast', name }]);
+      const first = await more({ limit: 2 });
+      assert.deepEqual([first.found, first.hasMore, asked], [by('山田花子', 101, 102), true, ['a /actresses/hanako saved']]);
+      // 104 is on the page of the title already.
+      const second = await more({ limit: 1, cursor: first.nextCursor, exclude: codes([104]) });
+      assert.deepEqual([second.found, second.hasMore, asked], [by('山田花子', 103), true, []]);
+      const last = await more({ limit: 2, cursor: second.nextCursor });
+      assert.deepEqual([last.found, last.hasMore, asked], [[...by('山田花子', 105), ...by('佐藤一', 106)], false, ['b /models/18 saved']]);
+    });
+
     test('a person without a page is searched for under every name', async () => {
       noPage();
       site.finds = { 佐藤一: { a: [101] }, 'Hajime Sato': { b: [102] } };

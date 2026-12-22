@@ -186,7 +186,12 @@ export type SimilarTask = (
       readonly words: readonly string[];
     }
   | { readonly kind: 'sameGenres'; readonly genre: string; readonly target: LiveCategoryTarget }
-) & { cursors?: ScopeCursors; done: boolean };
+) & {
+  cursors?: ScopeCursors;
+  /** Found, but the last answer had no room for them. */
+  rest?: readonly string[];
+  done: boolean;
+};
 
 export interface SimilarCursorEntry {
   readonly titleId: string;
