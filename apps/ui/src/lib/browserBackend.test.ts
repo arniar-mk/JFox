@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BACKEND_ENV_PATH } from './apiMode';
 import {
   AWAY_MS,
   eventSourceStream,
@@ -141,6 +142,22 @@ describe('a phone that was put away', () => {
     expect(stopWatching).toHaveBeenCalledTimes(1);
   });
 
+  it('opens a new stream when the computer gives no answer: the one to a computer asleep says it is open', () => {
+    const { stream, connection, opened } = phone();
+    connection.unanswered();
+    expect(opened).toHaveLength(2);
+    expect(opened[0]!.closed).toBe(true);
+    expect(connection.reachable).toBe(false);
+    // Once is enough while the new one is not open.
+    connection.unanswered();
+    expect(opened).toHaveLength(2);
+    opened[1]!.fire('open');
+    expect(connection.reachable).toBe(true);
+    stream.close();
+    connection.unanswered();
+    expect(opened).toHaveLength(2);
+  });
+
   it('keeps a stream that is open when it was away for a moment only', () => {
     const { opened, back, stream } = phone();
     back(AWAY_MS - 1);
@@ -209,6 +226,18 @@ describe('a phone removed on the computer', () => {
     expect(unpaired).toHaveBeenCalledTimes(1);
     expect(inner).toHaveBeenCalledWith('/a', { method: 'POST' });
   });
+});
+
+it('says that the computer gives no answer only when it is not there, not when one request failed', async () => {
+  const unanswered = vi.fn();
+  const failed = () => Promise.reject(new TypeError('Load failed'));
+  const there = async () => new Response(JSON.stringify({ backend: 'jfox', version: 1 }));
+  const slow = pairedFetch((path) => (path === BACKEND_ENV_PATH ? there() : failed()), vi.fn(), { unanswered });
+  await expect(slow('/a')).rejects.toThrow('Load failed');
+  expect(unanswered).not.toHaveBeenCalled();
+  const gone = pairedFetch(failed, vi.fn(), { unanswered });
+  await expect(gone('/a')).rejects.toThrow('Load failed');
+  expect(unanswered).toHaveBeenCalledTimes(1);
 });
 
 describe('readCookie', () => {

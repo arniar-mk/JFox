@@ -1,5 +1,6 @@
 import type { EventStreamFactory } from '../data/http';
-import type { Connection } from './connection';
+import { probeBackend } from './apiMode';
+import { connection as pageConnection, type Connection } from './connection';
 
 /*
  * The browser's side of HttpApi's platform services (HttpApi takes them as
@@ -30,7 +31,7 @@ export interface EventSourceOptions {
   /** The browser gave up on the stream: an answer that is not one. */
   readonly onRefused?: () => void;
   /** Told whether the computer can be reached. */
-  readonly connection?: Pick<Connection, 'returned' | 'lost' | 'open'>;
+  readonly connection?: Pick<Connection, 'returned' | 'lost' | 'open' | 'onUnanswered'>;
   /** Says when the page is used again after it was put away (`watchReturn`). A phone cuts the stream meanwhile. */
   readonly watchReturn?: (listener: (awayMs: number) => void) => () => void;
 }
@@ -46,7 +47,9 @@ export interface EventSourceOptions {
  *
  * With `watchReturn` a page that comes back opens a new stream at once: the
  * one it had is cut, whatever it says of itself, and the browser may take its
- * time to notice. Opening tells every screen to read again.
+ * time to notice. The same when the computer gives no answer: the stream to
+ * one that fell asleep looks open for minutes. Opening tells every screen to
+ * read again.
  */
 export function eventSourceStream(
   EventSourceImpl: new (url: string) => EventSourceLike,
@@ -87,18 +90,27 @@ export function eventSourceStream(
       source?.close();
       source = null;
     };
+    const renew = () => {
+      connection?.lost();
+      drop();
+      open();
+    };
     open();
     const stopWatching = watchReturn?.((awayMs) => {
       if (awayMs < AWAY_MS && source?.readyState === OPEN) return;
       backAt = Date.now();
       connection?.returned();
-      connection?.lost();
-      drop();
-      open();
+      renew();
     });
+    const stopAsking =
+      watchReturn &&
+      connection?.onUnanswered(() => {
+        if (source?.readyState === OPEN) renew();
+      });
     return {
       close() {
         stopWatching?.();
+        stopAsking?.();
         drop();
       },
     };
@@ -110,10 +122,21 @@ export const UNPAIRED_HEADER = 'x-jfox-unpaired';
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-/** `fetch` that says when the computer does not know this phone (any more). */
-export function pairedFetch(fetch: Fetch, onUnpaired: () => void): Fetch {
+/**
+ * `fetch` that says when the computer does not know this phone (any more), and
+ * when it does not answer: a request that failed may only have taken too long,
+ * so a small one asks whether the computer is there.
+ */
+export function pairedFetch(
+  fetch: Fetch,
+  onUnpaired: () => void,
+  connection: Pick<Connection, 'unanswered'> = pageConnection,
+): Fetch {
   return async (input, init) => {
-    const response = await fetch(input, init);
+    const response = await fetch(input, init).catch(async (error: unknown) => {
+      if (!(await probeBackend(fetch))) connection.unanswered();
+      throw error;
+    });
     if (response.status === 401 && response.headers.has(UNPAIRED_HEADER)) onUnpaired();
     return response;
   };

@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react';
 import { t } from '../i18n';
 import { cx } from '../lib/cx';
+import { useLayer } from '../lib/navigation';
 import styles from './Dialog.module.css';
 import { IconButton } from './IconButton';
 
 export interface DialogProps {
   open: boolean;
-  /** Called on Escape, on a click outside, and by the close button. */
+  /** Called on Escape, on a click outside, on Back, and by the close button. */
   onClose: () => void;
   title: string;
   children?: ReactNode;
@@ -36,6 +37,7 @@ export function Dialog({
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  useLayer(open, onClose);
 
   useEffect(() => {
     const dialog = ref.current;

@@ -122,6 +122,7 @@ export const common: Readonly<Record<keyof typeof zh, string>> = {
   'state.soon': 'Próximamente',
   'state.notFound': 'Página no encontrada',
   'state.copied': 'Copiado',
+  'state.unreachable': 'No se puede conectar con el ordenador',
 
   'status.ok': 'Correcto',
   'status.attention': 'Requiere atención',

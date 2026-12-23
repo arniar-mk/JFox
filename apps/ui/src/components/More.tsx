@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { Icon } from '../design/icons';
 import { t } from '../i18n';
+import { useFailedText } from '../lib/hooks';
 import { Button } from './Button';
 import type { CoverRatio } from './Cover';
 import styles from './More.module.css';
@@ -15,11 +16,12 @@ export interface MoreProps {
 
 /** 显示更多 under a list. Lists grow when it is pressed, never by themselves. */
 export function MoreButton({ loading, failed = false, onMore }: MoreProps) {
+  const failedText = useFailedText();
   return (
     <div className={styles.more}>
       {failed && !loading && (
         <span role="status" className={styles.failed}>
-          {t('state.error')}
+          {failedText}
         </span>
       )}
       <Button icon={failed ? 'refresh' : undefined} busy={loading} busyLabel={t('state.loading')} onClick={onMore}>

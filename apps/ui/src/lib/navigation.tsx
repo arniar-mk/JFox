@@ -1,4 +1,5 @@
-import { useSyncExternalStore, type AnchorHTMLAttributes, type Ref } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore, type AnchorHTMLAttributes, type Ref } from 'react';
+import { Layers } from './layers';
 import { parseHash, type RouteMatch } from './routes';
 import { capturePlace, NEW_PLACE, parseScrollMemory, ScrollMemory, type Arrival } from './scrollMemory';
 
@@ -27,40 +28,63 @@ export function useRoute(): RouteMatch {
 /** Goes to an href built with `href.*` or `buildHref`. `replace` keeps history clean for query updates. */
 export function navigate(to: string, options: { replace?: boolean } = {}): void {
   const target = to.startsWith('#') ? to : `#${to}`;
-  if (options.replace) {
-    const url = `${window.location.pathname}${window.location.search}${target}`;
-    window.history.replaceState(window.history.state, '', url);
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-  } else {
-    window.location.hash = target;
-  }
+  if (options.replace) return showInEntry(target, window.history.state);
+  layers.go((overLayer) => {
+    if (target === window.location.hash) return;
+    if (overLayer) showInEntry(target, null);
+    else window.location.hash = target;
+  });
+}
+
+/** Shows another address in the current history entry. */
+function showInEntry(target: string, state: unknown): void {
+  window.history.replaceState(state, '', `${window.location.pathname}${window.location.search}${target}`);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
 /*
  * Every history entry the app makes carries, in `history.state`, how many
  * steps into the app it is (`history.length` also counts what came before
  * the app opened, a link tapped on a phone) and a key of its own, under
- * which the page's scroll is remembered when it is left.
+ * which the page's scroll is remembered when it is left. The entry of a
+ * layer (lib/layers.ts) has the depth and the key of the page it lies on,
+ * and which one it is, counted from the page.
  */
 const DEPTH_KEY = 'jfoxDepth';
 const ENTRY_KEY = 'jfoxEntry';
+const LAYER_KEY = 'jfoxLayer';
 const SCROLL_STORAGE_KEY = 'jfox.scroll';
 let depth = 0;
 let entryKey = '';
 let entryPath = '/';
+let entryHash = '';
 let arrival: Arrival = NEW_PLACE;
 let entryCount = 0;
 let memory = new ScrollMemory();
 
-function readState(): { depth?: number; key?: string } {
+function readState(): { depth?: number; key?: string; layer: number } {
   const state: unknown = window.history.state;
-  if (typeof state !== 'object' || state === null) return {};
+  if (typeof state !== 'object' || state === null) return { layer: 0 };
   const record = state as Record<string, unknown>;
   return {
     depth: typeof record[DEPTH_KEY] === 'number' ? record[DEPTH_KEY] : undefined,
     key: typeof record[ENTRY_KEY] === 'string' ? record[ENTRY_KEY] : undefined,
+    layer: typeof record[LAYER_KEY] === 'number' ? record[LAYER_KEY] : 0,
   };
 }
+
+const layers = new Layers({
+  above: () => readState().layer,
+  push() {
+    const layer = readState().layer + 1;
+    try {
+      window.history.pushState({ [DEPTH_KEY]: depth, [ENTRY_KEY]: entryKey, [LAYER_KEY]: layer }, '');
+    } catch {
+      // Safari allows only so many in a short time; Back then leaves the page with the layer.
+    }
+  },
+  back: (steps) => window.history.go(-steps),
+});
 
 function newEntryKey(): string {
   entryCount += 1;
@@ -102,6 +126,17 @@ function arrive(): void {
     }
   }
   entryPath = path;
+  entryHash = window.location.hash;
+}
+
+/** A plain click on a link goes the way of `navigate`; with a modifier or another button it is the browser's. */
+function onLinkClick(event: MouseEvent): void {
+  if (event.defaultPrevented || event.button !== 0) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#"]') : null;
+  if (!link || link.target) return;
+  event.preventDefault();
+  navigate(link.hash);
 }
 
 if (typeof window !== 'undefined') {
@@ -119,6 +154,15 @@ if (typeof window !== 'undefined') {
     rememberPlace();
     arrive();
   });
+  window.addEventListener('popstate', () => {
+    // The page got another address while a layer lay on it: its own entry takes that over.
+    if (readState().key === entryKey && window.location.hash !== entryHash)
+      showInEntry(entryHash, window.history.state);
+    layers.landed();
+  });
+  // A reload with a layer open comes back to the layer's entry, without the layer.
+  layers.landed();
+  document.addEventListener('click', onLinkClick);
   // A reload comes back to the same place.
   window.addEventListener('pagehide', rememberPlace);
 }
@@ -145,8 +189,15 @@ export function historyDepth(): number {
 
 /** Goes back when the previous history entry is inside the app, otherwise to `fallback`. Never leaves the app. */
 export function goBack(fallback: string): void {
-  if (historyDepth() > 0) window.history.back();
+  if (historyDepth() > 0) layers.leave();
   else navigate(fallback, { replace: true });
+}
+
+/** While `open`, Back closes this layer (`close`) instead of leaving the page. For everything that lies on top of one. */
+export function useLayer(open: boolean, close: () => void): void {
+  const latest = useRef(close);
+  latest.current = close;
+  useLayoutEffect(() => (open ? layers.add(() => latest.current()) : undefined), [open]);
 }
 
 export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> {

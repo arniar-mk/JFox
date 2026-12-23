@@ -129,6 +129,7 @@ export const common = {
   'state.soon': '即将可用',
   'state.notFound': '没有这个页面',
   'state.copied': '已复制',
+  'state.unreachable': '连不上电脑',
 
   'status.ok': '正常',
   'status.attention': '需要处理',

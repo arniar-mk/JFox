@@ -5,7 +5,10 @@ import { useApi } from '../data/ApiContext';
 import type { AppLockStatus } from '../data/types';
 import { Icon } from '../design/icons';
 import { t } from '../i18n';
+import { connection } from '../lib/connection';
+import { useFailedText } from '../lib/hooks';
 import styles from './LockScreen.module.css';
+import { tryPasscode } from './unlock';
 
 function waitFor(ms: number): { until: number; total: number } | null {
   return ms > 0 ? { until: Date.now() + ms, total: ms } : null;
@@ -31,7 +34,8 @@ export function LockScreen({ status, onUnlocked }: { status: AppLockStatus; onUn
   // A finger has the keys below the dots: the field is not focused for it (no ring, no keyboard over the keys).
   const [finger] = useState(() => window.matchMedia('(pointer: coarse)').matches);
   const [value, setValue] = useState('');
-  const [wrong, setWrong] = useState(false);
+  const [last, setLast] = useState<'wrong' | 'failed' | null>(null);
+  const failed = useFailedText();
   const [busy, setBusy] = useState(false);
   // A wait the backend asked for: until when (epoch ms) and how long it was. The time now ticks while it lasts.
   const [wait, setWait] = useState(() => waitFor(status.retryAfterMs));
@@ -43,6 +47,9 @@ export function LockScreen({ status, onUnlocked }: { status: AppLockStatus; onUn
   useEffect(() => {
     if (status.retryAfterMs > 0) setWait(waitFor(status.retryAfterMs));
   }, [status]);
+
+  // Once the computer can be reached again, that it could not is no longer said.
+  useEffect(() => connection.onOpen(() => setLast((was) => (was === 'failed' ? null : was))), []);
 
   const until = wait?.until ?? 0;
   useEffect(() => {
@@ -67,17 +74,14 @@ export function LockScreen({ status, onUnlocked }: { status: AppLockStatus; onUn
 
   const attempt = async (passcode: string) => {
     setBusy(true);
-    try {
-      const next = await api.unlockApp(passcode);
-      if (!next.locked) return onUnlocked();
-      setWrong(true);
-      if (next.retryAfterMs > 0) setWait(waitFor(next.retryAfterMs));
-    } catch {
-      setWrong(true);
-    }
+    const { outcome, retryAfterMs } = await tryPasscode(api, passcode);
+    if (outcome === 'open') return onUnlocked();
+    setLast(outcome);
+    if (retryAfterMs > 0) setWait(waitFor(retryAfterMs));
     setValue('');
     setBusy(false);
   };
+  const said = last === 'wrong' ? t('lock.wrong') : last === 'failed' ? failed : '';
 
   const field = {
     label: t('lock.passcode'),
@@ -86,7 +90,7 @@ export function LockScreen({ status, onUnlocked }: { status: AppLockStatus; onUn
     disabled: blocked,
     onChange: (next: string) => {
       setValue(next);
-      if (next !== '') setWrong(false);
+      if (next !== '') setLast(null);
     },
     onComplete: attempt,
   };
@@ -97,15 +101,13 @@ export function LockScreen({ status, onUnlocked }: { status: AppLockStatus; onUn
       <div className="window-handle window-drag" aria-hidden="true" />
       <Icon name="lock" size={28} className={styles.icon} />
       <h1 className={styles.title}>{t('lock.title')}</h1>
-      <PasscodeInput ref={input} autoFocus={!finger} error={wrong} {...field} />
+      <PasscodeInput ref={input} autoFocus={!finger} error={last === 'wrong'} {...field} />
       {/* Said once when it changes; the countdown itself ticks for the eyes only. */}
       <p className={`${styles.note} num`}>
         <span className="visually-hidden" role="alert">
-          {waiting && wait ? t('lock.wait', { time: waitText(wait.total) }) : wrong ? t('lock.wrong') : ''}
+          {waiting && wait ? t('lock.wait', { time: waitText(wait.total) }) : said}
         </span>
-        <span aria-hidden="true">
-          {waiting ? t('lock.wait', { time: waitText(left) }) : wrong ? t('lock.wrong') : ''}
-        </span>
+        <span aria-hidden="true">{waiting ? t('lock.wait', { time: waitText(left) }) : said}</span>
       </p>
       <PasscodeKeypad className={styles.keypad} {...field} />
     </main>

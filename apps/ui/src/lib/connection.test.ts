@@ -36,6 +36,15 @@ describe('Connection', () => {
     expect([heard.mock.calls.length, line.count]).toEqual([2, 3]);
   });
 
+  it('tells when it is lost too, to who shows whether the computer can be reached', () => {
+    const line = new Connection();
+    const seen: boolean[] = [];
+    line.subscribe(() => seen.push(line.reachable));
+    line.lost();
+    line.open();
+    expect(seen).toEqual([false, true]);
+  });
+
   it('has something tried again once: when it comes up, or in a moment when it is up', () => {
     const line = new Connection();
     line.lost();

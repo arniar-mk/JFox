@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from '../design/icons';
+import { t } from '../i18n';
 import { cx } from '../lib/cx';
+import { useFailedText } from '../lib/hooks';
 import styles from './EmptyState.module.css';
 
 export interface EmptyStateProps {
@@ -23,12 +25,17 @@ export interface EmptyStateProps {
   className?: string;
 }
 
-/** Shown when there is nothing to show: no results, nothing yet, or a failed load. */
+/**
+ * Shown when there is nothing to show: no results, nothing yet, or a failed
+ * load. Titled `state.error`, it says on a phone when it is the computer that
+ * cannot be reached, so that no screen has to.
+ */
 export function EmptyState({ icon, title, detail, action, size = 'page', className }: EmptyStateProps) {
+  const failed = useFailedText();
   return (
     <div className={cx(styles.empty, styles[size], className)}>
       {icon && <Icon name={icon} size={size === 'section' ? 20 : 28} className={styles.icon} />}
-      <p className={styles.title}>{title}</p>
+      <p className={styles.title}>{title === t('state.error') ? failed : title}</p>
       {detail && <p className={styles.detail}>{detail}</p>}
       {action && <div className={styles.action}>{action}</div>}
     </div>

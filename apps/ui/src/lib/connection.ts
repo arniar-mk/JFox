@@ -14,6 +14,7 @@ export const AGAIN_MS = 1000;
 
 export class Connection {
   private readonly listeners = new Set<() => void>();
+  private readonly unansweredListeners = new Set<() => void>();
   private up = true;
   private backAt = -Infinity;
   private opened = 0;
@@ -27,6 +28,7 @@ export class Connection {
 
   lost(): void {
     this.up = false;
+    for (const listener of [...this.listeners]) listener();
   }
 
   /** The computer answers (again). */
@@ -34,6 +36,16 @@ export class Connection {
     this.up = true;
     this.opened += 1;
     for (const listener of [...this.listeners]) listener();
+  }
+
+  /** The computer gives no answer, though the line may still seem to be up. */
+  unanswered(): void {
+    for (const listener of [...this.unansweredListeners]) listener();
+  }
+
+  /** Whether the computer can be reached. */
+  get reachable(): boolean {
+    return this.up;
   }
 
   /** How often the line came up so far: a request that failed while it did may simply be made again. */
@@ -46,10 +58,21 @@ export class Connection {
     return !this.up || this.now() - this.backAt < SETTLE_MS;
   }
 
-  /** Calls `listener` each time the line comes up. */
-  onOpen(listener: () => void): () => void {
+  /** Calls `listener` each time the line comes up or is lost. */
+  readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  };
+
+  /** Calls `listener` each time the line comes up. */
+  onOpen(listener: () => void): () => void {
+    return this.subscribe(() => this.up && listener());
+  }
+
+  /** Calls `listener` each time the computer gives no answer. */
+  onUnanswered(listener: () => void): () => void {
+    this.unansweredListeners.add(listener);
+    return () => this.unansweredListeners.delete(listener);
   }
 
   /** Calls `retry` once: when the line comes up, or in a moment when it seems to be up already. */

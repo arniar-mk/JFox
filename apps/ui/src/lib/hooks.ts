@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { t } from '../i18n';
 import { isUnavailable } from './apiErrors';
 import { connection } from './connection';
+import { useLayer } from './navigation';
+import { isDesktopShell } from './platform';
 
 /**
  * Where the layout is compact, with a tab bar instead of the sidebar: below
@@ -49,8 +52,8 @@ export function useElementWidth<T extends HTMLElement>(): [(element: T | null) =
 }
 
 /**
- * Calls `onDismiss` on Escape and on a press outside every element in
- * `inside`, while `active`. For menus, popovers and drawers that are not
+ * Calls `onDismiss` on Escape, on a press outside every element in `inside`
+ * and on Back, while `active`. For menus, popovers and drawers that are not
  * native dialogs.
  */
 export function useDismiss(
@@ -60,9 +63,12 @@ export function useDismiss(
 ): void {
   const latest = useRef({ onDismiss, inside });
   latest.current = { onDismiss, inside };
+  useLayer(active, onDismiss);
   useEffect(() => {
     if (!active) return;
     const onPointer = (event: PointerEvent) => {
+      // A mouse's Back and Forward buttons are not a press outside: Back closes it.
+      if (event.button > 2) return;
       const target = event.target as Node | null;
       if (target && latest.current.inside.some((ref) => ref.current?.contains(target))) return;
       latest.current.onDismiss();
@@ -154,6 +160,12 @@ export function useStable<T>(value: T): T {
     ref.current = value;
   }
   return ref.current;
+}
+
+/** What is said of something that failed. On a phone it may be the computer that cannot be reached. */
+export function useFailedText(): string {
+  const reachable = useSyncExternalStore(connection.subscribe, () => connection.reachable);
+  return t(reachable || isDesktopShell() ? 'state.error' : 'state.unreachable');
 }
 
 export type AsyncState<T> =
