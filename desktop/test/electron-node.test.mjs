@@ -64,7 +64,7 @@ test('SIGTERM to the wrapper reaches the script; the wrapper waits for it, stops
   // Give the wrapper a moment to record the tree, as a harness would not wait either.
   run.wrapper.kill('SIGTERM');
   const result = await run.exited;
-  assert.equal(result.code, 143, result.stderr);
+  assert.deepEqual([result.code, result.signal], [143, null], result.stderr || undefined);
   await until(() => allGone(run.pids), 'every process of the run to end', 5000);
 });
 

@@ -97,6 +97,9 @@ export const exitCodeOf = (code, signal) => (code ?? (signal ? 128 + (constants.
  */
 export function runSupervised(command, args, { env = process.env, cwd, stdio = 'inherit', graceMs, timeoutMs, label = 'child' } = {}) {
   const grace = graceMs ?? (Number(process.env.JFOX_STOP_GRACE_MS) || 10_000);
+  // Before the child starts: a signal in between would end this process alone and leave the child running.
+  const handlers = STOP_SIGNALS.map((signal) => [signal, () => stop(signal)]);
+  for (const [signal, handler] of handlers) process.on(signal, handler);
   const child = spawn(command, args, { env, cwd, stdio, windowsHide: true, detached: !isWindows });
   const leader = child.pid;
   /** pid -> command of every descendant seen so far; groups seen so far. */
@@ -143,8 +146,6 @@ export function runSupervised(command, args, { env = process.env, cwd, stdio = '
     }, grace);
     killTimer.unref();
   };
-  const handlers = STOP_SIGNALS.map((signal) => [signal, () => stop(signal)]);
-  for (const [signal, handler] of handlers) process.on(signal, handler);
   const onExit = () => {
     // This process is going away first: nothing it started may stay.
     killTree('SIGKILL');
