@@ -26,6 +26,8 @@ export interface Bucket {
   readonly also: Map<string, Map<string, Set<string>>>;
   /** Name → as it is best written. */
   readonly display: Map<string, string>;
+  /** Title → work of a source, once for each script → the names it gives side by side. */
+  readonly casts: Map<string, Map<string, readonly string[]>>;
 }
 
 /** One title: which source gave which name as the only one. */
@@ -89,7 +91,8 @@ const anyTwo = <T>(list: readonly T[], test: (a: T, b: T) => boolean) => list.so
  * 1. One page of one source is one person, whatever names it shows, and so are the pages of
  *    several sources that show the same name in characters.
  * 2. Other names a label has in brackets are of the person before them.
- * 3. Two names for the only person of one title are one, when enough titles say so.
+ * 3. Two names for the only person of one title are one, when enough titles say so: more than
+ *    have both side by side.
  * 4. Names that several people may have, in Latin letters or of one word, join pages only
  *    when nothing speaks against it.
  *
@@ -99,7 +102,7 @@ const anyTwo = <T>(list: readonly T[], test: (a: T, b: T) => boolean) => list.so
  *
  * Returns who is known, each with their names and with the cards that have pages to ask.
  */
-export function workOut(kind: NameKind, { pages, also, display }: Bucket, titles: readonly Said[]): Array<{ readonly names: readonly string[]; readonly cards: readonly Card[] }> {
+export function workOut(kind: NameKind, { pages, also, display, casts }: Bucket, titles: readonly Said[]): Array<{ readonly names: readonly string[]; readonly cards: readonly Card[] }> {
   const people = kind === 'person' || kind === 'director';
   /** `Hana` may be anybody, `Hanako Yamada` is hardly two people. */
   const isFull = (name: string) => /\S\s+\S/.test(display.get(name) ?? '');
@@ -251,11 +254,30 @@ export function workOut(kind: NameKind, { pages, also, display }: Bucket, titles
       }
     }
     const isVague = (cluster: Cluster) => people && !cluster.has((name) => isTelling(name) || isFull(name));
+    const beside = new Map<string, Array<readonly [title: string, names: readonly string[]]>>();
+    for (const [title, works] of casts) {
+      for (const cast of works.values()) {
+        for (const name of cast) {
+          const theirs = beside.get(name);
+          if (theirs) theirs.push([title, cast]);
+          else beside.set(name, [[title, cast]]);
+        }
+      }
+    }
+    /** How many titles have both, as two people of one cast. */
+    const withBoth = (a: Cluster, b: Cluster) => {
+      const found = new Set<string>();
+      for (const name of a.names) for (const [title, cast] of beside.get(name) ?? []) if (cast.some((other) => b.names.has(other) && !a.names.has(other))) found.add(title);
+      return found.size;
+    };
     /** Whether a label has a name of the one in brackets behind a name of the other. */
     const isSaid = (a: Cluster, b: Cluster) => a.has((name) => [...(also.get(name)?.keys() ?? [])].some((other) => b.names.has(other)));
     /** One title may be wrong: where a source has names for both, or one has no name but a word, two have to say it, or a label as well. */
     const fewest = (a: Cluster, b: Cluster) => ((isVague(a) || isVague(b) || toldApart(a, b, (card) => card.source !== '')) && !isSaid(a, b) && !isSaid(b, a) ? 2 : 1);
-    const isEnough = (a: Cluster, b: Cluster) => together.get(a)!.get(b)! >= Math.max(fewest(a, b), total.get(a)! / SHARE_OF_TITLES);
+    const isEnough = (a: Cluster, b: Cluster) => {
+      const count = together.get(a)!.get(b)!;
+      return count >= Math.max(fewest(a, b), total.get(a)! / SHARE_OF_TITLES) && count > withBoth(a, b);
+    };
     /** Whether a name in Latin letters alone, without a page to tell, stands here for two people who are called differently in characters. */
     const isShared = (via: Cluster, a: Cluster, b: Cluster) => people && !via.has(inCharacters) && !via.cards.some(isTold) && [...via.names].some((name) => calledOtherwise(a, b, name));
     /** Those who may be the same as this one. */
@@ -271,7 +293,7 @@ export function workOut(kind: NameKind, { pages, also, display }: Bucket, titles
     pairs.sort((x, y) => y.count - x.count || byText(nameOf(x.a), nameOf(y.a)) || byText(nameOf(x.b), nameOf(y.b)));
     for (const pair of pairs) {
       const [a, b] = [pair.a, pair.b].map((cluster) => clusterOf.get(cluster.cards[0]!)!);
-      if (a !== b && !areTwo(a!, b!)) merge([a!, b!]);
+      if (a !== b && !areTwo(a!, b!) && pair.count > withBoth(a!, b!)) merge([a!, b!]);
     }
   }
 

@@ -421,6 +421,31 @@ describe('the only person of one title', () => {
     assert.deepEqual(store.groups(), []);
   });
 
+  test('names side by side in one cast are of two, unless more titles have either as the only one', () => {
+    const store = new EntityStore(file);
+    say(store, 'JFX-212', '山田花子', '佐藤一');
+    assert.ok(same(store, '山田花子', '佐藤一'));
+    store.absorbWorkDetail('JFX-212', 'three', work(['佐藤一'], ['山田花子']));
+    assert.equal(same(store, '山田花子', '佐藤一'), false);
+    // The file does not say so, the stored titles do.
+    const stored = [['one', ['山田花子']], ['two', ['佐藤一']], ['three', ['佐藤一', '山田花子']]].map(([from, cast]) => ({ source: from, workId: 'w1', titleId: 'JFX-212', cast }));
+    const later = new EntityStore(file);
+    later.hydrateFromCore({ detailedWorks: () => stored }, { catalog: { work: (from) => ({ actors: stored.find((entry) => entry.source === from).cast }) } });
+    assert.equal(same(later, '山田花子', '佐藤一'), false);
+
+    // A source that lists both names of one person.
+    for (const id of ['JFX-213', 'JFX-214']) say(store, id, '山田花子', '佐藤一');
+    assert.ok(same(store, '山田花子', '佐藤一'));
+    for (const id of ['JFX-213', 'JFX-214']) store.absorbWorkDetail(id, 'three', work(['佐藤一'], ['山田花子']));
+    assert.equal(same(store, '山田花子', '佐藤一'), false);
+    // Put right, and one person in two scripts is no pair.
+    for (const id of ['JFX-212', 'JFX-213']) store.absorbWorkDetail(id, 'three', work(['佐藤一']));
+    assert.ok(same(store, '山田花子', '佐藤一'));
+    say(store, 'JFX-215', '鈴木花', 'Hana Suzuki');
+    store.absorbWorkDetail('JFX-215', 'three', work(['鈴木花'], ['Hana Suzuki']));
+    assert.ok(same(store, '鈴木花', 'Hana Suzuki'));
+  });
+
   test('does not count against pages that tell two people apart', () => {
     const store = new EntityStore(file);
     store.absorbWorkDetail('JFX-206', 'one', work(['山田花子', '/models/h1/']));
@@ -455,6 +480,11 @@ describe('the only person of one title', () => {
     assert.ok(same(store, '山田花子', '佐藤一'));
     store.absorbWorkDetail('JFX-209', 'two', work(['山田花子']));
     for (const known of [store, new EntityStore(file)]) assert.equal(same(known, '山田花子', '佐藤一'), false);
+
+    say(store, 'JFX-211', '高橋二', '鈴木三');
+    assert.ok(same(store, '高橋二', '鈴木三'));
+    store.absorbWorkDetail('JFX-211', 'two', work(['鈴木三'], ['高橋二']));
+    for (const known of [store, new EntityStore(file)]) assert.equal(same(known, '高橋二', '鈴木三'), false);
   });
 
   test('a stand-in for people without a name does not make them one, on the list or not', () => {

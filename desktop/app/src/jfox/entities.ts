@@ -132,7 +132,7 @@ interface SavedBucket {
   also: Record<string, Record<string, string[]>>;
 }
 
-const emptyBucket = (): Bucket => ({ pages: new Map(), also: new Map(), display: new Map() });
+const emptyBucket = (): Bucket => ({ pages: new Map(), also: new Map(), display: new Map(), casts: new Map() });
 const byKind = <T>(make: (kind: NameKind) => T) => Object.fromEntries(KINDS.map((kind) => [kind, make(kind)])) as Record<NameKind, T>;
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const textOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
@@ -410,6 +410,35 @@ export class EntityStore {
     return true;
   }
 
+  /**
+   * The names one work of a source gives side by side for its title, in each script by itself:
+   * one person may stand there in both. Not on file: read from the stored titles at every start.
+   * Returns whether the work had named one of them as the only one before.
+   */
+  private list(kind: NameKind, titleId: string, work: string, names: readonly string[]): boolean {
+    const { casts } = this.buckets[kind];
+    const works = casts.get(titleId) ?? new Map<string, readonly string[]>();
+    let changed = false;
+    for (const script of ['characters', 'letters']) {
+      const isIn = (name: string) => CJK.test(name) === (script === 'characters');
+      const some = names.filter(isIn);
+      const cast = some.length > 1 ? some.sort(byText) : [];
+      const id = work + '\0' + script;
+      if (!some.length || cast.join('\0') === (works.get(id) ?? []).join('\0')) continue;
+      this.stale.add(kind);
+      if (!cast.length) {
+        works.delete(id);
+        continue;
+      }
+      casts.set(titleId, works.set(id, cast));
+      const said = this.titles.get(titleId)?.get(work);
+      if (!said?.[kind]?.some(isIn)) continue;
+      this.titles.get(titleId)!.set(work, { ...said, [kind]: said[kind]!.filter((name) => !isIn(name)) });
+      changed = true;
+    }
+    return changed;
+  }
+
   /** Records pages of the sources' own lists, and saves at most once. */
   recordTaxonomyBatch(entries: ReadonlyArray<{ readonly kind: NameKind; readonly label: string; readonly source: string; readonly category: string }>, persist = true): boolean {
     let changed = false;
@@ -451,6 +480,7 @@ export class EntityStore {
       }
       const [only] = names;
       if (names.size === 1 && !isNobody(kind, only!) && this.say(kind, titleId, work, only!)) changed = true;
+      if (this.list(kind, titleId, work, [...names])) changed = true;
     }
     return changed;
   }
