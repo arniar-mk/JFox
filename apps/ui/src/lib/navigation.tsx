@@ -3,27 +3,26 @@ import { Layers } from './layers';
 import { parseHash, type RouteMatch } from './routes';
 import { capturePlace, NEW_PLACE, parseScrollMemory, ScrollMemory, type Arrival } from './scrollMemory';
 
-let cachedHash: string | null = null;
-let cachedMatch: RouteMatch = parseHash('');
-
-function currentMatch(): RouteMatch {
-  const hash = window.location.hash;
-  if (hash !== cachedHash) {
-    cachedHash = hash;
-    cachedMatch = parseHash(hash);
-  }
-  return cachedMatch;
-}
-
+/*
+ * Everybody who shows the route hears of a new one in one go. As listeners of
+ * the window's, each would be called, and draw again, on its own: a screen
+ * before the frame that is about to take it away, with a route that is not its.
+ */
+const listeners = new Set<() => void>();
 function subscribe(listener: () => void): () => void {
-  window.addEventListener('hashchange', listener);
-  return () => window.removeEventListener('hashchange', listener);
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
-/** The current route. Re-renders on navigation. */
+/**
+ * The current route. Re-renders on navigation. The address is ahead of it for
+ * a moment (`hashchange` follows it): what is drawn again meanwhile, on a
+ * screen about to be left, still finds the route that screen was opened for.
+ */
 export function useRoute(): RouteMatch {
-  return useSyncExternalStore(subscribe, currentMatch);
+  return useSyncExternalStore(subscribe, currentRoute);
 }
+const currentRoute = () => entryRoute;
 
 /** Goes to an href built with `href.*` or `buildHref`. `replace` keeps history clean for query updates. */
 export function navigate(to: string, options: { replace?: boolean } = {}): void {
@@ -56,8 +55,8 @@ const LAYER_KEY = 'jfoxLayer';
 const SCROLL_STORAGE_KEY = 'jfox.scroll';
 let depth = 0;
 let entryKey = '';
-let entryPath = '/';
 let entryHash = '';
+let entryRoute: RouteMatch = parseHash(entryHash);
 let arrival: Arrival = NEW_PLACE;
 let entryCount = 0;
 let memory = new ScrollMemory();
@@ -94,7 +93,7 @@ function newEntryKey(): string {
 /** Keeps where the page being left was scrolled to, under its entry's key. */
 function rememberPlace(): void {
   if (!entryKey) return;
-  memory.remember(entryKey, capturePlace(entryPath));
+  memory.remember(entryKey, capturePlace(entryRoute.path));
   try {
     window.sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(memory.entries()));
   } catch {
@@ -104,13 +103,16 @@ function rememberPlace(): void {
 
 /** Takes in the entry the window now shows: a new one gets its depth and key, an old one is returned to. */
 function arrive(): void {
+  if (window.location.hash !== entryHash) {
+    entryHash = window.location.hash;
+    entryRoute = parseHash(entryHash);
+  }
   const stored = readState();
-  const path = parseHash(window.location.hash).path;
   if (stored.depth !== undefined && stored.key !== undefined) {
     // Moved through history (or replaced in place): the entry remembers how deep it is, and its place.
     depth = stored.depth;
     entryKey = stored.key;
-    arrival = memory.arrivalAt(entryKey, path);
+    arrival = memory.arrivalAt(entryKey, entryRoute.path);
   } else {
     // A new entry: one step deeper than where we were, at the top.
     depth = stored.depth ?? depth + 1;
@@ -125,8 +127,6 @@ function arrive(): void {
       // Some embedders forbid replaceState; Back then falls back more often and starts at the top, which is safe.
     }
   }
-  entryPath = path;
-  entryHash = window.location.hash;
 }
 
 /** A plain click on a link goes the way of `navigate`; with a modifier or another button it is the browser's. */
@@ -149,10 +149,11 @@ if (typeof window !== 'undefined') {
   // The app puts pages back itself, once their content is there; the browser would do it too early.
   if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
   arrive();
-  // Registered before React subscribes to the hash: the page being left is still on screen here.
   window.addEventListener('hashchange', () => {
+    // The page being left is still on screen here.
     rememberPlace();
     arrive();
+    for (const listener of [...listeners]) listener();
   });
   window.addEventListener('popstate', () => {
     // The page got another address while a layer lay on it: its own entry takes that over.
