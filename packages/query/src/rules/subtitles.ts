@@ -3,7 +3,8 @@ import { eat, latinStart, sticky, wordEnds, type Rule } from './shared';
 
 /*
  * Subtitles: whether a title has them at all (有字幕, 没有字幕, 生肉) and in
- * which language (有中文字幕, 中字, 中英双语字幕, 没有英文字幕).
+ * which language (有中文字幕, 中字, 中英双语字幕, 没有英文字幕, con subtítulos
+ * en español).
  *
  * A language is only read next to the word for subtitles: 中文 alone could be
  * anything. 没有字幕 is `hasSubtitles` negated, not a filter of its own.
@@ -30,9 +31,10 @@ const WORDS: ReadonlyArray<readonly [LanguageCode, readonly string[]]> = [
       'chinos',
     ],
   ],
-  ['en', ['英文', '英语', 'english', 'inglés', 'ingles']],
-  ['ja', ['日文', '日语', '日本语', 'japanese', 'japonés', 'japones']],
-  ['ko', ['韩文', '韩语', 'korean', 'coreano']],
+  ['en', ['英文', '英语', 'english', 'ingles', 'ingleses']],
+  ['ja', ['日文', '日语', '日本语', 'japanese', 'japones', 'japoneses']],
+  ['ko', ['韩文', '韩语', 'korean', 'coreano', 'coreanos']],
+  ['es', ['西班牙文', '西班牙语', 'spanish', 'espanol', 'espanoles', 'castellano']],
 ];
 /** One-character forms, only read directly before 字幕 or 字: 中字, 中英字幕. */
 const SHORT: Readonly<Record<string, LanguageCode>> = { 中: 'zh', 英: 'en', 日: 'ja', 韩: 'ko' };
@@ -48,7 +50,7 @@ const LANG = `(?:${LONG}|[中英日韩])`;
 const LANGS = `${LANG}(?: ?(?:和|与|及|跟|加|\\+|&)? ?${LANG})*`;
 const LONG_LANGS = `(?:${LONG})(?: ?(?:和|与|及|跟|加|\\+|&)? ?(?:${LONG}))*`;
 const EN_LANG = `(?:${all.filter(isLatin).join('|')})`;
-const EN_LANGS = `${EN_LANG}(?:(?: and | ?& ?| ?\\+ ?|, ?)${EN_LANG})*`;
+const EN_LANGS = `${EN_LANG}(?:(?: (?:and|y|e) (?:in |en )?| ?& ?| ?\\+ ?|, ?)${EN_LANG})*`;
 const ANY_LANG = new RegExp(`${LONG}|${all.filter(isLatin).join('|')}|[中英日韩]`, 'gu');
 const STARTS_LONG = new RegExp(`^(?:${LONG})`, 'u');
 
@@ -58,7 +60,9 @@ const WITH =
   '(?:需要有|必须有|已经有|要有|得有|已有|自带|内嵌|内置|出了|有了|配有|附带|带有|含有|需要|有|带|含|配|附|要)';
 /** 字幕, or 字 right after a one-character language or 双: 中字, 中英双字. Never 文字, 字幕组. */
 const SUBS = '(?:字幕(?!组)|(?<=[中英日韩双])字(?!幕|数|体|母|典|符|号|迹|面|眼|样|句))';
-const EN_SUBS = '(?:subtitles?|subs?|captions?|subt[ií]tulos?)';
+const EN_SUBS = '(?:subtitles?|subs?|captions?|subtitulos?)';
+/** Languages after the word for subtitles, without one that opens a phrase of its own (subtitles in Chinese, English subs). */
+const EN_LANGS_AFTER = `(${EN_LANGS})(?![a-z0-9]|[- ]?(?:${EN_SUBS}|subtitled|subbed)(?![a-z0-9]))`;
 
 const NO_LANGUAGE = sticky(`${WITHOUT} ?(${LANGS}) ?(?:双语|双)? ?${SUBS}版?`);
 const NONE = sticky(`${WITHOUT} ?(?:任何 ?)?字幕(?!组)|生肉`);
@@ -70,14 +74,14 @@ const SUBS_IN = sticky(`字幕 ?(?:得是|需要|是|要|为|选|用|:)? ?(${LON
 const BARE = sticky('字幕');
 
 const EN_NO = sticky(
-  `(?:no|without|missing|lacking|sin) (?:any )?(?:(${EN_LANGS}) )?${EN_SUBS}(?: (?:in|en) (${EN_LANGS}))?(?![a-z0-9\\u00c0-\\u024f])`,
+  `(?:no|without|missing|lacking|sin) (?:any )?(?:(${EN_LANGS}) )?${EN_SUBS}(?: (?:(?:in|en) )?${EN_LANGS_AFTER})?(?![a-z0-9])`,
 );
 const EN_NONE = sticky(String.raw`(?:not |un)(?:subtitled|subbed)(?![a-z0-9])`);
 const EN_LANGUAGE = sticky(
-  `(?:(?:with|has|have|having|in) )?(${EN_LANGS})[- ]?(?:${EN_SUBS}|subtitled|subbed)(?![a-z0-9\\u00c0-\\u024f])|(?:(?:with|con) )?${EN_SUBS} (?:in|are|is|en) (${EN_LANGS})(?![a-z0-9\\u00c0-\\u024f])|(?:con )?subt[ií]tulos? (${EN_LANGS})(?![a-z0-9\\u00c0-\\u024f])`,
+  `(?:(?:with|has|have|having|in) )?(${EN_LANGS})[- ]?(?:${EN_SUBS}|subtitled|subbed)(?![a-z0-9])|(?:(?:with|con) )?${EN_SUBS} (?:in|are|is|en) ${EN_LANGS_AFTER}|(?:(?:con )?subtitulos?|subtitulad[oa]s? (?:en|al)) ${EN_LANGS_AFTER}`,
 );
 const EN_SOME = sticky(
-  `(?:with|has|have|having|con) ${EN_SUBS}(?![a-z0-9\\u00c0-\\u024f])|(?:subtitled|subbed)(?![a-z0-9\\u00c0-\\u024f])|${EN_SUBS}(?![a-z0-9\\u00c0-\\u024f])`,
+  `(?:with|has|have|having|con) ${EN_SUBS}(?![a-z0-9])|(?:subtitled|subbed|subtitulad[oa]s?|${EN_SUBS})(?![a-z0-9])`,
 );
 
 const HAS: Filter = { type: 'hasSubtitles' };

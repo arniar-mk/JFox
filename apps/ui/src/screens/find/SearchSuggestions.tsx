@@ -7,11 +7,12 @@ import { t } from '../../i18n';
 import { followLabel } from '../../i18n/content';
 import { Link } from '../../lib/navigation';
 import { href } from '../../lib/routes';
-import { useCapabilities, useContentKind } from '../../shell/CatalogContext';
+import { useContentKind } from '../../shell/CatalogContext';
 import { useUserState } from '../../state/UserStoreContext';
 import { selectFollows } from '../../state/userStore';
 import { exampleSources, exampleText } from './request';
 import styles from './SearchSuggestions.module.css';
+import { useAnySubtitles } from './useAnySubtitles';
 
 export interface SearchSuggestionsProps {
   /** What was searched for before, most recent first. */
@@ -25,7 +26,7 @@ export interface SearchSuggestionsProps {
 /** Under the search field while nothing new is typed: the last searches, and on Find a few examples. */
 export function SearchSuggestions({ recent, examples, onChoose, onClear }: SearchSuggestionsProps) {
   const { kind } = useContentKind();
-  const library = useCapabilities().subtitles;
+  const subtitles = useAnySubtitles(kind);
   const follows = selectFollows(useUserState(), kind);
 
   return (
@@ -47,7 +48,7 @@ export function SearchSuggestions({ recent, examples, onChoose, onClear }: Searc
           id="find-examples"
           heading={t('find.examples')}
           icon="search"
-          searches={exampleSources(follows, library).map((source) => ({
+          searches={exampleSources(follows, subtitles).map((source) => ({
             text: exampleText(source, kind, nameOf),
             label: exampleText(source, kind, followLabel),
           }))}

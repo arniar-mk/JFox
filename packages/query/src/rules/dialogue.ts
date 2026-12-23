@@ -2,8 +2,9 @@ import type { Filter } from '../types';
 import { eat, latinStart, sticky, type Found, type Rule } from './shared';
 
 /*
- * How much is spoken: 对白多一点, 台词少, 几乎没有对白, 话痨, more dialogue;
- * and the same as a wish about the order: 对白最多, 按对白排序.
+ * How much is spoken: 对白多一点, 台词少, 几乎没有对白, 话痨, more dialogue,
+ * mucho diálogo; and the same as a wish about the order: 对白最多, 按对白排序,
+ * las de más diálogo.
  *
  * The subject is always a word for speech (对白, 台词, 对话, 话). 剧情 is a
  * genre: 剧情多 and 剧情向 never land here.
@@ -18,7 +19,7 @@ const MUCH = '(?:密集|丰富|充足|很足|较多|多(?!少)|密)';
 const LITTLE = '(?:稀少|稀疏|不多|不密|很少|较少|少|稀)';
 const A_BIT = '(?: ?(?:一点点|一点|一些|点儿|点|些))?';
 const TAIL = `${A_BIT}(?:越好)?`;
-const EN_SPEECH = '(?:dialogue|dialog|talking|talk|conversation|di[aá]logos?)';
+const EN_SPEECH = '(?:dialogue|dialog|talking|talk|conversation|dialogos?)';
 
 const MOST = sticky(
   `${SPEECH}${AMOUNT} ?最(?:密集|丰富|多|密|高|大)|(?:按照?|根据) ?${SPEECH}${AMOUNT}(?:多少)? ?(?:(降序)|排序|排列|排)?|${SPEECH}${AMOUNT} ?(?:从多到少|由多到少|多的(?:在前|优先|排前面?)|降序)`,
@@ -27,7 +28,10 @@ const LEAST = sticky(
   `${SPEECH}${AMOUNT} ?最(?:稀少|稀疏|少|稀|低|小)|${SPEECH}${AMOUNT} ?(?:从少到多|由少到多|少的(?:在前|优先|排前面?)|升序)`,
 );
 const ORDER_TAIL = sticky(String.raw`(?: ?的)? ?(?:优先|在前面?|排前面?|排在前面|排最前|放前面|排序)`);
-const EN_MOST = sticky(`most ${EN_SPEECH}(?![a-z])|(?:sort(?:ed)? |order(?:ed)? )?by (?:dialogue|dialog)(?![a-z])`);
+/** "más diálogo" is both more and most: with an article (las de más diálogo) it is the most. */
+const EN_MOST = sticky(
+  `most ${EN_SPEECH}(?![a-z])|(?:sort(?:ed)? |order(?:ed)? )?by (?:dialogue|dialog)(?![a-z])|(?:el|las?|los) (?:de|con) mas dialogos?(?![a-z])|(?:orden(?:ar|ad[oa]s?) )?por dialogos?(?![a-z])`,
+);
 const EN_LEAST = sticky(`least ${EN_SPEECH}(?![a-z])`);
 
 const SAID = sticky(`${SPEECH}${DEGREE} ?(?:(${LITTLE})|${MUCH})${TAIL}`);
@@ -52,10 +56,10 @@ const TALKER = sticky('话痨|(?:很|特别|非常|比较)?(?:爱|能)(?:说话|
 const SILENT = sticky('(?:不怎么|不太|很少|几乎不|基本不|不爱|不) ?(?:说话|讲话)|沉默寡言|寡言少语');
 
 const EN_MUCH = sticky(
-  `(?:(?:lots|plenty|a lot) of|heavy on|much|more|heavy|dense|constant) ${EN_SPEECH}(?![a-z])|(?:dialogue|dialog|talk)[- ]?(?:heavy|rich|dense|driven)(?![a-z])|(?:talky|talkative|chatty|wordy)(?![a-z])|(?:m[aá]s|mucho) di[aá]logos?(?![a-z\\u00c0-\\u024f])`,
+  `(?:(?:lots|plenty|a lot) of|heavy on|much|more|heavy|dense|constant) ${EN_SPEECH}(?![a-z])|(?:dialogue|dialog|talk)[- ]?(?:heavy|rich|dense|driven)(?![a-z])|(?:talky|talkative|chatty|wordy)(?![a-z])|(?:mas|muchos?|bastantes?) dialogos?(?![a-z])`,
 );
 const EN_LITTLE = sticky(
-  `(?:little|less|few|minimal|light on|not much|sparse|barely any|hardly any|almost no|no|without|low) ${EN_SPEECH}(?![a-z])|(?:dialogue|dialog)[- ]?(?:light|sparse|free)(?![a-z])|(?:menos|poco) di[aá]logos?(?![a-z\\u00c0-\\u024f])`,
+  `(?:little|less|few|minimal|light on|not much|sparse|barely any|hardly any|almost no|no|without|low) ${EN_SPEECH}(?![a-z])|(?:dialogue|dialog)[- ]?(?:light|sparse|free)(?![a-z])|(?:menos|pocos?|(?:casi )?sin) dialogos?(?![a-z])`,
 );
 
 /** A phrase about how much is spoken starts at `p` (对白 多, 对白比较少, 对白最多) and goes on past `after`. */
@@ -71,7 +75,8 @@ const HIGH: Filter = { type: 'dialogue', level: 'high' };
 const LOW: Filter = { type: 'dialogue', level: 'low' };
 
 /** 按对白排序, "by dialogue": a key and no direction, read as most dialogue first. */
-const undirected = (m: RegExpExecArray): boolean => /^(?:按|根据|sort|order|by)/u.test(m[0]) && m[1] === undefined;
+const undirected = (m: RegExpExecArray): boolean =>
+  /^(?:按|根据|sort|order|by|orden|por)/u.test(m[0]) && m[1] === undefined;
 
 function order(text: string, end: number, direction: 'asc' | 'desc', assumed = false): Found {
   const tail = eat(ORDER_TAIL, text, end);

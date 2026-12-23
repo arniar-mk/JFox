@@ -5,8 +5,8 @@ import styles from './Tabs.module.css';
 export interface TabItem<T extends string> {
   value: T;
   label: string;
-  /** A small figure after the label. */
-  count?: number;
+  /** A small figure after the label; as text where it is no plain number (`66+`). */
+  count?: number | string;
   disabled?: boolean;
 }
 

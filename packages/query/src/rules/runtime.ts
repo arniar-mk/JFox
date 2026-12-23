@@ -2,7 +2,8 @@ import { NUM, parseNumber } from '../numbers';
 import { eat, insideLatinWord, sticky, type Found, type Rule } from './shared';
 
 /*
- * Runtime: 两小时以内, 90 分钟以上, 一个半小时左右, 90 到 120 分钟, under 2 hours.
+ * Runtime: 两小时以内, 90 分钟以上, 一个半小时左右, 90 到 120 分钟, under 2 hours,
+ * menos de 2 horas, una hora y media, entre 90 y 120 minutos.
  *
  * Every bound is inclusive, also after 不到 and "under": to the minute the
  * difference shows on no screen. A length said without a comparison (两小时,
@@ -23,11 +24,15 @@ interface Duration {
 }
 
 const N_AND_HALF_HOURS = sticky(`(${NUM}) ?个?半 ?(?:个 ?)?(?:小时|钟头)|(${NUM}) and a half hours?(?![a-z])`);
-const HALF_HOUR = sticky(String.raw`半 ?个? ?(?:小时|钟头)|half an hour(?![a-z])`);
-const HOURS = sticky(`(${NUM}) ?(?:(?:个 ?)?(?:小时|钟头)|hours?(?![a-z])|hrs?(?![a-z])|horas?(?![a-z])|(h)(?![a-z]))`);
-const THEN_HALF = sticky(String.raw`半(?!个)| and a half(?![a-z])`);
+const HALF_HOUR = sticky(String.raw`半 ?个? ?(?:小时|钟头)|(?:half an hour|media hora)(?![a-z])`);
+const HOUR_AND_HALF = sticky(String.raw`hora y media(?![a-z])`);
+/** Spanish writes 1,5 horas. */
+const HOURS = sticky(
+  `(${NUM}|\\d,\\d(?= ?horas?(?![a-z]))) ?(?:(?:个 ?)?(?:小时|钟头)|hours?(?![a-z])|hrs?(?![a-z])|horas?(?![a-z])|(h)(?![a-z]))`,
+);
+const THEN_HALF = sticky(String.raw`半(?!个)| (?:and a half|y media)(?![a-z])`);
 const THEN_MINUTES = sticky(
-  `(?: ?and | ?零| ?又| )?(${NUM}) ?(?:分钟|分(?!之)|minutes?(?![a-z])|mins?(?![a-z])|m(?![a-z0-9]))`,
+  `(?: ?(?:and|y) | ?零| ?又| )?(${NUM}) ?(?:分钟|分(?!之)|(?:minutes?|minutos?|mins?)(?![a-z])|m(?![a-z0-9]))`,
 );
 const THEN_DIGITS = sticky(String.raw`(\d{1,2})(?![a-z0-9.])`);
 const MINUTES = sticky(`(${NUM}) ?(?:分钟|minutes?(?![a-z])|mins?(?![a-z])|minutos?(?![a-z]))|(\\d+)m(?![a-z0-9])`);
@@ -47,10 +52,12 @@ function durationAt(text: string, p: number): Duration | null {
   }
   m = eat(HALF_HOUR, text, p);
   if (m) return { end: p + m[0].length, minutes: 30, unit: 'h' };
+  m = eat(HOUR_AND_HALF, text, p);
+  if (m) return { end: p + m[0].length, minutes: 90, unit: 'h' };
 
   m = eat(HOURS, text, p);
   if (m) {
-    const hours = parseNumber(m[1]!);
+    const hours = parseNumber(m[1]!.replace(',', '.'));
     if (hours === null) return null;
     let end = p + m[0].length;
     let minutes = hours * 60;
@@ -84,31 +91,31 @@ function durationAt(text: string, p: number): Duration | null {
 }
 
 const LEAD = sticky(
-  String.raw`(?:总时长|播放时长|时长|片长|长度|全长|总长|running time|runtime|length|duration)(?: ?(?:大概在|大约在|在|是|为|要|得|of|is|:))? ?`,
+  String.raw`(?:总时长|播放时长|时长|片长|长度|全长|总长|running time|runtime|length|duration|duracion)(?: ?(?:大概在|大约在|在|是|为|要|得|of|is|de|:))? ?`,
 );
-const RANGE_OPEN = sticky(String.raw`(?:从|在|介于|between |from )`);
-const RANGE_JOIN = sticky(String.raw` ?(?:到|至|-|–|—|~|to(?![a-z])|and(?![a-z])) ?`);
+const RANGE_OPEN = sticky(String.raw`(?:从|在|介于|between |from |entre |desde |de )`);
+const RANGE_JOIN = sticky(String.raw` ?(?:到|至|-|–|—|~|(?:to|and|a|y|hasta)(?![a-z])) ?`);
 const RANGE_CLOSE = sticky(String.raw` ?(?:之间|以内|之内|范围内?|间(?!隔))`);
 const NUMBER_MAYBE_HALF = sticky(`(${NUM})( ?个?半)?`);
 
 const MAX_BEFORE = sticky(
-  String.raw`(?:不要超过|不能超过|不可超过|别超过|不超过|不超出|不长于|不多于|不大于|不高于|不到|不足|不满|少于|短于|小于|低于|最多|最长|至多|顶多|控制在|限制在|under|below|less than|shorter than|at most|up to|within|no more than|no longer than|not over|not more than|not longer than|max(?:imum)?(?: of)?(?![a-z])|menos de) ?`,
+  String.raw`(?:不要超过|不能超过|不可超过|别超过|不超过|不超出|不长于|不多于|不大于|不高于|不到|不足|不满|少于|短于|小于|低于|最多|最长|至多|顶多|控制在|限制在|under|below|less than|shorter than|at most|up to|within|no more than|no longer than|not over|not more than|not longer than|max(?:imum)?(?: of)?(?![a-z])|menos de|no mas de|hasta|maxim[oa](?: de)?|como maximo|mas cort[oa]s? (?:de|que)) ?`,
 );
 const MIN_BEFORE = sticky(
-  String.raw`(?:不能少于|不少于|不低于|不短于|不小于|超过|超出|多于|长于|大于|高于|至少|最少|最短|起码|over|above|more than|longer than|at least|no less than|no shorter than|not under|not less than|min(?:imum)?(?: of)?(?![a-z])|m[aá]s de|al menos) ?`,
+  String.raw`(?:不能少于|不少于|不低于|不短于|不小于|超过|超出|多于|长于|大于|高于|至少|最少|最短|起码|over|above|more than|longer than|at least|no less than|no shorter than|not under|not less than|min(?:imum)?(?: of)?(?![a-z])|mas de|no menos de|al menos|por lo menos|a partir de|minim[oa](?: de)?|como minimo|mas larg[oa]s? (?:de|que)) ?`,
 );
 const ABOUT_BEFORE = sticky(
-  String.raw`(?:大约|大概|约莫|约|差不多|接近|将近|around|about|roughly|approximately|approx\.?|circa|~) ?`,
+  String.raw`(?:大约|大概|约莫|约|差不多|接近|将近|around|about|roughly|approximately|approx\.?|circa|un[oa]s|alrededor de|cerca de|casi|aproximadamente|~) ?`,
 );
-const EXACT_BEFORE = sticky(String.raw`(?:正好|刚好|恰好|整整|exactly|precisely) ?`);
+const EXACT_BEFORE = sticky(String.raw`(?:正好|刚好|恰好|整整|exactly|precisely|exactamente) ?`);
 
 const MAX_AFTER = sticky(
-  String.raw` ?(?:以内|之内|以下|之下|以里|内(?!容|部|心|在)|or less(?![a-z])|or shorter(?![a-z])|or under(?![a-z])|or below(?![a-z])|or fewer(?![a-z])|at most(?![a-z])|max(?![a-z])|tops(?![a-z])|o menos(?![a-z]))`,
+  String.raw` ?(?:以内|之内|以下|之下|以里|内(?!容|部|心|在)|or less(?![a-z])|or shorter(?![a-z])|or under(?![a-z])|or below(?![a-z])|or fewer(?![a-z])|at most(?![a-z])|max(?![a-z])|tops(?![a-z])|(?:o menos|como maximo|maximo)(?![a-z]))`,
 );
 const MIN_AFTER = sticky(
-  String.raw` ?(?:以上|之上|起步|开外|往上|起(?!来|床)|or more(?![a-z])|or longer(?![a-z])|or over(?![a-z])|or above(?![a-z])|at least(?![a-z])|plus(?![a-z])|min(?![a-z])|o m[aá]s(?![a-z\u00c0-\u024f])|\+)`,
+  String.raw` ?(?:以上|之上|起步|开外|往上|起(?!来|床)|or more(?![a-z])|or longer(?![a-z])|or over(?![a-z])|or above(?![a-z])|at least(?![a-z])|plus(?![a-z])|min(?![a-z])|(?:o mas|como minimo|minimo|al menos|por lo menos|en adelante)(?![a-z])|\+)`,
 );
-const ABOUT_AFTER = sticky(String.raw` ?(?:左右|上下|前后|or so(?![a-z]))`);
+const ABOUT_AFTER = sticky(String.raw` ?(?:左右|上下|前后|(?:or so|mas o menos|aproximadamente)(?![a-z]))`);
 const EXACT_AFTER = sticky(String.raw` ?(?:整|exactly(?![a-z])|sharp(?![a-z]))`);
 
 /** Bound words that are also orders on their own: 最长两小时 is a bound, 最长 alone is an order. */

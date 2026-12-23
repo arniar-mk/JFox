@@ -7,12 +7,12 @@ import { Grid } from '../../components/Shelf';
 import { TitleCard, TitleCardSkeleton } from '../../components/TitleCard';
 import type { FilterToken, TitleSearchResult, TitleSummary } from '../../data/types';
 import { t } from '../../i18n';
-import { countText, formatCount } from '../../i18n/format';
+import { countText } from '../../i18n/format';
 import { needsVerification } from '../../lib/apiErrors';
 import type { AsyncState } from '../../lib/hooks';
 import { href } from '../../lib/routes';
 import { useContentKind } from '../../shell/CatalogContext';
-import type { DropSuggestion } from './request';
+import { clipLabel, foundText, soughtName, type DropSuggestion } from './request';
 
 export interface TitleResultsProps {
   /** The search; `loading` also while the request is still being read. */
@@ -134,8 +134,22 @@ function NoTitles({ tokens, drop, lineCount, onRemove, onClear, onShowLines, wit
       />
     );
   }
-  // One token: taking it away is not a suggestion, it is starting over.
-  if (tokens.length === 1 || drop === undefined) return <EmptyState icon="find" title={title} />;
+  // One token: taking it away is starting over.
+  if (tokens.length === 1) {
+    const name = soughtName(tokens[0]!);
+    return (
+      <EmptyState
+        icon="find"
+        title={name === null ? title : t('find.none.named', { name: clipLabel(name) })}
+        action={
+          <Button variant="primary" onClick={onClear}>
+            {t(name === null ? 'find.none.dropAction' : 'find.none.clearSearch')}
+          </Button>
+        }
+      />
+    );
+  }
+  if (drop === undefined) return <EmptyState icon="find" title={title} />;
   if (drop === null) {
     return (
       <EmptyState
@@ -154,7 +168,7 @@ function NoTitles({ tokens, drop, lineCount, onRemove, onClear, onShowLines, wit
     <EmptyState
       icon="find"
       title={title}
-      detail={<span className="num">{t('find.none.drop', { label: drop.label, n: formatCount(drop.total) })}</span>}
+      detail={<span className="num">{t('find.none.drop', { label: drop.label, n: foundText(drop.found) })}</span>}
       action={
         <Button variant="primary" onClick={() => onRemove(drop.index)}>
           {t('find.none.dropAction')}

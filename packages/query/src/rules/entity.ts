@@ -18,7 +18,7 @@ import { eat, latinStart, sticky, wordEnds, type Env, type Found, type Rule } fr
  */
 
 const ROLE_BEFORE = sticky(
-  String.raw`(主演|出演|演员|导演|监督|系列|片商|厂牌|类型|题材|标签|分类|actor|actress|cast|director|series|studio|genre|tag)(?: ?(?:是|为|叫|:))? ?`,
+  String.raw`(主演|出演|演员|导演|监督|系列|片商|厂牌|类型|题材|标签|分类|actor|actress|cast|directora|director|series|studio|genre|tag|actriz|reparto|serie|estudio|productora|genero)(?: ?(?:是|为|叫|:))? ?`,
 );
 const ROLE_OF: Readonly<Record<string, EntityType>> = {
   主演: 'person',
@@ -27,20 +27,27 @@ const ROLE_OF: Readonly<Record<string, EntityType>> = {
   actor: 'person',
   actress: 'person',
   cast: 'person',
+  actriz: 'person',
+  reparto: 'person',
   导演: 'director',
   监督: 'director',
   director: 'director',
+  directora: 'director',
   系列: 'series',
   series: 'series',
+  serie: 'series',
   片商: 'studio',
   厂牌: 'studio',
   studio: 'studio',
+  estudio: 'studio',
+  productora: 'studio',
   类型: 'genre',
   题材: 'genre',
   标签: 'genre',
   分类: 'genre',
   genre: 'genre',
   tag: 'genre',
+  genero: 'genre',
 };
 const ROLE_AFTER: Readonly<Record<EntityType, RegExp>> = {
   person: sticky(String.raw` ?(?:主演|出演|参演|领衔|演(?=的|过))`),

@@ -1,8 +1,9 @@
 /*
  * Folding: the request is compared in a folded form (half width, lower case,
- * simplified characters, one space for any run of white space), and every
- * position of the folded text remembers which characters of the original it
- * came from, so that a match can be reported as a span of what was typed.
+ * no accents, simplified characters, one space for any run of white space),
+ * and every position of the folded text remembers which characters of the
+ * original it came from, so that a match can be reported as a span of what
+ * was typed.
  */
 
 /** Folded text with, per code unit, the original range of the character it came from. */
@@ -57,13 +58,15 @@ export function isAsciiAlnum(ch: string): boolean {
   return ch !== '' && ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z'));
 }
 
-/** Katakana ァ..ヶ and the iteration marks sit exactly 0x60 above their hiragana. */
 function mapUnit(ch: string): string {
   const simplified = T2S.get(ch);
   if (simplified !== undefined) return simplified;
   const code = ch.charCodeAt(0);
+  // Katakana ァ..ヶ and the iteration marks sit exactly 0x60 above their hiragana.
   if ((code >= 0x30a1 && code <= 0x30f6) || code === 0x30fd || code === 0x30fe) return String.fromCharCode(code - 0x60);
-  return ch;
+  // más is mas and año is ano: an accent is often left out, and a letter with one is part of its word like any other.
+  const letter = ch.normalize('NFD').charAt(0);
+  return isAsciiAlnum(letter) ? letter : ch;
 }
 
 const cache = new Map<string, string>();

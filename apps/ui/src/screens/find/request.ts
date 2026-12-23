@@ -1,8 +1,16 @@
 import { decodeTokens, encodeTokens } from '../../data/filters';
 import { nameKey, nameOf, namesOf, sameName } from '../../data/names';
-import type { ContentKind, FilterToken, FollowKind, FollowTarget, TitleQuery } from '../../data/types';
-import { t, tKind } from '../../i18n';
-import { languageName, similarKind } from '../../i18n/format';
+import type {
+  ContentKind,
+  FilterToken,
+  FollowKind,
+  FollowTarget,
+  TitleQuery,
+  TitleSearchResult,
+} from '../../data/types';
+import { t, tKind, type PlainMessageKey } from '../../i18n';
+import { followLabel } from '../../i18n/content';
+import { formatCount, languageName, similarKind } from '../../i18n/format';
 import { buildHref } from '../../lib/routes';
 
 /*
@@ -213,10 +221,12 @@ export function withOnlySubtitled(tokens: readonly FilterToken[]): FilterToken[]
 }
 
 /** The interpreter's word for a subtitle language. Others are written as the interface names them. */
-const PHRASE_LANGUAGES: Readonly<Partial<Record<string, `find.phrase.language.${'zh' | 'ja' | 'en'}`>>> = {
+const PHRASE_LANGUAGES: Readonly<Partial<Record<string, PlainMessageKey>>> = {
   zh: 'find.phrase.language.zh',
   ja: 'find.phrase.language.ja',
   en: 'find.phrase.language.en',
+  es: 'find.phrase.language.es',
+  ko: 'find.phrase.language.ko',
 };
 
 /** Letters glued to a code that the interpreter reads back as its variant (`JFX-204-C`). Other variants are left out. */
@@ -401,6 +411,24 @@ export function scopeOf(tokens: readonly FilterToken[]): FilterToken[] {
   return tokens.filter((token) => token.type !== 'keyword');
 }
 
+/** How many titles a search found so far, and whether the sources have more. */
+export type Found = Pick<TitleSearchResult, 'total' | 'hasMore'>;
+
+/** The number of titles as it is shown: `258`, or `66+` while the sources have more than has been read. */
+export const foundText = ({ total, hasMore }: Found): string =>
+  total > 0 && hasMore ? `${formatCount(total)}+` : formatCount(total);
+
+/**
+ * What a request of one token looked for, where that is a word, a code or a
+ * name: nothing found is then said of it. `null`: a condition (a year, a
+ * length, anything excluded), which finds nothing by itself.
+ */
+export function soughtName(token: FilterToken): string | null {
+  if (token.negated) return null;
+  if (token.type === 'keyword' || token.type === 'code') return token.value;
+  return isNameToken(token) ? followLabel(token.type, token.value) : null;
+}
+
 /*
  * When nothing matches every token, which one to give up. A request is made
  * of things the user is sure of (a code, a person, a series) and things that
@@ -428,26 +456,26 @@ const GIVE_UP_FIRST: ReadonlyArray<FilterToken['type']> = [
 export interface DropSuggestion {
   /** Position of the token to remove. */
   readonly index: number;
-  /** How many titles match the others. */
-  readonly total: number;
+  /** The titles that match the others. */
+  readonly found: Found;
 }
 
 /**
- * `totals[i]` is the number of titles that match every token except the
- * i-th. Returns the token whose removal brings results back, or `null` when
- * no single removal does (or there is only one token: removing it is not a
+ * `without[i]` are the titles that match every token except the i-th.
+ * Returns the token whose removal brings results back, or `null` when no
+ * single removal does (or there is only one token: removing it is not a
  * suggestion, it is starting over).
  */
-export function suggestDrop(tokens: readonly FilterToken[], totals: readonly number[]): DropSuggestion | null {
+export function suggestDrop(tokens: readonly FilterToken[], without: readonly Found[]): DropSuggestion | null {
   if (tokens.length < 2) return null;
   let best: DropSuggestion | null = null;
   let bestRank = Infinity;
   for (let index = 0; index < tokens.length; index++) {
-    const total = totals[index] ?? 0;
-    if (total <= 0) continue;
+    const found = without[index];
+    if (!found || found.total <= 0) continue;
     const rank = GIVE_UP_FIRST.indexOf(tokens[index]!.type);
-    if (rank < bestRank || (rank === bestRank && best !== null && total > best.total)) {
-      best = { index, total };
+    if (rank < bestRank || (rank === bestRank && best !== null && found.total > best.found.total)) {
+      best = { index, found };
       bestRank = rank;
     }
   }
@@ -476,46 +504,30 @@ export function clipLabel(label: string, max = 24): string {
   return characters.length > max ? `${characters.slice(0, max).join('')}…` : label;
 }
 
-/**
- * An example request. With the subtitle library: about the release (and
- * subtitles), about the dialogue, or about subtitle languages. Without it:
- * recent and not too long, short and older, long. Either way, one may be
- * built on a name the user follows.
- */
+/** An example request. One may be built on a name the user follows. */
 export type ExampleSource =
-  | { readonly kind: 'release' | 'dialogue' | 'languages' | 'recent' | 'short' | 'long' }
-  | { readonly kind: 'series' | 'person' | 'seriesRecent' | 'personRecent'; readonly name: string };
+  | { readonly kind: 'recent' | 'newest' | 'dialogue' | 'longest' }
+  | { readonly kind: 'series' | 'person'; readonly name: string };
 
 /**
- * The three requests offered while nothing is typed: one about the release,
- * one about the dialogue, and one built on a name the user follows (a
- * series first: "similar to" is the less obvious thing to ask for). Without
- * the subtitle library (`subtitles` false) none of them asks about subtitles
- * or dialogue, which nothing could match: they ask about the release and the
- * length instead.
+ * The three requests offered while nothing is typed: one about the release;
+ * one about the dialogue, or while no title has subtitles (`subtitles`
+ * false) an order; and one built on a name the user follows (a series
+ * first: "similar to" is the less obvious thing to ask for). Each has to
+ * find something in any catalogue, so they ask for an order or for what
+ * most titles meet, and for no language of subtitles.
  */
 export function exampleSources(follows: readonly FollowTarget[], subtitles: boolean): ExampleSource[] {
   const series = follows.find((follow) => follow.kind === 'series');
   const person = follows.find((follow) => follow.kind === 'person');
-  if (!subtitles) {
-    return [
-      { kind: 'recent' },
-      { kind: 'short' },
-      series
-        ? { kind: 'seriesRecent', name: series.name }
-        : person
-          ? { kind: 'personRecent', name: person.name }
-          : { kind: 'long' },
-    ];
-  }
   return [
-    { kind: 'release' },
-    { kind: 'dialogue' },
+    { kind: 'recent' },
+    { kind: subtitles ? 'dialogue' : 'newest' },
     series
       ? { kind: 'series', name: series.name }
       : person
         ? { kind: 'person', name: person.name }
-        : { kind: 'languages' },
+        : { kind: 'longest' },
   ];
 }
 
@@ -530,25 +542,17 @@ export function exampleText(
   named: (kind: FollowKind, name: string) => string,
 ): string {
   switch (source.kind) {
-    case 'release':
-      return tKind('find.example.release', kind);
+    case 'recent':
+      return tKind('find.example.recent', kind);
+    case 'newest':
+      return t('find.example.newest');
     case 'dialogue':
       return t('find.example.dialogue');
+    case 'longest':
+      return t('find.example.longest');
     case 'series':
       return t('find.example.series', { name: named('series', source.name) });
     case 'person':
       return t('find.example.person', { name: named('person', source.name) });
-    case 'languages':
-      return t('find.example.languages');
-    case 'recent':
-      return tKind('find.example.recent', kind);
-    case 'short':
-      return t('find.example.short');
-    case 'long':
-      return tKind('find.example.long', kind);
-    case 'seriesRecent':
-      return t('find.example.seriesRecent', { name: named('series', source.name) });
-    case 'personRecent':
-      return t('find.example.personRecent', { name: named('person', source.name) });
   }
 }

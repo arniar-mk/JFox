@@ -66,16 +66,22 @@ const MAKERS: ReadonlyArray<(r: Random) => Atom> = [
       'year',
       [released(y, null)],
       [`${y} 年以后`, `${y}年以后`, `${y}年之后`, `${y} 年以来`, `${y} or later`],
-      [`since ${y}`, `从 ${y} 年起`],
+      [`since ${y}`, `从 ${y} 年起`, `desde ${y}`, `a partir de ${y}`, `${y} o posterior`],
     );
   },
   (r) => {
     const y = r.int(1990, 2026);
-    return atom(r, 'year', [released(null, y)], [`${y} 年以前`, `${y}年之前`, `${y} or earlier`], [`until ${y}`]);
+    return atom(
+      r,
+      'year',
+      [released(null, y)],
+      [`${y} 年以前`, `${y}年之前`, `${y} or earlier`],
+      [`until ${y}`, `hasta ${y}`],
+    );
   },
   (r) => {
     const y = r.int(1990, 2026);
-    return atom(r, 'year', [year(y)], [`${y} 年`, `${y}年`, `in ${y}`]);
+    return atom(r, 'year', [year(y)], [`${y} 年`, `${y}年`, `in ${y}`], [`del año ${y}`]);
   },
   (r) => {
     const a = r.int(1990, 2024);
@@ -85,7 +91,7 @@ const MAKERS: ReadonlyArray<(r: Random) => Atom> = [
       'year',
       [released(a, b)],
       [`${a} 到 ${b} 年`, `${a}-${b}`, `${a}年至${b}年`, `${a}–${b} 年`],
-      [`from ${a} to ${b}`],
+      [`from ${a} to ${b}`, `de ${a} a ${b}`, `entre ${a} y ${b}`],
     );
   },
   (r) => {
@@ -96,7 +102,7 @@ const MAKERS: ReadonlyArray<(r: Random) => Atom> = [
       'year',
       [released(a, a + 1)],
       [],
-      [`${a}年或${a + 1}年`, `${a} 年或者 ${a + 1} 年`, `${a} or ${a + 1}`],
+      [`${a}年或${a + 1}年`, `${a} 年或者 ${a + 1} 年`, `${a} or ${a + 1}`, `${a} o ${a + 1}`],
     );
   },
   (r) => {
@@ -106,7 +112,7 @@ const MAKERS: ReadonlyArray<(r: Random) => Atom> = [
       'year',
       [released(NOW.currentYear - n + 1, null)],
       [`近${CN[n]}年`, `最近 ${n} 年`],
-      [`${n} 年内`, `last ${n} years`],
+      [`${n} 年内`, `last ${n} years`, `los últimos ${n} años`],
     );
   },
   (r) => {
@@ -116,7 +122,7 @@ const MAKERS: ReadonlyArray<(r: Random) => Atom> = [
       'runtime',
       [runtime(null, n)],
       [`${n} 分钟以内`, `${n}分钟以下`, `${n} min or less`],
-      [`不超过 ${n} 分钟`, `under ${n} minutes`],
+      [`不超过 ${n} 分钟`, `under ${n} minutes`, `de menos de ${n} minutos`, `${n} minutos como máximo`],
     );
   },
   (r) => {
@@ -126,7 +132,7 @@ const MAKERS: ReadonlyArray<(r: Random) => Atom> = [
       'runtime',
       [runtime(n, null)],
       [`${n} 分钟以上`, `${n} min or more`],
-      [`至少 ${n} 分钟`, `超过${n}分钟`, `over ${n} minutes`],
+      [`至少 ${n} 分钟`, `超过${n}分钟`, `over ${n} minutes`, `más de ${n} minutos`, `${n} minutos o más`],
     );
   },
   (r) => {
@@ -136,24 +142,52 @@ const MAKERS: ReadonlyArray<(r: Random) => Atom> = [
       'runtime',
       [runtime(null, h * 60)],
       [`${CN[h]}小时以内`, `${h} 小时以内`, `${h}h 以内`],
-      [`不到${CN[h]}小时`, `under ${h} hours`],
+      [`不到${CN[h]}小时`, `under ${h} hours`, `menos de ${h} horas`],
     );
   },
   (r) => {
     const a = r.int(30, 150);
     const b = r.int(a + 1, 300);
-    return atom(r, 'runtime', [runtime(a, b)], [`${a} 到 ${b} 分钟`, `${a}-${b}分钟`, `${a}–${b} min`]);
+    return atom(
+      r,
+      'runtime',
+      [runtime(a, b)],
+      [`${a} 到 ${b} 分钟`, `${a}-${b}分钟`, `${a}–${b} min`],
+      [`entre ${a} y ${b} minutos`, `de ${a} a ${b} minutos`],
+    );
   },
   (r) => {
     const n = r.int(30, 240);
-    return atom(r, 'runtime', [runtime(n - 15, n + 15)], [`${n} 分钟左右`], [`大约 ${n} 分钟`, `about ${n} minutes`]);
+    return atom(
+      r,
+      'runtime',
+      [runtime(n - 15, n + 15)],
+      [`${n} 分钟左右`],
+      [`大约 ${n} 分钟`, `about ${n} minutes`, `unos ${n} minutos`],
+    );
   },
-  (r) => atom(r, 'subtitles', [lang('zh')], [], ['有中文字幕', '中文字幕', '中字', '带中字', 'Chinese subtitles']),
+  (r) =>
+    atom(
+      r,
+      'subtitles',
+      [lang('zh')],
+      [],
+      ['有中文字幕', '中文字幕', '中字', '带中字', 'Chinese subtitles', 'con subtítulos en chino'],
+    ),
   (r) => atom(r, 'subtitles', [lang('en')], [], ['有英文字幕', '英文字幕', '英字', 'english subs']),
   (r) => atom(r, 'subtitles', [lang('ja')], [], ['日文字幕', '日语字幕', 'japanese subtitles']),
-  (r) => atom(r, 'subtitles', [lang('zh'), lang('en')], [], ['中英双语字幕', '中英字幕', '中文和英文字幕']),
-  (r) => atom(r, 'subtitles', [subs], [], ['有字幕', '带字幕', 'with subtitles', '字幕']),
-  (r) => atom(r, 'subtitles', [not(subs)], [], ['没有字幕', '无字幕', '不要字幕', 'no subtitles', '生肉']),
+  (r) => atom(r, 'subtitles', [lang('es')], [], ['西班牙文字幕', 'Spanish subtitles', 'subtituladas en español']),
+  (r) =>
+    atom(
+      r,
+      'subtitles',
+      [lang('zh'), lang('en')],
+      [],
+      ['中英双语字幕', '中英字幕', '中文和英文字幕', 'subtítulos en chino e inglés'],
+    ),
+  (r) => atom(r, 'subtitles', [subs], [], ['有字幕', '带字幕', 'with subtitles', '字幕', 'con subtítulos']),
+  (r) =>
+    atom(r, 'subtitles', [not(subs)], [], ['没有字幕', '无字幕', '不要字幕', 'no subtitles', '生肉', 'sin subtítulos']),
   (r) => atom(r, 'subtitles', [not(lang('en'))], [], ['没有英文字幕', 'no english subtitles', '不含英文字幕']),
   (r) =>
     atom(
@@ -161,9 +195,16 @@ const MAKERS: ReadonlyArray<(r: Random) => Atom> = [
       'dialogue',
       [much],
       ['对白多', '对白多一点', '台词比较多', '对白密集', 'more dialogue'],
-      ['lots of dialogue'],
+      ['lots of dialogue', 'mucho diálogo', 'con más diálogo'],
     ),
-  (r) => atom(r, 'dialogue', [little], ['对白少', '台词很少', '对白不多', 'less dialogue'], ['几乎没有对白']),
+  (r) =>
+    atom(
+      r,
+      'dialogue',
+      [little],
+      ['对白少', '台词很少', '对白不多', 'less dialogue'],
+      ['几乎没有对白', 'poco diálogo'],
+    ),
   (r) => {
     const name = r.pick(['演员甲', '演员乙', '演员丙']);
     return atom(r, 'name', [person(name)], [name, `${name}主演`, `${name}的`, `${name}主演的`]);
@@ -172,8 +213,10 @@ const MAKERS: ReadonlyArray<(r: Random) => Atom> = [
   (r) => atom(r, 'name', [person('Actor A')], ['Actor A', 'actor a']),
   (r) => atom(r, 'name', [series('夜话系列')], ['夜话系列', '夜话']),
   (r) => atom(r, 'name', [series('职场系列')], ['职场系列', '职场系列的']),
+  (r) => atom(r, 'name', [series('Playa del Sur')], ['Playa del Sur', 'playa del sur']),
   (r) => atom(r, 'name', [director('导演乙')], ['导演乙', '导演乙执导', '导演乙导演的']),
   (r) => atom(r, 'name', [studio('片商一')], ['片商一', '片商一出品', '片商一的']),
+  (r) => atom(r, 'name', [studio('La Casa')], ['La Casa'], ['películas de La Casa']),
   (r) => {
     const name = r.pick(['剧情', '夜晚', '日常', '旅行', '都市']);
     return atom(r, 'name', [genre(name)], [name, `${name}片`, `${name}向`, `${name}类`, `${name}题材`]);
@@ -191,7 +234,7 @@ const MAKERS: ReadonlyArray<(r: Random) => Atom> = [
       'similar',
       [like(name, ref)],
       [`和${name}类似`, `跟${name}差不多`, `类似${name}`, `像${name}那样的`, `与 ${name} 相似`],
-      [`similar to ${name}`],
+      [`similar to ${name}`, `parecidas a ${name}`],
     );
   },
   (r) => {
@@ -204,12 +247,27 @@ const MAKERS: ReadonlyArray<(r: Random) => Atom> = [
       [`番号 JFX-${digits}`],
     );
   },
-  (r) => atom(r, 'sort', [sort('date', 'desc')], [], ['最新', '最新的', 'newest', '最新优先', '从新到旧']),
-  (r) => atom(r, 'sort', [sort('date', 'asc')], [], ['最早', 'oldest', '最旧']),
-  (r) => atom(r, 'sort', [sort('dialogue', 'desc')], [], ['对白最多', '对白最多的', 'most dialogue', '按对白排序']),
-  (r) => atom(r, 'sort', [sort('runtime', 'asc')], [], ['最短', 'shortest']),
+  (r) =>
+    atom(
+      r,
+      'sort',
+      [sort('date', 'desc')],
+      [],
+      ['最新', '最新的', 'newest', '最新优先', '从新到旧', 'las más recientes'],
+    ),
+  (r) => atom(r, 'sort', [sort('date', 'asc')], [], ['最早', 'oldest', '最旧', 'más antiguas']),
+  (r) =>
+    atom(
+      r,
+      'sort',
+      [sort('dialogue', 'desc')],
+      [],
+      ['对白最多', '对白最多的', 'most dialogue', '按对白排序', 'las de más diálogo'],
+    ),
+  (r) => atom(r, 'sort', [sort('runtime', 'asc')], [], ['最短', 'shortest', 'las más cortas']),
+  (r) => atom(r, 'sort', [sort('runtime', 'desc')], [], ['最长', 'longest', 'más largas primero']),
   (r) => {
-    const word = r.pick(['雨夜', '电车', '海边', '书店', '约定', '旅馆', 'night', 'visitor', 'harbour']);
+    const word = r.pick(['雨夜', '电车', '海边', '书店', '约定', '旅馆', 'night', 'visitor', 'harbour', 'lluvia']);
     return atom(r, 'keyword', [kw(word)], [word]);
   },
 ];
@@ -280,7 +338,7 @@ describe('composed requests', () => {
 
   it('reads the same with scaffolding around the request', () => {
     const r = new Random(7);
-    const before = ['我想看', '帮我找', '有没有', '想找', 'i want ', 'show me '];
+    const before = ['我想看', '帮我找', '有没有', '想找', 'i want ', 'show me ', 'quiero ver '];
     const after = ['的片子', '的电影', '的作品'];
     for (let i = 0; i < 1000; i++) {
       const { text, expected } = compose(r);
@@ -325,6 +383,19 @@ describe('composed requests', () => {
       const reading = rules.read(typed, NOW);
       expect(bare(reading), `#${i} ${JSON.stringify(typed)}`).toEqual(normal(expected));
       expectSound(typed, reading, `#${i} ${JSON.stringify(typed)}`);
+    }
+  });
+
+  it('is indifferent to accents', () => {
+    const r = new Random(19);
+    for (let i = 0; i < 1000; i++) {
+      const { text, expected } = compose(r);
+      const plain = text.normalize('NFD').replace(/\p{M}/gu, '');
+      for (const typed of [plain, text.normalize('NFD')]) {
+        const reading = rules.read(typed, NOW);
+        expect(bare(reading), `#${i} ${JSON.stringify(typed)}`).toEqual(normal(expected));
+        expectSound(typed, reading, `#${i} ${JSON.stringify(typed)}`);
+      }
     }
   });
 
@@ -392,7 +463,7 @@ function randomFilter(r: Random): Filter {
     case 6:
       return subs;
     case 7:
-      return lang(r.pick(['zh', 'en', 'ja', 'ko']));
+      return lang(r.pick(['zh', 'en', 'ja', 'ko', 'es']));
     case 8:
       return r.pick([much, little]);
     case 9: {
@@ -453,6 +524,20 @@ const PIECES = [
     'or ',
     'and ',
     'the ',
+  ],
+  ...['sin ', 'ni ', 'que no sean ', 'nada de ', 'como ', 'similar a ', 'más ', 'menos ', 'de ', 'la ', 'los ', 'y '],
+  ...[
+    'o ',
+    'e ',
+    'con ',
+    'solo con ',
+    'películas ',
+    'quiero ver ',
+    'nuevas ',
+    'recientes',
+    'años ',
+    'horas ',
+    'hasta ',
   ],
   ...['年', '小时', '分钟', '半', '以内', '以上', '前', '后', '到', '最', '多', '少', '字幕', '对白', '话', '中', '日'],
   ...['雨', '夜', '客', '人', 'a', 'b', 'jfx', 'JFX', '0', '2', '2024', '204', '90', '1.5', '９０', 'Ａ'],

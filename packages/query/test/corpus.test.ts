@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_CASES, CONTRADICTIONS, SECTIONS } from './corpus';
+import { ALL_CASES, CONTRADICTIONS, SECTIONS, SPANISH } from './corpus';
 import { NOW, expectReading, expectSound, rules, unmark } from './kit';
 
 /*
@@ -16,6 +16,14 @@ for (const [name, cases] of Object.entries(SECTIONS)) {
     });
   });
 }
+
+describe('corpus: Spanish without its accents', () => {
+  const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '');
+  const written = SPANISH.filter(([marked]) => plain(marked) !== marked);
+  it.each(written.map((c) => [plain(c[0]), c] as const))('%s', (marked, [, ...expected]) => {
+    expectReading(marked, JSON.parse(plain(JSON.stringify(expected))) as typeof expected);
+  });
+});
 
 describe('corpus: contradictory requests', () => {
   it.each(CONTRADICTIONS.map(([c, reason]) => [c[0], reason, c] as const))(

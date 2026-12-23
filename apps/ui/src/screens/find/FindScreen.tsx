@@ -27,6 +27,7 @@ import {
   clipLabel,
   defaultSort,
   filterChips,
+  foundText,
   isNameToken,
   keywordsOf,
   kindInEffect,
@@ -52,6 +53,7 @@ import {
   type FindTab,
 } from './request';
 import { TitleResults } from './TitleResults';
+import { useAnySubtitles } from './useAnySubtitles';
 import { valueChoices } from './values';
 
 /** Titles asked for at a time. */
@@ -121,7 +123,7 @@ export default function FindScreen() {
   /*
    * The subtitle library. Lines of dialogue come from it: without it there is
    * no 台词 tab, and nothing has subtitles, so nothing is asked of them (no
-   * condition on subtitles or dialogue, no 对白最多, no such example).
+   * condition on subtitles or dialogue, no 对白最多).
    */
   const library = useCapabilities().subtitles;
   const tokenList = useRef<HTMLUListElement>(null);
@@ -155,6 +157,7 @@ export default function FindScreen() {
   // What the searches ask with: another once more is known about a name in it, and then they ask again.
   const asked = useStable({ tokens, names: namesIn(known) });
   const wording = kindInEffect(known, kind);
+  const anySubtitles = useAnySubtitles(wording);
   const facets = useAsync(
     async () => (api.getSearchFacets ? api.getSearchFacets(wording) : EMPTY_FACETS),
     [api, wording],
@@ -223,9 +226,9 @@ export default function FindScreen() {
     const answers = await Promise.all(
       tokens.map((_, index) => api.searchTitles({ tokens: withoutToken(tokens, index), kind, limit: 1 })),
     );
-    return { of: tokens, totals: answers.map((result) => result.total) };
+    return { of: tokens, answers };
   }, [api, asked, kind, stuck]);
-  const drop = stuck && without.data?.of === tokens ? suggestDrop(known, without.data.totals) : undefined;
+  const drop = stuck && without.data?.of === tokens ? suggestDrop(known, without.data.answers) : undefined;
 
   // Edited tokens rewrite the text too: the search field shows it, and sending it again must not bring one back.
   const go = (next: { tokens?: readonly FilterToken[]; tab?: FindTab | null; sort?: FindSort | null }) => {
@@ -310,7 +313,7 @@ export default function FindScreen() {
           .slice(0, 4)
       : [];
   const showSubtitles =
-    tab === 'titles' && library && tokens !== null && !mentionsSubtitles(tokens) && titleTotal !== 0;
+    tab === 'titles' && anySubtitles && tokens !== null && !mentionsSubtitles(tokens) && titleTotal !== 0;
 
   return (
     <Page>
@@ -394,7 +397,11 @@ export default function FindScreen() {
           value={tab}
           onChange={(value) => go({ tab: value })}
           tabs={[
-            { value: 'titles', label: t('find.tab.titles'), count: titleTotal ?? undefined },
+            {
+              value: 'titles',
+              label: t('find.tab.titles'),
+              count: titles.status === 'ready' ? foundText(titles.data) : undefined,
+            },
             ...(library
               ? [{ value: 'lines' as const, label: t('find.tab.lines'), count: lineTotal ?? undefined }]
               : []),

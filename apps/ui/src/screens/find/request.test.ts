@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MockApi } from '../../data/mockApi';
 import { nameOf, setNames } from '../../data/names';
 import type { FilterToken } from '../../data/types';
-import { setLocale } from '../../i18n';
+import { setLocale, t, tKind } from '../../i18n';
 import { followLabel } from '../../i18n/content';
+import { describeToken } from '../../i18n/format';
 import { parseHash } from '../../lib/routes';
 import {
   clipLabel,
@@ -12,6 +13,7 @@ import {
   exampleSources,
   exampleText,
   filterChips,
+  foundText,
   isNameToken,
   keywordsOf,
   kindInEffect,
@@ -29,6 +31,7 @@ import {
   setYearRange,
   sortInEffect,
   sortsFor,
+  soughtName,
   sourceBeside,
   suggestDrop,
   textAfterEdit,
@@ -195,6 +198,25 @@ describe('the text of an edited request', () => {
       expect(await read(`${edited}、演员甲`)).toEqual([genre, chinese, person]);
     });
 
+    it('knows every language of subtitles by the word the request has for it', async () => {
+      try {
+        for (const locale of ['zh-CN', 'en', 'es'] as const) {
+          setLocale(locale);
+          for (const value of ['zh', 'ja', 'en', 'es', 'ko']) {
+            const tokens: FilterToken[] = [
+              { type: 'subtitleLanguage', value },
+              { type: 'subtitleLanguage', value, negated: true },
+            ];
+            for (const token of tokens) {
+              expect(await read(phraseOf(token)), `${locale}: ${phraseOf(token)}`).toEqual([token]);
+            }
+          }
+        }
+      } finally {
+        setLocale('zh-CN');
+      }
+    });
+
     it('round-trips phraseFor cleanly in en and es', async () => {
       const sample: FilterToken[] = [
         { type: 'releasedFrom', year: 2024 },
@@ -311,7 +333,7 @@ describe('the order of results', () => {
 
   it('lists the most talkative first for the example request', async () => {
     const api = new MockApi();
-    const reading = await api.interpretRequest('对白多一点、两小时以内');
+    const reading = await api.interpretRequest(exampleText({ kind: 'dialogue' }, 'live-action', nameOf));
     const sort = sortInEffect(reading.sort ?? null, reading.tokens, true);
     expect(sort).toBe('dialogue');
     const { titles } = await api.searchTitles({ tokens: reading.tokens, kind: 'live-action', sort });
@@ -335,25 +357,30 @@ describe('the order of results', () => {
 });
 
 describe('which token to give up', () => {
+  const found = (...totals: number[]) => totals.map((total) => ({ total }));
+
   it('suggests nothing for a single token', () => {
-    expect(suggestDrop([person], [10])).toBeNull();
+    expect(suggestDrop([person], found(10))).toBeNull();
   });
 
   it('suggests nothing when no single removal brings results back', () => {
-    expect(suggestDrop([person, chinese], [0, 0])).toBeNull();
+    expect(suggestDrop([person, chinese], found(0, 0))).toBeNull();
   });
 
   it('gives up what narrows before what the user is sure of', () => {
     // Without the person there are more titles, but the person is the point of the request.
-    expect(suggestDrop([person, chinese], [8, 2])).toEqual({ index: 1, total: 2 });
-    expect(suggestDrop([{ type: 'maxRuntime', minutes: 90 }, released, person], [3, 5, 9])).toEqual({
+    expect(suggestDrop([person, chinese], found(8, 2))).toEqual({ index: 1, found: { total: 2 } });
+    expect(suggestDrop([{ type: 'maxRuntime', minutes: 90 }, released, person], found(3, 5, 9))).toEqual({
       index: 0,
-      total: 3,
+      found: { total: 3 },
     });
   });
 
   it('skips a token whose removal does not help', () => {
-    expect(suggestDrop([{ type: 'dialogue', level: 'high' }, person], [0, 4])).toEqual({ index: 1, total: 4 });
+    expect(suggestDrop([{ type: 'dialogue', level: 'high' }, person], found(0, 4))).toEqual({
+      index: 1,
+      found: { total: 4 },
+    });
   });
 
   it('prefers the removal with more results among tokens of one type', () => {
@@ -361,7 +388,62 @@ describe('which token to give up', () => {
       { type: 'genre', value: '剧情' },
       { type: 'genre', value: '旅行' },
     ];
-    expect(suggestDrop(tokens, [2, 5])).toEqual({ index: 1, total: 5 });
+    expect(suggestDrop(tokens, found(2, 5))).toEqual({ index: 1, found: { total: 5 } });
+  });
+
+  it('knows when the sources have more without it', () => {
+    const without = [{ total: 0 }, { total: 66, hasMore: true }];
+    expect(foundText(suggestDrop([person, chinese], without)!.found)).toBe('66+');
+  });
+});
+
+describe('how many titles there are', () => {
+  it('is a number once all of them have been read, and at least that many before', () => {
+    expect(foundText({ total: 258 })).toBe('258');
+    expect(foundText({ total: 66, hasMore: true })).toBe('66+');
+    expect(foundText({ total: 1258, hasMore: true })).toBe('1,258+');
+    expect(foundText({ total: 0, hasMore: true })).toBe('0');
+  });
+});
+
+describe('what a request of one token looked for', () => {
+  it('is its word, its code or its name', () => {
+    expect(soughtName(word)).toBe('好久不见');
+    expect(soughtName({ type: 'code', value: 'JFX-204' })).toBe('JFX-204');
+    expect(soughtName(person)).toBe('演员甲');
+  });
+
+  it('is nothing to name for a condition, or for what is excluded', () => {
+    expect(soughtName(released)).toBeNull();
+    expect(soughtName(chinese)).toBeNull();
+    expect(soughtName({ ...word, negated: true })).toBeNull();
+  });
+});
+
+describe('the name of a field', () => {
+  afterEach(() => setLocale('zh-CN'));
+
+  it.each(['zh-CN', 'en', 'es'] as const)('is the same on a chip as on the title page (%s)', (locale) => {
+    setLocale(locale);
+    const until: FilterToken = { type: 'releasedUntil', year: 2025 };
+    const lengths: FilterToken[] = [
+      { type: 'minRuntime', minutes: 60 },
+      { type: 'maxRuntime', minutes: 90 },
+    ];
+    const fields: Array<[name: string, tokens: FilterToken[]]> = [
+      [t('meta.genre'), [genre]],
+      [t('meta.series'), [{ type: 'series', value: '夜话系列' }]],
+      [t('meta.runtime'), lengths],
+      [tKind('meta.released', 'live-action'), [released, until]],
+      [tKind('meta.studio', 'live-action'), [{ type: 'studio', value: '片商一' }]],
+      [tKind('meta.cast', 'live-action'), [person]],
+      [tKind('meta.director', 'live-action'), [{ type: 'director', value: '导演乙' }]],
+    ];
+    for (const [name, tokens] of fields) {
+      const { range } = filterChips(tokens)[0]!;
+      const chips = [...tokens.map((token) => describeToken(token)), ...(range ? [range] : [])];
+      for (const chip of chips) expect(chip.split(/[:：]/)[0]).toBe(name);
+    }
   });
 });
 
@@ -398,7 +480,7 @@ describe('the requests offered while nothing is typed', () => {
         ],
         true,
       ),
-    ).toEqual([{ kind: 'release' }, { kind: 'dialogue' }, { kind: 'series', name: '夜话系列' }]);
+    ).toEqual([{ kind: 'recent' }, { kind: 'dialogue' }, { kind: 'series', name: '夜话系列' }]);
     expect(exampleSources([{ kind: 'person', name: '演员甲' }], true)[2]).toEqual({
       kind: 'person',
       name: '演员甲',
@@ -407,23 +489,19 @@ describe('the requests offered while nothing is typed', () => {
 
   it('still offers three when nobody is followed', () => {
     expect(exampleSources([{ kind: 'studio', name: '片商一' }], true)).toEqual([
-      { kind: 'release' },
+      { kind: 'recent' },
       { kind: 'dialogue' },
-      { kind: 'languages' },
+      { kind: 'longest' },
     ]);
   });
 
-  it('ask nothing about subtitles or dialogue without the subtitle library', () => {
+  it('ask for an order instead of dialogue while no title has subtitles', () => {
     expect(exampleSources([{ kind: 'series', name: '夜话系列' }], false)).toEqual([
       { kind: 'recent' },
-      { kind: 'short' },
-      { kind: 'seriesRecent', name: '夜话系列' },
+      { kind: 'newest' },
+      { kind: 'series', name: '夜话系列' },
     ]);
-    expect(exampleSources([{ kind: 'person', name: '演员甲' }], false)[2]).toEqual({
-      kind: 'personRecent',
-      name: '演员甲',
-    });
-    expect(exampleSources([], false)).toEqual([{ kind: 'recent' }, { kind: 'short' }, { kind: 'long' }]);
+    expect(exampleSources([], false)).toEqual([{ kind: 'recent' }, { kind: 'newest' }, { kind: 'longest' }]);
   });
 });
 
@@ -563,9 +641,9 @@ describe('somebody with several names', () => {
 
   it('is shown in an example as everywhere, and asked for by a name the sources have', () => {
     const example = exampleSources([{ kind: 'person', name: 'Hanako Yamada' }], false)[2]!;
-    expect(exampleText(example, 'live-action', followLabel)).toBe('山田华子、2025 年以后');
-    expect(exampleText(example, 'live-action', nameOf)).toBe('山田華子、2025 年以后');
+    expect(exampleText(example, 'live-action', followLabel)).toBe('山田华子、最新的');
+    expect(exampleText(example, 'live-action', nameOf)).toBe('山田華子、最新的');
     setLocale('en');
-    expect(exampleText(example, 'live-action', followLabel)).toBe('Hanako Yamada, 2025 or later');
+    expect(exampleText(example, 'live-action', followLabel)).toBe('Hanako Yamada, newest');
   });
 });

@@ -11,7 +11,7 @@ export type Span = readonly [start: number, end: number];
 /** What kind of work a title is. Kind words are read only when the catalogue offers more than one kind. */
 export type ContentKind = 'live-action' | 'animation';
 
-/** BCP 47 language tag. The rules know 'zh', 'en', 'ja' and 'ko'. */
+/** BCP 47 language tag. The rules know 'zh', 'en', 'ja', 'ko' and 'es'. */
 export type LanguageCode = string;
 
 /** What the X of "和 X 类似" was recognised as; `text` when it is not in the vocabulary. */

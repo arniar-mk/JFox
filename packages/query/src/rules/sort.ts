@@ -2,12 +2,12 @@ import type { SortKey, SortOrder } from '../types';
 import { eat, latinStart, sticky, wordEnds, type Found, type Rule } from './shared';
 
 /*
- * Wishes about the order: 最新, 最早, 最长, 最短, 按时间, newest first.
+ * Wishes about the order: 最新, 最早, 最长, 最短, 按时间, newest first, más recientes.
  * (对白最多 is read with the other phrases about dialogue.) An order is not a
  * condition: it cannot be negated, and two different ones are a conflict.
  *
- * 按时间排序 and "by length" name a key and no direction: they are read as
- * newest first and longest first, marked `assumed: 'order'`.
+ * 按时间排序, "by length" and "por fecha" name a key and no direction: they are
+ * read as newest first and longest first, marked `assumed: 'order'`.
  */
 
 const NEWEST = sticky(
@@ -31,8 +31,18 @@ const EN_LONGEST = sticky(
 );
 const EN_SHORTEST = sticky(String.raw`shortest(?: first)?(?![a-z])`);
 
-/** A key was named with 按 or "by", and no direction word came with it (group 1 holds one when it did). */
-const undirected = (m: RegExpExecArray): boolean => /^(?:按|sort|order|by)/u.test(m[0]) && m[1] === undefined;
+const ES_SORTED = '(?:orden(?:ar|ad[oa]s?) )?por';
+const ES_NEWEST = sticky(
+  String.raw`(?:mas (?:recientes?|nuev[oa]s?)(?: primero)?|(?:(?:ultimos|nuevos) )?estrenos|novedades|${ES_SORTED} fecha(?: de estreno)?)(?![a-z])`,
+);
+/** An order beside something that is read (nuevas de drama); Nuevas aventuras and La última noche are names. */
+const ES_NEW = sticky(String.raw`(?:nuev[oa]s|recientes?|ultim[oa]s|lo (?:nuevo|ultimo))(?![a-z]) ?`);
+const ES_OLDEST = sticky(String.raw`mas (?:antigu[oa]s?|viej[oa]s?)(?: primero)?(?![a-z])`);
+const ES_LONGEST = sticky(String.raw`(?:mas larg[oa]s?(?: primero)?|${ES_SORTED} duracion)(?![a-z])`);
+const ES_SHORTEST = sticky(String.raw`mas cort[oa]s?(?: primero)?(?![a-z])`);
+
+/** A key was named with 按, "by" or "por", and no direction word came with it (group 1 holds one when it did). */
+const undirected = (m: RegExpExecArray): boolean => /^(?:按|sort|order|by|orden|por)/u.test(m[0]) && m[1] === undefined;
 
 function sorted(end: number, by: SortKey, direction: SortOrder, assumed: boolean): Found {
   return {
@@ -59,12 +69,17 @@ export const sortAt: Rule = (env, p, boundary) => {
       [EN_OLDEST, 'date', 'asc'],
       [EN_LONGEST, 'runtime', 'desc'],
       [EN_SHORTEST, 'runtime', 'asc'],
+      [ES_NEWEST, 'date', 'desc'],
+      [ES_OLDEST, 'date', 'asc'],
+      [ES_LONGEST, 'runtime', 'desc'],
+      [ES_SHORTEST, 'runtime', 'asc'],
     ];
     for (const [pattern, by, direction] of forms) {
       const m = eat(pattern, text, p);
       if (m) return sorted(p + m[0].length, by, direction, undirected(m));
     }
-    return null;
+    const m = eat(ES_NEW, text, p);
+    return m && env.peek(p + m[0].length) ? sorted(p + m[0].trimEnd().length, 'date', 'desc', false) : null;
   }
 
   // All of these start with a common character (最, 新, 按): only where a phrase can start.

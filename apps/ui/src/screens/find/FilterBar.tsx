@@ -179,20 +179,25 @@ export function FilterBar({ kind, tokens, facets, loading, disabled, onChange }:
   const durations = [
     { label: t('find.filter.any'), start: null, end: null },
     { label: t('find.filter.durationShort'), start: null, end: 60 },
-    { label: t('find.filter.durationMedium'), start: 60, end: 150 },
+    { label: t('find.filter.durationBetween', { min: 60, max: 150 }), start: 60, end: 150 },
     { label: t('find.filter.durationLong'), start: 150, end: null },
   ];
   const yearLabel =
     yearRanges.find((item) => item.start === from && item.end === until)?.label ??
     (from === null
-      ? t('token.releasedUntil', { year: until! })
+      ? t('find.phrase.releasedUntil', { year: until! })
       : until === null
-        ? t('token.releasedFrom', { year: from })
+        ? t('find.phrase.releasedFrom', { year: from })
         : from === until
           ? String(from)
           : `${from}–${until}`);
   const durationLabel =
-    durations.find((item) => item.start === min && item.end === max)?.label ?? `${min ?? 0}–${max ?? '∞'}m`;
+    durations.find((item) => item.start === min && item.end === max)?.label ??
+    (min === null
+      ? t('find.phrase.maxRuntime', { n: max! })
+      : max === null
+        ? t('find.phrase.minRuntime', { n: min })
+        : t('find.filter.durationBetween', { min, max }));
   const shared = { kind, tokens: values, onChange: setDraft, loading };
 
   return (
@@ -234,14 +239,14 @@ export function FilterBar({ kind, tokens, facets, loading, disabled, onChange }:
         >
           <Values
             {...shared}
-            label={t('find.filter.category')}
+            label={t('meta.genre')}
             type="genre"
             options={facets.categories.map((item) => item.label)}
           />
           {kind === 'live-action' && (
             <Values
               {...shared}
-              label={t('find.filter.studio')}
+              label={tKind('meta.studio', kind)}
               type="studio"
               options={facets.studios}
             />
@@ -254,7 +259,7 @@ export function FilterBar({ kind, tokens, facets, loading, disabled, onChange }:
           />
           <Values
             {...shared}
-            label={t('find.filter.series')}
+            label={t('meta.series')}
             type="series"
             options={facets.series ?? []}
           />
@@ -264,7 +269,7 @@ export function FilterBar({ kind, tokens, facets, loading, disabled, onChange }:
             type="director"
             options={facets.directors ?? []}
           />
-          <Field label={t('find.filter.year')} summary={yearLabel}>
+          <Field label={tKind('meta.released', kind)} summary={yearLabel}>
             <div className={styles.choices}>
               {yearRanges.map(({ label, start, end }) => (
                 <button
@@ -301,7 +306,7 @@ export function FilterBar({ kind, tokens, facets, loading, disabled, onChange }:
               />
             </div>
           </Field>
-          <Field label={t('find.filter.duration')} summary={durationLabel}>
+          <Field label={t('meta.runtime')} summary={durationLabel}>
             <div className={styles.choices}>
               {durations.map(({ label, start, end }) => (
                 <button

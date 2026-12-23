@@ -16,14 +16,14 @@ import { eat, latinStart, sticky, wordEnds, type Env, type Rule } from './shared
 
 const CODE = sticky(String.raw`(?:(番号|编号|代码)(?: ?(?:是|为|:))? ?)?([a-z]{2,6})(-| )?(\d{2,5})(?![a-z0-9])`);
 
-/** English words that are followed by numbers in a request and are not the letters of a code. */
+/** English and Spanish words that are followed by numbers in a request and are not the letters of a code. */
 const NOT_A_PREFIX = new Set(
   (
     'after before since from until till in of year years under over above below top last past than to and or no not ' +
     'like about around within least most by at on up the an is are with without except min mins max code id film ' +
     'films movie movies title titles part vol ep season disc cd dvd mp hd uhd bd page age aged best only just for ' +
     'exactly roughly approx circa between through during minus plus sans sub subs hour hours hr hrs minute minutes ' +
-    'en sin con mas de del por hasta desde'
+    'en sin con de del el la los las un unos unas entre hasta desde hace casi nuevos nuevas'
   ).split(' '),
 );
 
@@ -61,8 +61,11 @@ export const codeAt: Rule = (env, p) => {
 // ---- content kind -------------------------------------------------------------
 
 const KINDS: ReadonlyArray<readonly [ContentKind, RegExp]> = [
-  ['animation', sticky(String.raw`动画片|动画|动漫|番剧|新番|anime(?![a-z])|animation(?![a-z])|animated(?![a-z])`)],
-  ['live-action', sticky(String.raw`真人版|真人片|真人|实拍|live[- ]action(?![a-z])|acci[oó]n real(?![a-z])`)],
+  [
+    'animation',
+    sticky(String.raw`动画片|动画|动漫|番剧|新番|(?:anime|animation|animated|animacion|animad[oa]s?)(?![a-z])`),
+  ],
+  ['live-action', sticky(String.raw`真人版|真人片|真人|实拍|(?:live[- ]action|accion real)(?![a-z])`)],
 ];
 
 /** Read only when the catalogue offers more than one kind: version 1 offers one, and 动漫 stays a keyword. */
@@ -114,13 +117,20 @@ const SIMILAR_WORDS: Readonly<Record<string, readonly [before: boolean, after: b
   似的: [false, true, false],
   'similar to': [true, false, true],
   'similar a': [true, false, true],
+  'similares a': [true, false, true],
   'parecido a': [true, false, true],
+  'parecida a': [true, false, true],
+  'parecidos a': [true, false, true],
+  'parecidas a': [true, false, true],
+  'del estilo de': [true, false, true],
+  'al estilo de': [true, false, true],
   'more like': [true, false, true],
   'akin to': [true, false, true],
   'such as': [true, false, true],
   like: [true, false, true],
   alike: [false, true, false],
   similar: [false, true, false],
+  como: [true, false, false],
 };
 
 function alternation(words: Iterable<string>): string {
@@ -169,9 +179,9 @@ const NOT_WORDS_EN = [
   'exclude',
   'minus',
   'sans',
-  'sin',
 ];
-const NOT = sticky(alternation([...NOT_WORDS.split(' '), ...NOT_WORDS_EN]));
+const NOT_WORDS_ES = ['sin', 'nada de', 'que no sea', 'que no sean', 'excepto', 'salvo', 'excluyendo'];
+const NOT = sticky(alternation([...NOT_WORDS.split(' '), ...NOT_WORDS_EN, ...NOT_WORDS_ES]));
 const NOT_WEAK = sticky('[非无没不别]');
 /** The negations that may come last: 剧情片不要, 演员甲的不看. */
 const NOT_AFTER = new Set(['不要', '不看', '不想看', '不想要', '不考虑', '不喜欢']);
@@ -232,6 +242,17 @@ const STRONG_EN = [
   'search for',
   'look for',
 ];
+const STRONG_ES = [
+  'quiero ver',
+  'quisiera ver',
+  'me gustaria ver',
+  'busco',
+  'buscar',
+  'estoy buscando',
+  'muestrame',
+  'recomiendame',
+  'por favor',
+];
 const LEAD =
   '找 搜 看 要 有 是 请 来 求 只看 只要 只有 只限 仅看 仅限 仅 只 必须是 必须有 必须 需要 要求 最好是 最好有 最好 希望是 希望 ' +
   '得是 得有 应该是 应该 还要 另外 然后 再 也要 也 又 都 就 在 由 属于 关于 发行于 上映于 发行在 出品于 发行时间 上映时间 ' +
@@ -241,6 +262,7 @@ const TRAIL =
   '就行 就好 就可以 都行 都可以 也行 吧 呢 吗 啊 呀 哦 嘛 谢谢 发行的 上映的 出的 出品的 拍的 系列 风格 类型 感觉 以外 之外 除外 ' +
   '里面 里 中 当中 之中 演的 主演的 出演的 导的 执导的';
 const JOINS = '和 与 及 以及 跟 同 还有 并且 而且 且 同时 加上 外加 and & plus also';
+const JOINS_ES = ['y', 'e', 'ni', 'ni de', 'ni con', 'ademas', 'tambien'];
 /** Words that join two conditions and carry neither: unlike 和, they do not carry a 不要 over. */
 const BUT = '但 但是 不过 可是 然而 只不过 一起 一同 共同 合作 合演 同台 however';
 const BOTH = `${JOINS} ${BUT} 的 电影 片子 作品 影片 发行 上映 出品 年份 时长 片长`;
@@ -249,9 +271,29 @@ const BOTH_EN =
   'films title titles video videos one ones with starring featuring by from directed that which has have is are ' +
   'the a an please in of some only just released made runtime length duration sorted sort ordered order first it ' +
   'should be must but';
+const BOTH_ES =
+  'quiero ver hay algo pelicula peliculas peli pelis titulo titulos el la los las lo un una unos unas algun alguna ' +
+  'algunos algunas de del con por en que es tiene tienen tenga tengan dure duren duracion ordenar primero ' +
+  'solamente pero';
+const PARTICIPLES_ES = 'estrenad dirigid protagonizad producid hech ordenad'
+  .split(' ')
+  .flatMap((stem) => ['o', 'a', 'os', 'as'].map((ending) => stem + ending));
+/** "solo", "sea" and "Sean" are also words or names elsewhere: they are read in a phrase that is Spanish. */
+const PHRASES_ES = [
+  'que sea',
+  'que sean',
+  'solo con',
+  'solo de',
+  'solo en',
+  'solo el',
+  'solo la',
+  'solo los',
+  'solo las',
+  'solo peliculas',
+];
 const PAIR = new Set(['和', '跟', '与', '同']);
-const JOINING = new Set(JOINS.split(' '));
-const EITHER = new Set(['或者', '或', '还是', 'or']);
+const JOINING = new Set([...JOINS.split(' '), ...JOINS_ES]);
+const EITHER = new Set(['或者', '或', '还是', 'or', 'o', 'u']);
 const EXCLUDING = new Set(['以外', '之外', '除外']);
 
 type Flags = Omit<FillerMark, 'end'>;
@@ -273,13 +315,16 @@ function add(words: Iterable<string>, strong: boolean, lead: boolean, trail: boo
 }
 add(STRONG.split(' '), true, true, false);
 add(STRONG_EN, true, true, false);
+add(STRONG_ES, true, true, false);
 add(LEAD.split(' '), false, true, false);
 add(TRAIL.split(' '), false, false, true);
 add(BOTH.split(' '), false, true, true);
 add(BOTH_EN.split(' '), false, true, true);
+add([...BOTH_ES.split(' '), ...PARTICIPLES_ES, ...JOINS_ES, ...PHRASES_ES], false, true, true);
 add(EITHER, false, false, false);
 
-const FILLER = sticky(alternation(FILLERS.keys()));
+/** Spanish "y" is "e" before an i (Hanako e Ichika). Any other e is a letter (E cup). */
+const FILLER = sticky(`${alternation([...FILLERS.keys()].filter((word) => word !== 'e'))}|e(?= h?i)`);
 
 /** The words a stretch of unread text may end in when nothing recognised follows: 雨夜的电影 is about 雨夜. */
 export const CLOSING = new RegExp(`(?:的片子|的电影|的作品|的影片|的片|的那种|之类的?|什么的|有吗|有没有|吗|呢)$`, 'u');
@@ -295,12 +340,12 @@ export function fillerAt(env: Env, p: number, boundary: boolean): FillerMark | n
 
 // ---- what may be ignored ---------------------------------------------------------
 
-/** Every word that is ever reported as ignored, folded; English phrases word by word. */
-const SCAFFOLDING = new Set<string>();
-for (const word of FILLERS.keys()) for (const part of word.split(' ')) SCAFFOLDING.add(part);
+/** Every word and phrase that is ever reported as ignored, folded. */
+const SCAFFOLDING = new Set<string>(FILLERS.keys());
 for (const word of CLOSING.source.replace(/[()?:$]/g, '').split('|')) SCAFFOLDING.add(word);
 SCAFFOLDING.add('之类的');
 const LONGEST_SCAFFOLD = Math.max(...[...SCAFFOLDING].map((w) => w.length));
+const BETWEEN = /[^\p{L}\p{N}\p{M}]/u;
 
 /**
  * The text is nothing but scaffolding: words that may be reported as ignored
@@ -310,18 +355,16 @@ const LONGEST_SCAFFOLD = Math.max(...[...SCAFFOLDING].map((w) => w.length));
  */
 export function isScaffolding(text: string): boolean {
   const folded = fold(typeof text === 'string' ? text : '').text;
-  for (const chunk of folded.split(/[^\p{L}\p{N}\p{M}&]+/u)) {
-    // Can the chunk be cut into scaffolding words? Latin words only at word boundaries.
-    const reach = new Uint8Array(chunk.length + 1);
-    reach[0] = 1;
-    for (let i = 0; i < chunk.length; i++) {
-      if (!reach[i]) continue;
-      for (let n = 1; n <= LONGEST_SCAFFOLD && i + n <= chunk.length; n++) {
-        const inWord = isAsciiAlnum(chunk.charAt(i + n - 1)) && isAsciiAlnum(chunk.charAt(i + n));
-        if (!inWord && SCAFFOLDING.has(chunk.slice(i, i + n))) reach[i + n] = 1;
-      }
+  // Can it be cut into scaffolding? Latin words only at word boundaries.
+  const reach = new Uint8Array(folded.length + 1);
+  reach[0] = 1;
+  for (let i = 0; i < folded.length; i++) {
+    if (!reach[i]) continue;
+    if (BETWEEN.test(folded.charAt(i))) reach[i + 1] = 1;
+    for (let n = 1; n <= LONGEST_SCAFFOLD && i + n <= folded.length; n++) {
+      const inWord = isAsciiAlnum(folded.charAt(i + n - 1)) && isAsciiAlnum(folded.charAt(i + n));
+      if (!inWord && SCAFFOLDING.has(folded.slice(i, i + n))) reach[i + n] = 1;
     }
-    if (!reach[chunk.length]) return false;
   }
-  return true;
+  return reach[folded.length] === 1;
 }

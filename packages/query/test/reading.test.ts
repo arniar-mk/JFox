@@ -82,6 +82,8 @@ describe('the assumed mark', () => {
       ['by length', sort('runtime', 'desc')],
       ['按对白排序', sort('dialogue', 'desc')],
       ['by dialogue', sort('dialogue', 'desc')],
+      ['ordenadas por fecha', sort('date', 'desc')],
+      ['por duración', sort('runtime', 'desc')],
     ];
     for (const [text, filter] of cases) {
       const reading = rules.read(text, NOW);

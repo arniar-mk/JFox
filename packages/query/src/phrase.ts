@@ -13,8 +13,8 @@ import type { ContentKind, Filter, LanguageCode, Locale, SortKey, SortOrder } fr
  */
 
 const LANGUAGE_NAMES: Readonly<Record<Locale, Readonly<Record<LanguageCode, string>>>> = {
-  'zh-CN': { zh: '中文', en: '英文', ja: '日文', ko: '韩文' },
-  en: { zh: 'Chinese', en: 'English', ja: 'Japanese', ko: 'Korean' },
+  'zh-CN': { zh: '中文', en: '英文', ja: '日文', ko: '韩文', es: '西班牙文' },
+  en: { zh: 'Chinese', en: 'English', ja: 'Japanese', ko: 'Korean', es: 'Spanish' },
 };
 const KIND_NAMES: Readonly<Record<Locale, Readonly<Record<ContentKind, string>>>> = {
   'zh-CN': { 'live-action': '真人', animation: '动画' },
