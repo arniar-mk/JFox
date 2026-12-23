@@ -13,7 +13,7 @@ A desktop and web media player with multi-source plugins and bilingual subtitles
 
 ## Download
 
-Get the installer from [Releases](https://github.com/arniar-mk/JFox/releases). GitHub builds it from the source of that version, and `SHA256SUMS.txt` lists the checksums.
+Get the installer from [Releases](https://github.com/arniar-mk/JFox/releases), where `SHA256SUMS.txt` lists the checksums. GitHub builds the installers from the source of each version. The macOS installer of 0.1.0 is an exception: it was built from that source on the developer's Mac.
 
 | System | File |
 | --- | --- |
