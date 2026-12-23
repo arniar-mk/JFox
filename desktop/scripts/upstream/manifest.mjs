@@ -3,7 +3,7 @@
 //
 // Statuses
 //   unmodified  byte-identical to upstream at the pinned commit
-//   patched     upstream plus one of the patches P1-P9 (scripts/upstream/patches.mjs)
+//   patched     upstream plus one of the patches P1-P10 (scripts/upstream/patches.mjs)
 //   stub        written by JFox, kept under upstream's path and export names so that
 //               vendored files import it unchanged; the upstream file is NOT carried over
 //
@@ -123,7 +123,6 @@ export const FILES = [
     'src/album.ts',
     'src/article.ts',
     'src/catalog-filters.ts',
-    'src/catalog.ts',
     'src/content-model.ts',
     'src/content-routes.ts',
     'src/data-key.ts',
@@ -142,6 +141,7 @@ export const FILES = [
   patched('apps/api/src/source-login.ts', 'P5'),
   patched('apps/api/src/source-operations.ts', 'P6'),
   patched('apps/api/src/index.ts', 'P7'),
+  patched('apps/api/src/catalog.ts', 'P10'),
   // Ten out-of-scope modules that apps/api/src/index.ts imports. Each stub keeps
   // exactly the export names and call shapes index.ts uses and does nothing else.
   ...stub(

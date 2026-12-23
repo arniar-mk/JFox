@@ -21,14 +21,14 @@
   },
   "totals": {
     "unmodified": {
-      "files": 64,
-      "upstreamLines": 9991,
-      "upstreamBytes": 583737
+      "files": 63,
+      "upstreamLines": 9031,
+      "upstreamBytes": 457688
     },
     "patched": {
-      "files": 9,
-      "upstreamLines": 5697,
-      "upstreamBytes": 342420
+      "files": 10,
+      "upstreamLines": 6657,
+      "upstreamBytes": 468469
     },
     "stub": {
       "files": 17,
@@ -126,6 +126,16 @@
       "linesAdded": 5,
       "bytesRemoved": 268,
       "bytesAdded": 391
+    },
+    {
+      "id": "P10",
+      "title": "catalog: with a thousand places kept in lists, the oldest makes room for a new one",
+      "path": "backend/apps/api/src/catalog.ts",
+      "upstream": "clients/web/apps/api/src/catalog.ts",
+      "linesRemoved": 2,
+      "linesAdded": 6,
+      "bytesRemoved": 270,
+      "bytesAdded": 717
     }
   ],
   "files": [
@@ -195,9 +205,10 @@
     {
       "path": "backend/apps/api/src/catalog.ts",
       "upstream": "clients/web/apps/api/src/catalog.ts",
-      "status": "unmodified",
+      "status": "patched",
+      "patch": "P10",
       "upstreamSha256": "78094408fd21f69521aed013f215873c44e798e8947afe0f99e33af60b716a1b",
-      "sha256": "78094408fd21f69521aed013f215873c44e798e8947afe0f99e33af60b716a1b"
+      "sha256": "6402007347845a068b457b47a750d995f57af4fdf855d333f281870b416a9b60"
     },
     {
       "path": "backend/apps/api/src/content-model.ts",

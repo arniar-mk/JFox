@@ -1,4 +1,4 @@
-// The patch engine fails loudly when upstream moves; the nine patches are well-formed.
+// The patch engine fails loudly when upstream moves; the ten patches are well-formed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sha256 } from '../scripts/lib/fsx.mjs';
@@ -38,8 +38,8 @@ test('a range edit refuses a missing end anchor', () => {
   assert.throws(() => applyPatch(patch([{ from: 'start\n', through: 'end\n', replace: '', removedSha256: 'x' }]), 'start\nmiddle\n', sha256), /end anchor not found/);
 });
 
-test('there are exactly nine patches, P1 to P9, each used by one manifest entry', () => {
-  assert.deepEqual(PATCHES.map((item) => item.id), ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9']);
+test('there are exactly ten patches, P1 to P10, each used by one manifest entry', () => {
+  assert.deepEqual(PATCHES.map((item) => item.id), ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10']);
   for (const item of PATCHES) {
     assert.ok(item.title && item.why && item.file && item.edits.length, item.id + ' is complete');
     const users = FILES.filter((file) => file.patch === item.id);

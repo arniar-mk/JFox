@@ -387,7 +387,7 @@ export class SourceCatalog {
     const sections=new Map<string,CatalogSection&{items:Row[]}>();
     for(const entry of selected){if(!entry.section)continue;let section=sections.get(entry.section.key);if(!section){section={...entry.section,items:[]};sections.set(section.key,section);}if(entry.item)section.items.push(entry.item);}
     state.seen=[...seen];let nextCursor:string|null=null;
-    if(state.pending.length||!state.done){if(this.catalogCursors.size>=1000)throw fail('RATE_LIMITED',429);nextCursor=randomBytes(24).toString('base64url');this.catalogCursors.set(nextCursor,state);}
+    if(state.pending.length||!state.done){/* JFox P10: the oldest place makes room. */if(this.catalogCursors.size>=1000)this.catalogCursors.delete(this.catalogCursors.keys().next().value!);nextCursor=randomBytes(24).toString('base64url');this.catalogCursors.set(nextCursor,state);}
     const result:CatalogPage={items,...(sections.size?{sections:[...sections.values()]}:{}),page:{limit,nextCursor}};if(prior)prior.result=result;return result;
   }
   async browse(input:{source:string;feed?:string;link?:string;filters?:Record<string,unknown>;cursor?:string;limit:number},signal?:AbortSignal) {
@@ -541,7 +541,8 @@ export class SourceCatalog {
     }
     let nextCursor: string | null = null;
     if (state.pending.length || state.sources.some(value => !value.done)) {
-      if (this.cursors.size >= 1000) throw fail('RATE_LIMITED', 429);
+      // JFox P10: the oldest place makes room; as an error it would stop every search for minutes.
+      if (this.cursors.size >= 1000) this.cursors.delete(this.cursors.keys().next().value!);
       nextCursor = randomBytes(24).toString('base64url');
       this.cursors.set(nextCursor, { page: { fingerprint: page.fingerprint, state }, expires: Date.now() + 10 * 60_000 });
     }
@@ -958,3 +959,6 @@ export class SourceCatalog {
 function thumbnailValue(raw:unknown):Row {const item=typeof raw==='string'?{url:raw}:object(raw),out:Row={url:contentUrl(item.url)};for(const key of ['index','width','height','offsetX','offsetY'])if(item[key]!==undefined&&item[key]!==null){const n=item[key];if(typeof n!=='number'||!Number.isFinite(n)||(key==='index'&&(n<0||!Number.isInteger(n)))||(['width','height'].includes(key)&&n<=0))throw fail('PARSE');out[key]=n;}return out;}
 
 function gameResourceLabels(value:unknown):string[]{if(value===undefined)return [];if(!Array.isArray(value)||value.length>64)throw fail('PARSE');return value.map(item=>contentText(item,128));}
+
+// JFox: modified from upstream by patch P10 (December 2026): catalog: with a thousand places kept in lists, the oldest makes room for a new one.
+// The change is defined in desktop/scripts/upstream/patches.mjs and listed in desktop/NOTICE.

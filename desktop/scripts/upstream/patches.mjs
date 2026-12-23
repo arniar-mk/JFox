@@ -1,4 +1,4 @@
-// The nine patches JFox applies to vendored upstream files.
+// The ten patches JFox applies to vendored upstream files.
 //
 // A patch is a list of edits applied in order to the upstream bytes at the pinned commit.
 // Two kinds of edit, both of which fail loudly when upstream moves:
@@ -301,6 +301,28 @@ export const PATCHES = [
           '// JFox P9: no official index (P8), so no address is recognised as one of its packages.\n' +
           'function officialAsset(_entry:RepositoryEntry){return false;}\n',
         removedSha256: 'd1c0698d03e53830f2ad130a02d70053013b40b52ad90de21aaf38785876b311',
+      },
+    ],
+  },
+  {
+    id: 'P10',
+    title: 'catalog: with a thousand places kept in lists, the oldest makes room for a new one',
+    why:
+      'A list that goes on is remembered for ten minutes, a thousand of them at most, and from then on upstream answered ' +
+      'every list and every search with 429 until the first ones ran out. JFox asks each source for several lists at a time, ' +
+      'more so with hundreds of followed names, so nothing at all was found for minutes. A list whose place was given away ' +
+      'answers 400 like one that ran out, and JFox begins it again.',
+    file: WEB + 'apps/api/src/catalog.ts',
+    edits: [
+      {
+        find: "if(this.catalogCursors.size>=1000)throw fail('RATE_LIMITED',429);",
+        replace: '/* JFox P10: the oldest place makes room. */if(this.catalogCursors.size>=1000)this.catalogCursors.delete(this.catalogCursors.keys().next().value!);',
+      },
+      {
+        find: "      if (this.cursors.size >= 1000) throw fail('RATE_LIMITED', 429);\n",
+        replace:
+          '      // JFox P10: the oldest place makes room; as an error it would stop every search for minutes.\n' +
+          '      if (this.cursors.size >= 1000) this.cursors.delete(this.cursors.keys().next().value!);\n',
       },
     ],
   },

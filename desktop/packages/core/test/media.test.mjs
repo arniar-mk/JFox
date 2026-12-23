@@ -170,11 +170,14 @@ describe(`M4 media proxy and HLS on route P (${runtimeLabel})`, () => {
 
   test('the media code is upstream\'s own, byte for byte, and the core hands out the one proxy the routes use', () => {
     const lock = JSON.parse(fs.readFileSync(path.join(desktopRoot, 'UPSTREAM.lock.json'), 'utf8'));
-    for (const name of ['media.ts', 'hls-resource.ts', 'media-options.ts', 'album-resource.ts', 'shared-requests.ts', 'content-routes.ts', 'catalog.ts']) {
+    for (const name of ['media.ts', 'hls-resource.ts', 'media-options.ts', 'album-resource.ts', 'shared-requests.ts', 'content-routes.ts']) {
       const entry = lock.files.find((file) => file.path === 'backend/apps/api/src/' + name);
       assert.deepEqual([entry.status, entry.patch ?? null], ['unmodified', null], name);
       assert.equal(sha256(fs.readFileSync(path.join(desktopRoot, entry.path))), entry.upstreamSha256, `${name} is upstream's file at ${lock.upstream.commit.slice(0, 7)}`);
     }
+    // The catalog differs in how many places in lists it keeps, and in nothing else.
+    const catalog = lock.files.find((file) => file.path === 'backend/apps/api/src/catalog.ts');
+    assert.deepEqual([catalog.status, catalog.patch], ['patched', 'P10']);
     assert.ok(core.media instanceof MediaProxy);
   });
 

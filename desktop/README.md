@@ -1,7 +1,7 @@
 # JFox desktop
 
 The Electron shell of JFox and the backend it hosts. The backend is the Web backend of the
-upstream project (see `NOTICE`), vendored at one pinned commit, with nine small patches
+upstream project (see `NOTICE`), vendored at one pinned commit, with ten small patches
 and a set of stubs. Upstream's Playwright browser worker is not used; its place is taken by
 a package built on Electron's own Chromium (milestone M6).
 
@@ -26,7 +26,7 @@ desktop/
   scripts/
     vendor-upstream.mjs                       vendoring pipeline (write, --verify, --diff)
     upstream/manifest.mjs                     the list: every file, its status, what must not be carried over
-    upstream/patches.mjs                      patches P1-P9
+    upstream/patches.mjs                      patches P1-P10
     upstream-drift.mjs                        what upstream changed since the pin
     build-backend.mjs                         per-package tsc build, polyfills, package links, runner closure
     lint-policy.mjs                           fails on automation and anti-detection code
@@ -51,7 +51,7 @@ desktop/
 ```
 
 File statuses in `UPSTREAM.lock.json`: `unmodified` (byte-identical to upstream),
-`patched` (upstream plus one of P1-P9; the file ends with a comment naming the patch),
+`patched` (upstream plus one of P1-P10; the file ends with a comment naming the patch),
 `stub` (written by JFox under upstream's path and export names; the upstream file is not
 carried over).
 
@@ -62,7 +62,7 @@ Run them in `desktop/`.
 | Command | What it does |
 | --- | --- |
 | `pnpm install` | Installs the pinned packages, fetches the Electron binary, re-creates the package links. |
-| `pnpm vendor` | Reads every listed file from upstream at the pin with `git show`, applies P1-P9, writes `backend/`, `UPSTREAM.lock.json` and `NOTICE`. Needs the bare copy; create it once with `node scripts/vendor-upstream.mjs --source <path to a clone of upstream>` (the clone is only read). |
+| `pnpm vendor` | Reads every listed file from upstream at the pin with `git show`, applies P1-P10, writes `backend/`, `UPSTREAM.lock.json` and `NOTICE`. Needs the bare copy; create it once with `node scripts/vendor-upstream.mjs --source <path to a clone of upstream>` (the clone is only read). |
 | `pnpm vendor:verify` | Recomputes every hash against the bare copy (unmodified = upstream, patched = upstream + patch, stub differs from the file it replaces), rejects unlisted files under `backend/`, prints lines and bytes per patch. Changes nothing. |
 | `pnpm vendor:diff [P5]` | Prints the patches as unified diffs. |
 | `pnpm vendor:drift [--to <commit>] [--fetch <clone or URL>]` | Lists upstream changes to vendored and replaced files between the pin and a newer commit: commits, lines, bytes, and whether each patch still applies. Without `--to` it compares with `main` of the bare copy, which is the pin until `--fetch` brings newer commits in. |

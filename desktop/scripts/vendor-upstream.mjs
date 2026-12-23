@@ -7,7 +7,7 @@
 //
 // Upstream is read only through `git show <commit>:<path>` against the bare copy in
 // desktop/.upstream (created on first run from --source or JFOX_UPSTREAM_SOURCE).
-// Inputs: scripts/upstream/manifest.mjs (file list) and scripts/upstream/patches.mjs (P1-P9).
+// Inputs: scripts/upstream/manifest.mjs (file list) and scripts/upstream/patches.mjs (P1-P10).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { countLines, desktopRoot, formatNumber, rel, sha256, walk, writeIfChanged } from './lib/fsx.mjs';

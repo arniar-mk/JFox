@@ -1,4 +1,4 @@
-// What the built backend must do after patches P1-P9 and with the JFox stubs in place.
+// What the built backend must do after patches P1-P10 and with the JFox stubs in place.
 // Needs `pnpm build:backend`. Everything runs in memory or in a temporary directory; no
 // request leaves the machine and no window is opened.
 import assert from 'node:assert/strict';
@@ -334,6 +334,39 @@ test('P7: configure runs before upstream hooks, extend after; a fresh database l
     assert.equal(app.hasRoute({ method: 'GET', url: '/api/v1/source-logins/:id/frame' }), false);
   } finally {
     await app.close();
+  }
+});
+
+// ------------------------------------------------------------------ P10
+
+test('P10: with a thousand places kept in lists, the oldest makes room for a new one', async () => {
+  const { SourceCatalog } = await import('@hentai-park/api/catalog');
+  const { AppDatabase } = await import('@hentai-park/api/database');
+  const manifest = {
+    key: 'jfoxtrivial',
+    version: '0.0.1',
+    type: 'video',
+    domains: ['site.jfox-mock.test'],
+    homepage: 'https://site.jfox-mock.test/',
+    capabilities: { search: true, feed: true },
+    feeds: [{ key: 'new' }],
+  };
+  const record = { source: 'jfoxtrivial', enabled: true, manifest, packagePath: 'jfoxtrivial-0.0.1' };
+  const host = {
+    registry: { get: () => record, list: () => [record] },
+    invoke: async (_manifest, _package, _method, { page }) => ({ items: [{ id: 'w' + page, title: 'Film ' + page }], hasNext: true }),
+  };
+  const catalog = new SourceCatalog(new AppDatabase(':memory:'), host);
+  const lists = {
+    search: (cursor) => catalog.search({ query: 'film', scope: 'title', source: 'jfoxtrivial', limit: 1, cursor }),
+    feed: (cursor) => catalog.browse({ source: 'jfoxtrivial', feed: 'new', limit: 1, cursor }),
+  };
+  for (const [name, list] of Object.entries(lists)) {
+    const places = [];
+    for (let i = 0; i <= 1000; i++) places.push((await list()).page.nextCursor);
+    assert.equal(new Set(places).size, 1001, name + ': every list has a place to go on from');
+    await assert.rejects(() => list(places[0]), { code: 'BAD_REQUEST' }, name + ': the oldest begins again');
+    for (const place of [places[1], places.at(-1)]) assert.deepEqual((await list(place)).items.map((item) => item.workId), ['w2'], name);
   }
 });
 

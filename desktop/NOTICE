@@ -19,8 +19,8 @@ Hentai-Park
 JFox hosts that project's Web backend. Its files live under backend/, in the layout of
 the upstream directory clients/web. Three kinds of file are listed below:
 
-  unmodified  64 files, byte-identical to the upstream commit above.
-  patched     9 files, modified by the JFox project in December 2026. Each of them
+  unmodified  63 files, byte-identical to the upstream commit above.
+  patched     10 files, modified by the JFox project in December 2026. Each of them
               ends with a comment that says so and names the patch; the patches are
               defined in scripts/upstream/patches.mjs.
   stub        17 files written by the JFox project that take the place of an upstream
@@ -49,6 +49,8 @@ The modifications (patches)
       domain-model: no address of upstream's official plugin index (1 lines removed, 5 added)
   P9  backend/apps/api/src/source-packages.ts
       source-packages: no official-asset address; no repository entry counts as official (1 lines removed, 5 added)
+  P10  backend/apps/api/src/catalog.ts
+      catalog: with a thousand places kept in lists, the oldest makes room for a new one (2 lines removed, 6 added)
 
 What was removed on purpose: upstream code that automated human verification or hid
 the browser (synthetic clicks and typing, waiting out challenge pages, age-gate filling,
@@ -64,7 +66,6 @@ Files (path here  <-  path in the upstream repository)
     backend/apps/api/src/album.ts  <-  clients/web/apps/api/src/album.ts
     backend/apps/api/src/article.ts  <-  clients/web/apps/api/src/article.ts
     backend/apps/api/src/catalog-filters.ts  <-  clients/web/apps/api/src/catalog-filters.ts
-    backend/apps/api/src/catalog.ts  <-  clients/web/apps/api/src/catalog.ts
     backend/apps/api/src/content-model.ts  <-  clients/web/apps/api/src/content-model.ts
     backend/apps/api/src/content-routes.ts  <-  clients/web/apps/api/src/content-routes.ts
     backend/apps/api/src/data-key.ts  <-  clients/web/apps/api/src/data-key.ts
@@ -124,6 +125,7 @@ Files (path here  <-  path in the upstream repository)
     backend/tsconfig.base.json  <-  clients/web/tsconfig.base.json
 
   patched
+    backend/apps/api/src/catalog.ts  <-  clients/web/apps/api/src/catalog.ts  [P10]
     backend/apps/api/src/index.ts  <-  clients/web/apps/api/src/index.ts  [P7]
     backend/apps/api/src/source-login.ts  <-  clients/web/apps/api/src/source-login.ts  [P5]
     backend/apps/api/src/source-operations.ts  <-  clients/web/apps/api/src/source-operations.ts  [P6]
