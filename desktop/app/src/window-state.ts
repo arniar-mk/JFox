@@ -7,8 +7,8 @@
 //
 // A file that cannot be read or makes no sense is ignored (the window opens at its default
 // size, centred); it is only a convenience. A saved position that no longer lies on any
-// display (a monitor was unplugged) is dropped and only the size is kept. The size is
-// never smaller than the window's minimum.
+// display (a monitor was unplugged) is dropped and only the size is kept. The size, saved
+// or default, is no larger than the screen and never smaller than the window's minimum.
 //
 // This module does not import 'electron'; the caller passes the displays' work areas.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -55,9 +55,11 @@ function overlap(a: Rectangle, b: Rectangle): { width: number; height: number } 
  * `workAreas` are the work areas of the displays connected now.
  */
 export function restoreWindowState(raw: unknown, limits: SizeLimits, workAreas: readonly Rectangle[]): WindowState {
-  const fallback: WindowState = { width: limits.defaultWidth, height: limits.defaultHeight, maximized: false, fullscreen: false };
   const record = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : undefined;
-  if (!record || !finite(record.width) || !finite(record.height)) return fallback;
+  if (!record || !finite(record.width) || !finite(record.height)) {
+    // The default size has to fit the screen as a saved one does.
+    return restoreWindowState({ width: limits.defaultWidth, height: limits.defaultHeight }, limits, workAreas);
+  }
   const largest = workAreas.reduce((best, area) => (area.width * area.height > best.width * best.height ? area : best), workAreas[0] ?? { x: 0, y: 0, width: 16384, height: 16384 });
   const width = Math.round(Math.min(Math.max(record.width, limits.minWidth), Math.max(largest.width, limits.minWidth)));
   const height = Math.round(Math.min(Math.max(record.height, limits.minHeight), Math.max(largest.height, limits.minHeight)));

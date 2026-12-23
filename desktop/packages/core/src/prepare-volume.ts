@@ -10,8 +10,10 @@
 //   3. open the database once, migrate sealed columns and the per-source private files;
 //   4. close it again and hand the key to the caller.
 //
-// Dropped: importing a backup file at start, and the command-line entry.
-import { mkdir, opendir, stat } from 'node:fs/promises';
+// Added: a private file that cannot be read is set aside first, where upstream would
+// refuse the whole volume. Dropped: importing a backup file at start, and the
+// command-line entry.
+import { mkdir, opendir, readdir, readFile, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadVolumeKey, migrateDatabase, migrateHostFiles, type VolumeKey } from '@hentai-park/api/data-key';
 import { AppDatabase } from '@hentai-park/api/database';
@@ -41,6 +43,20 @@ async function containsData(path: string): Promise<boolean> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
+  }
+}
+
+/** private/<source>.json: one source's cookies and settings. Without the file that source starts afresh. */
+async function setAsideUnreadable(directory: string, key: VolumeKey): Promise<void> {
+  const names = await readdir(directory).catch(() => []);
+  for (const name of names.filter((one) => /^[\w-]+\.json$/.test(one))) {
+    const file = join(directory, name);
+    const text = await readFile(file, 'utf8');
+    try {
+      const state = JSON.parse(text.startsWith('hp1:') ? key.open('host:' + name.slice(0, -5), text) : text);
+      if (state.cookies) continue;
+    } catch {}
+    await rename(file, file + '.damaged');
   }
 }
 
@@ -90,6 +106,7 @@ export async function prepareVolume(root: string, file: string, downloads: strin
   const database = new AppDatabase(file);
   try {
     await migrateDatabase(database.db, root, key);
+    await setAsideUnreadable(join(root, 'private'), key);
     await migrateHostFiles(root, key);
     if (finish) {
       // A database from before sealing: reclaim the pages that held plaintext, then replace the marker.

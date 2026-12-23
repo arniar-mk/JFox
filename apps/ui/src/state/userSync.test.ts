@@ -183,6 +183,7 @@ describe('one state for the computer and its phones', () => {
     const computer = device(server, true);
     computer.store.toggleFavourite(title('JFX-1'));
     computer.store.setPreference('locale', 'es');
+    computer.store.setPreference('incognito', true);
     await settle();
     computer.sync.stop();
 
@@ -191,7 +192,7 @@ describe('one state for the computer and its phones', () => {
     const again = device(server, true, computer.storage);
     await settle();
     expect(ids(again.store.getState())).toEqual(['JFX-1']);
-    expect(again.store.getState().preferences.locale).toBe('es');
+    expect(again.store.getState().preferences).toMatchObject({ locale: 'es', incognito: true });
 
     // An unreadable one.
     again.sync.stop();

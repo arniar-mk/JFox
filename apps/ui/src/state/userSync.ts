@@ -109,13 +109,8 @@ export function mergeUserState(base: UserState, mine: UserState, theirs: UserSta
   };
 }
 
-/** The preferences a new phone starts with: not how loud the computer is, nor that it remembers nothing right now. */
-function carried({
-  volume: _volume,
-  muted: _muted,
-  incognito: _incognito,
-  ...rest
-}: Preferences): Partial<Preferences> {
+/** The computer's preferences as the document carries them: not how loud it is. */
+function carried({ volume: _volume, muted: _muted, ...rest }: Preferences): Partial<Preferences> {
   return rest;
 }
 
@@ -211,7 +206,11 @@ export function syncUserStore(options: UserSyncOptions): UserSync {
       let merged = mergeUserState(before, mine, kept?.state ?? EMPTY_USER_STATE);
       if (fresh && kept?.preferences !== undefined) {
         const { volume, muted, incognito } = mine.preferences;
-        merged = { ...merged, preferences: { ...kept.state.preferences, volume, muted, incognito } };
+        // That the computer remembers nothing right now is for its own window only, not for a new phone.
+        merged = {
+          ...merged,
+          preferences: { ...kept.state.preferences, volume, muted, ...(computer ? {} : { incognito }) },
+        };
       }
       fresh = false;
       if (kept && answer.state) agree(answer.revision, answer.state);

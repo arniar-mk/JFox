@@ -19,6 +19,7 @@ import { registerJfoxRoutes } from './jfox/routes.js';
 import { Jfox, type Deadlines, type NetworkControl } from './jfox/service.js';
 import type { UpdateOptions } from './jfox/update.js';
 import type { PhoneOptions } from './phone/access.js';
+import { portIsFree } from './settings.js';
 import { createShellHooks, GATE_COOKIE, type ShellHooks } from './shell-hooks.js';
 import { createStaticFiles, type StaticFiles, type StaticOptions } from './static-files.js';
 import type { VerificationCoordinator } from './verification.js';
@@ -33,8 +34,10 @@ export interface BackendOptions {
   network?: NetworkSettings;
   /** The runner closure. Default: desktop/backend (the development layout). */
   backendRoot?: string;
-  /** The persisted loopback port. Never chosen here. */
+  /** The persisted loopback port. */
   port: number;
+  /** Chooses and persists another port, for a start that finds `port` taken. Without it such a start fails. */
+  newPort?: () => Promise<number>;
   gateSecret: string;
   internalSecret: string;
   files: StaticOptions;
@@ -57,6 +60,7 @@ export interface Backend {
   readonly core: Core;
   /** http://127.0.0.1:<port> */
   readonly origin: string;
+  /** The port it listens on: the persisted one, or the one newPort() gave. */
   readonly port: number;
   readonly hooks: ShellHooks;
   readonly files: StaticFiles;
@@ -77,9 +81,19 @@ export class BackendError extends Error {
   }
 }
 
+/**
+ * The port to listen on. The UI window keeps the library in a store of its own, which
+ * belongs to the origin http://127.0.0.1:<port>. Since the window's first exchange with
+ * jfox.sqlite the library is there too (apps/ui/src/state/userSync.ts), and a window on
+ * another port takes it from there; before that, another port would show an empty one.
+ */
+async function usablePort({ port, newPort }: BackendOptions, jfox: Jfox): Promise<number> {
+  const shared = jfox.userState.read().state !== null;
+  return newPort && shared && !(await portIsFree(port)) ? newPort() : port;
+}
+
 export async function startBackend(options: BackendOptions): Promise<Backend> {
   const deviceSecret = randomBytes(32).toString('base64url');
-  const hooks = createShellHooks({ port: options.port, gateSecret: options.gateSecret, internalSecret: options.internalSecret, deviceSecret, debug: options.debug });
   const files = createStaticFiles(options.files);
   const jfox = new Jfox({
     database: options.jfoxDatabase,
@@ -91,8 +105,12 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     phone: options.phone,
     ...options.jfox,
   });
-  let core: Awaited<ReturnType<typeof createCore>>;
+  let port: number;
+  let hooks: ShellHooks;
+  let core: Core;
   try {
+    port = await usablePort(options, jfox);
+    hooks = createShellHooks({ port, gateSecret: options.gateSecret, internalSecret: options.internalSecret, deviceSecret, debug: options.debug });
     core = await createCore({
       dataDir: options.dataDir,
       keyDir: options.keyDir,
@@ -111,25 +129,26 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     jfox.close();
     throw error;
   }
-  jfox.bind(core);
-  options.attachBrowserExecutor?.(core, jfox);
-  hooks.setLockCheck((device) => jfox.lock.locked(device));
-  hooks.setMediaFailure((token, session) => jfox.sessions.markStale(token, session));
   try {
-    await core.listen(options.port);
+    jfox.bind(core);
+    // Sources offers an update for what is installed otherwise than the repository has it: here, the source as it was.
+    for (const source of core.sourcesWithoutFile) jfox.health.failed(source, { kind: 'problem', problem: 'outdated' });
+    options.attachBrowserExecutor?.(core, jfox);
+    hooks.setLockCheck((device) => jfox.lock.locked(device));
+    hooks.setMediaFailure((token, session) => jfox.sessions.markStale(token, session));
+    await core.listen(port);
   } catch (error) {
     await core.close().catch(() => {});
     jfox.close();
-    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
-      // The UI's local store belongs to the origin http://127.0.0.1:<port>. Moving to
-      // another port would silently show an empty library, so the port is never changed here.
-      throw new BackendError('PORT_IN_USE', 'port ' + options.port + ' on 127.0.0.1 is in use by another program', { cause: error });
+    // EACCES: Windows reserves blocks of ports for its own services, other ones at each start.
+    if (['EADDRINUSE', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+      throw new BackendError('PORT_IN_USE', 'port ' + port + ' on 127.0.0.1 is in use by another program or reserved by the system', { cause: error });
     }
     throw error;
   }
   // Phones come in only once there is something to send them on to. Off unless the user turned it on.
   await jfox.phone.attach({
-    port: options.port,
+    port,
     gateCookie: GATE_COOKIE + '=' + options.gateSecret,
     deviceSecret,
     table: hooks.table,
@@ -140,7 +159,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   return {
     core,
     origin: hooks.origin,
-    port: options.port,
+    port,
     hooks,
     files,
     jfox,

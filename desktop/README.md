@@ -176,6 +176,16 @@ where upstream's code differs from the plan. Other code imports it by relative p
   `officialAsset()` recognise nothing; `test/backend.test.mjs` checks that no file under
   `backend/`, built output and runner closure included, names the host).
 - The core takes nothing from the environment (no `HTTPS_PROXY`, no `DATA_DIR`).
+- One odd entry does not cost a list. Upstream's catalogue reads what a source answers
+  strictly: a line break in one title ends the whole answer. `src/answers.ts` puts every
+  answer in order before that: line breaks and tabs become a space, what is too long is cut,
+  what cannot be read is left out, a field of its entry or an entry of its list. Only an
+  answer of which nothing can be read is an error.
+- One damaged file of a source does not keep JFox from starting. A plugin file that is
+  missing or altered never runs: `src/plugin-files.ts` puts a script that registers nothing in
+  its place, Sources shows the source as out of date, and checking for updates installs it
+  again. Cookies and settings of a source that cannot be read are set aside
+  (`<source>.json.damaged`), and the source starts afresh.
 - It is not the app: the gate cookie, exact-Host check, route allow-list and CSP
   override belong to the shell (M5).
 - Playback (M4) is upstream's unmodified media module behind upstream's routes: reader,
@@ -225,9 +235,13 @@ At start, each step must pass before the next one runs:
    binary runs as Node with `--permission` enforced (a read outside the allow-list fails)
    and starts upstream's sandboxed runner, which inspects a self-test plugin (never
    installed; it needs compatibility 0.16.1).
-3. **Port.** Chosen once from 49152-65535 and kept in `<userData>/config.json`: the UI's
-   local store belongs to the origin `http://127.0.0.1:<port>`, so a port in use stops
-   startup (`PORT_IN_USE`) instead of moving. 8787 is never used.
+3. **Port.** Chosen once from 49152-65535 and kept in `<userData>/config.json`, because the
+   UI's local store belongs to the origin `http://127.0.0.1:<port>`. When another program has
+   it at a later start, or the system has reserved it (Windows reserves blocks of ports, other
+   ones at each start), JFox moves to a free one and keeps that. The library is in
+   `jfox.sqlite` too, and the window takes it from there; the player's volume starts anew. A
+   window that has not shared its library yet (the first start of a version that does) would
+   come up empty: there the start stops with `PORT_IN_USE`. 8787 is never used.
 4. **Core** with the shell's hooks in front of upstream's (patch P7), listening on
    127.0.0.1 only:
    - J1 gate, every path, static files included: the `Host` header must be exactly
@@ -255,8 +269,13 @@ At start, each step must pass before the next one runs:
    it is hidden too, and the system draws its three buttons over the 138 x 40 px corner the UI
    keeps free at the top right; there is no menu bar. Size, position, maximised and full
    screen are kept in `<userData>/window-state.json`; a position on no connected display
-   is dropped. Navigation stays on the app's origin; new windows, `<webview>` and every
+   is dropped, and no size, the first one (1440 x 900) included, is larger than the screen.
+   Navigation stays on the app's origin; new windows, `<webview>` and every
    permission request except fullscreen are refused.
+
+When a step fails, a box says why and JFox ends (`src/startup-error.ts`). A damaged file
+(`config.json`, `jfox.sqlite`, the volume's key, database and lists of sources) is named there
+with its folder and with what can be done about it; JFox itself neither replaces nor removes it.
 
 The preload exposes `window.jfoxDesktop = { shell: 'electron', platform, version }`, a
 frozen object of three strings and nothing else: no function, no IPC channel. The plan's

@@ -2,10 +2,11 @@
 //
 // <userData>/config.json: what the shell must know before the backend exists.
 //
-//   port      the loopback port, chosen once and kept. The UI's local store (favourites,
-//             progress) is tied to the origin http://127.0.0.1:<port>, so the port must
-//             not change between launches. It is taken from the dynamic range
-//             49152-65535, which does not contain 8787.
+//   port      the loopback port, chosen once and kept, because the UI's local store is
+//             tied to the origin http://127.0.0.1:<port>. When it is taken at a later
+//             start, the backend moves to another one, which is kept in turn (see
+//             usablePort in backend.ts). It is from the dynamic range 49152-65535,
+//             which does not contain 8787.
 //   network   { proxyUrl } an HTTP proxy for every source request, or absent for direct
 //             connections. It stays here: it is needed before the backend starts, and
 //             jfox.sqlite (milestone M8: title index, source health, app lock) is the
@@ -40,7 +41,7 @@ export class SettingsError extends Error {
 
 export const validPort = (port: unknown): port is number => Number.isInteger(port) && (port as number) >= PORT_MIN && (port as number) <= PORT_MAX && port !== RESERVED_PORT;
 
-/** True when nothing listens on 127.0.0.1:<port> right now. */
+/** True when this process can listen on 127.0.0.1:<port> right now: no other program does, and the system has not reserved it. */
 export function portIsFree(port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const server = createServer();
@@ -87,8 +88,7 @@ export async function saveSettings(file: string, settings: ShellSettings): Promi
 
 /**
  * Reads the settings, or on the first launch chooses the port and writes them. A file
- * that exists but cannot be used is an error: the port in it may be the origin of the
- * user's local store, so it is never silently replaced.
+ * that exists but cannot be used is an error, never silently replaced.
  */
 export async function loadSettings(file: string): Promise<{ settings: ShellSettings; created: boolean }> {
   let raw: string | undefined;
@@ -101,4 +101,12 @@ export async function loadSettings(file: string): Promise<{ settings: ShellSetti
   const settings: ShellSettings = { port: await choosePort() };
   await saveSettings(file, settings);
   return { settings, created: true };
+}
+
+/** Keeps another port, a free one, in place of the one in the file. */
+export async function moveToFreePort(file: string): Promise<ShellSettings> {
+  const { settings } = await loadSettings(file);
+  const moved: ShellSettings = { ...settings, port: await choosePort() };
+  await saveSettings(file, moved);
+  return moved;
 }

@@ -52,14 +52,23 @@ Things to know:
   sets `WEB_DATA_KEY_DIR` (the only way to tell `data-key.ts` where the key is) and removes
   `WEB_DATA_KEY_FILE` and `WEB_ALLOWED_ORIGIN`, which would otherwise override it.
 - **Errors.** `CoreConfigError` (`code`: `KEY_DIR_INSIDE_DATA`, `BACKEND_NOT_BUILT`,
-  `INVALID_PROXY`, `INVALID_PORT`, `PORT_RESERVED`, …) before anything is written. `CoreVolumeError` with
+  `INVALID_PROXY`, `INVALID_PORT`, `PORT_RESERVED`, …) before anything is written. `CoreVolumeError`,
+  whose `file` is the one it is about, with
   upstream's own reason when a volume cannot be opened: `WEB_DATA_KEY_REQUIRED` (key file
   gone; no new key is made for an existing volume), `WEB_DATA_KEY_MISMATCH`,
   `WEB_DATA_KEY_INVALID`, `missing_web_database`; and JFox's `INSTANCE_KEY_DAMAGED` when
-  `<dataDir>/instance.key` exists but holds no usable secret (it is never replaced). A new
+  `<dataDir>/instance.key` exists but holds no usable secret (it is never replaced), and
+  `FILE_DAMAGED` when the database, the registry or the journal cannot be read (`cause` says
+  why; the file stays as it is). A new
   `instance.key` is written to a temporary file, flushed and renamed into place, so a crash
   cannot leave an empty one. A startup that fails releases the process whatever its
   cleanup reports (`AggregateError` with both errors), so a later `createCore` can start.
+- **One source cannot take the others down.** What a source answers is put in order before
+  upstream's strict reading (`src/answers.ts`), so that one odd entry does not end its list.
+  A plugin file that is missing or altered is replaced by a stand-in that registers nothing
+  (`src/plugin-files.ts`): the source stays listed (`core.sourcesWithoutFile`), fails every call
+  and works again once it is installed again or the right file is back. A private file that
+  cannot be read is set aside, and the source starts afresh.
 - **The official plugin index is closed in the core** (`src/closed-paths.ts`):
   `POST /source-packages/check` answers 404 and `official: true` answers 403. Its addresses
   are not in the build either (patches P8 and P9 remove them from the vendored files). A
@@ -78,9 +87,9 @@ Things to know:
 <dataDir>/.park-key-check               marker sealed with the volume key
 <dataDir>/instance.key                  upstream's per-instance secret (not the volume key)
 <dataDir>/source-registry.json, source-installations.json
-<dataDir>/plugins/<sha256>.js           installed scripts, immutable
+<dataDir>/plugins/<sha256>.js           installed scripts, immutable; an altered one is set aside as *.js.damaged
 <dataDir>/plugin-management/previews/   candidates awaiting confirmation
-<dataDir>/private/<source>.json         cookie jar, settings, account state: AES-256-GCM, "hp1:…"
+<dataDir>/private/<source>.json         cookie jar, settings, account state: AES-256-GCM, "hp1:…"; an unreadable one becomes *.json.damaged
 <dataDir>/cache/, album-cache/, logs/app.log
 <keyDir>/instance.key                   the 32-byte volume key (mode 0600, directory 0700)
 ```
@@ -205,7 +214,7 @@ reader for the film, issues media tokens and prints the session cookie, one addr
 stream and `ffplay` command lines for them (HLS and MP4). The directory is removed at
 Ctrl-C. It exists to look at milestone M4 by hand; it is not how the app will play.
 
-Tests (`test/`, 81 tests and 7 TODO entries, about 10 s). Each file starts its own mock
+Tests (`test/`, 99 tests and 7 TODO entries, about 13 s). Each file starts its own mock
 source and its own core in a temporary directory and leaves nothing running.
 
 `test/run.mjs` checks that last point for this run only
@@ -220,6 +229,8 @@ the run nor hides its leftovers. The 10-minute limit ends the whole group.
 | `sources.test.mjs` | Milestone M3 on route P through the loopback API: zero sources, repository listing and preview, the refused installs, install, feed, search, detail, cover, browser-mode `UNSUPPORTED`, challenge, ciphertext, enable/disable, restart, update and rollback, uninstall, and what leaves the process |
 | `crash.test.mjs` | a core killed with SIGKILL: no plugin runner stays behind, and the next start finds registry, script and sealed cookie intact |
 | `volume.test.mjs` | first-start layout, key outside the data directory, the volume states that are refused |
+| `answers.test.mjs` | what is made of odd texts, addresses, entries and whole answers before upstream reads them |
+| `damaged-files.test.mjs` | a plugin file missing, cut short or altered, of an installed source, a removed one, an earlier version or an interrupted installation; an unreadable private file; database, registry and journal cut short: named, and left as they are |
 | `config.test.mjs` | configuration mistakes, one core per process, loopback only, port 8787 refused, proxy fail-closed; `runner.env` added to the defaults (the runner still starts inside Electron); a failed startup whose cleanup also fails still releases the process; `instance.key` written whole, a damaged one refused with `INSTANCE_KEY_DAMAGED` |
 | `dev-launcher.test.mjs` | `pnpm core:dev --mock` under `scripts/electron-node.mjs`: SIGTERM to the wrapper's pid alone stops the core, the mock and every process below it, exit code 0 |
 | `hooks.test.mjs` | patch P7 order (`configure` before upstream's hooks, `extend` after), upstream's local-mode checks, 404 shapes |

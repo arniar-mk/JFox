@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url';
 import { app, dialog, nativeImage } from 'electron';
 import { extractDeepLinkFromArgv } from './deep-link.js';
 import { readLaunchOptions, type LaunchOptions } from './options.js';
-import { Shell, StartupError } from './shell.js';
+import { Shell } from './shell.js';
+import { StartupError } from './startup-error.js';
 
 app.setName('JFox');
 // Windows: the taskbar puts the window and the installed shortcut (the installer's appId) under one button.

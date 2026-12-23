@@ -41,7 +41,7 @@ describe(`core configuration (${runtimeLabel})`, () => {
       for (const match of fs.readFileSync(path.join(dist, name), 'utf8').matchAll(/\bfrom\s+'([^']+)'|\bimport\s*\(\s*'([^']+)'/g)) imports.push(match[1] ?? match[2]);
     }
     assert.ok(imports.length > 10);
-    const allowed = /^(?:node:[\w/]+|\.\/[\w-]+\.js|@hentai-park\/(?:api(?:\/[\w-]+)?|source-host|browser-worker))$/;
+    const allowed = /^(?:node:[\w/]+|\.\/[\w-]+\.js|@hentai-park\/(?:api(?:\/[\w-]+)?|source-contract|source-host|browser-worker))$/;
     assert.deepEqual(imports.filter((name) => !allowed.test(name)), []);
   });
 

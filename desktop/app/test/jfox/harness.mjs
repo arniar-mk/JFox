@@ -34,7 +34,8 @@ const hlsDir = join(dirname(createRequire(import.meta.url).resolve('hls.js/packa
  * `options` (BACKEND's own tests): `debug` registers the debug routes and opens upstream's
  * source routes, as a development build does; `jfox` sets the clock and deadlines of JFox's
  * rules (BackendOptions.jfox); `userData` reuses a directory (a restart), which stop() then
- * leaves in place; `mock` reuses a running mock, which stop() then leaves running.
+ * leaves in place; `mock` reuses a running mock, which stop() then leaves running; `port`
+ * and `newPort` are the backend's own (BackendOptions), in place of a free port.
  *
  * @returns {Promise<{ origin: string, gate: string, mock: import('../../src/dev-mock.js').DevMock,
  *                      backend: import('../../src/backend.js').Backend, stop(): Promise<void> }>}
@@ -55,7 +56,8 @@ export async function startTestBackend(options = {}) {
       keyDir: join(userData, 'keys'),
       jfoxDatabase: join(userData, 'jfox.sqlite'),
       network: { proxyUrl: mock.proxyUrl },
-      port: await choosePort(),
+      port: options.port ?? (await choosePort()),
+      newPort: options.newPort,
       gateSecret,
       internalSecret: randomBytes(32).toString('base64url'),
       files: { uiDir: undefined, shellDir: join(appRoot, 'static'), hlsDir, debug: options.debug === true },

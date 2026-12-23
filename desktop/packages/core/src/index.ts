@@ -15,6 +15,7 @@
 //   - the plugin compatibility version is a pinned constant (upstream read pubspec.yaml);
 //   - the runner child is started with ELECTRON_RUN_AS_NODE when this is Electron (patch P1);
 //   - the proxy and the data locations come from the caller, not from the environment;
+//   - a plugin file that is missing or altered costs that source, not the start (plugin-files.ts);
 //   - SourceOperations gets no bundled packages, so a fresh data directory lists zero sources.
 //
 // Not carried over: the browser worker and its executor (a browser-mode request answers
@@ -43,12 +44,14 @@ import {
   configureSourceUserAgent,
   getSourceUserAgent,
   InstallationJournal,
-  SourceHost,
   SourceRegistry,
+  type SourceHost,
 } from '@hentai-park/source-host';
 import type { FastifyInstance } from 'fastify';
+import { ReadableSourceHost } from './answers.js';
 import { closeOfficialPaths } from './closed-paths.js';
 import { CoreConfigError, PLUGIN_COMPATIBILITY_VERSION, RESERVED_PORT, resolvePaths, type CoreConfig, type CorePaths } from './config.js';
+import { sourcesWithoutFile, standInForLostFiles } from './plugin-files.js';
 import { prepareVolume, VOLUME_ERROR_CODES, type VolumeErrorCode } from './prepare-volume.js';
 
 export { closeOfficialPaths } from './closed-paths.js';
@@ -67,14 +70,17 @@ export { prepareVolume, VOLUME_ERROR_CODES, type VolumeErrorCode } from './prepa
 
 /**
  * The data volume could not be opened. `code` is upstream's own name for the reason, or
- * INSTANCE_KEY_DAMAGED: data/instance.key exists but holds no usable secret.
+ * JFox's: INSTANCE_KEY_DAMAGED, data/instance.key exists but holds no usable secret;
+ * FILE_DAMAGED, a file cannot be read or written, and `cause` says why. `file` is the one
+ * it is about. It is left as it is.
  */
 export class CoreVolumeError extends Error {
   constructor(
-    readonly code: VolumeErrorCode | 'INSTANCE_KEY_DAMAGED',
+    readonly code: VolumeErrorCode | 'INSTANCE_KEY_DAMAGED' | 'FILE_DAMAGED',
+    readonly file: string,
     options?: ErrorOptions,
   ) {
-    super('The data volume cannot be opened: ' + code, options);
+    super('The data volume cannot be opened: ' + code + ' (' + file + ')', options);
     this.name = 'CoreVolumeError';
   }
 }
@@ -93,6 +99,8 @@ export interface Core {
    */
   readonly media: MediaProxy;
   readonly sourceOperations: SourceOperations;
+  /** The installed sources whose plugin file was missing or altered at this start: listed, failing every call until they are installed again. */
+  readonly sourcesWithoutFile: readonly string[];
   readonly paths: CorePaths;
   /** What SourceHost judges a plugin's minAppVersion against. */
   readonly compatibilityVersion: string;
@@ -196,8 +204,23 @@ async function instanceSecret(file: string): Promise<string> {
     }
   }
   const secret = (await readFile(file, 'utf8')).trim();
-  if (secret.length < 16) throw new CoreVolumeError('INSTANCE_KEY_DAMAGED');
+  if (secret.length < 16) throw new CoreVolumeError('INSTANCE_KEY_DAMAGED', file);
   return secret;
+}
+
+async function load(state: SourceRegistry | InstallationJournal, file: string): Promise<void> {
+  try {
+    await state.load();
+  } catch (error) {
+    throw new CoreVolumeError('FILE_DAMAGED', file, { cause: error });
+  }
+}
+
+/** The file one of upstream's reasons is about. */
+function volumeFile(code: VolumeErrorCode, paths: CorePaths): string {
+  if (code === 'WEB_DATA_KEY_REQUIRED' || code === 'WEB_DATA_KEY_INVALID') return join(paths.keys, 'instance.key');
+  if (code === 'WEB_DATA_KEY_MISMATCH' || code === 'WEB_DATA_KEY_MARKER_MISSING') return join(paths.data, '.park-key-check');
+  return paths.database;
 }
 
 async function openVolume(paths: CorePaths): Promise<VolumeKey> {
@@ -206,7 +229,7 @@ async function openVolume(paths: CorePaths): Promise<VolumeKey> {
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     const code = VOLUME_ERROR_CODES.find((value) => value === message);
-    if (code) throw new CoreVolumeError(code, { cause: error });
+    if (code) throw new CoreVolumeError(code, volumeFile(code, paths), { cause: error });
     throw error;
   }
 }
@@ -251,11 +274,12 @@ export async function createCore(config: CoreConfig): Promise<Core> {
     const diagnosticsLogger = new DiagnosticsLogger(join(paths.logs, 'app.log'));
     const registry = new SourceRegistry(paths.registry, paths.plugins);
     const journal = new InstallationJournal(paths.journal, paths.plugins);
-    await registry.load();
-    await journal.load();
+    await standInForLostFiles(paths);
+    await load(registry, paths.registry);
+    await load(journal, paths.journal);
 
     let lastRuntimeError: { code: string; at: string } | undefined;
-    host = new SourceHost(paths.runner, PLUGIN_COMPATIBILITY_VERSION, {
+    host = new ReadableSourceHost(paths.runner, PLUGIN_COMPATIBILITY_VERSION, {
       registry,
       journal,
       runtimePath: paths.runtime,
@@ -361,6 +385,7 @@ export async function createCore(config: CoreConfig): Promise<Core> {
       catalog,
       media,
       sourceOperations,
+      sourcesWithoutFile: sourcesWithoutFile(registry),
       paths,
       compatibilityVersion: PLUGIN_COMPATIBILITY_VERSION,
       userAgent,
@@ -393,6 +418,8 @@ export async function createCore(config: CoreConfig): Promise<Core> {
       }
     }
     if (cleanupError !== undefined) throw new AggregateError([error, cleanupError], 'Core startup failed and cleanup reported an error');
+    // There is one database here, so what SQLite refuses is about that file.
+    if ((error as NodeJS.ErrnoException).code === 'ERR_SQLITE_ERROR') throw new CoreVolumeError('FILE_DAMAGED', paths.database, { cause: error });
     throw error;
   }
 }

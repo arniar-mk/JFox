@@ -7,7 +7,8 @@
 //   1. runner-lock   the runner closure on disk equals RUNNER.lock.json
 //   2. self-tests    node:sqlite; this binary as sandboxed plugin runner
 //   3. settings      <userData>/config.json: the persisted loopback port
-//   4. backend       the headless core behind the shell's hooks, on that port
+//   4. backend       the headless core behind the shell's hooks, on that port or, when it
+//                    is taken, on another one that is kept from then on
 //   5. self-test     the volume key
 //   6. UI window     gate cookie into 'persist:jfox-ui', then load http://127.0.0.1:<port>/
 //                    at the remembered size and place (<userData>/window-state.json)
@@ -28,29 +29,17 @@ import {
   type ElectronRuntime,
   type HiddenPagePolicy,
 } from '@hentai-park/browser-worker';
-import { CoreConfigError, CoreVolumeError, PLUGIN_COMPATIBILITY_VERSION, type NetworkSettings } from '../../packages/core/dist/index.js';
-import { BackendError, startBackend, type Backend } from './backend.js';
-import { StoreError } from './jfox/store.js';
+import { PLUGIN_COMPATIBILITY_VERSION, type NetworkSettings } from '../../packages/core/dist/index.js';
+import { startBackend, type Backend } from './backend.js';
 import { EventLoopMonitor } from './debug-routes.js';
 import type { DevMock } from './dev-mock.js';
 import type { LaunchOptions } from './options.js';
 import { keySelfTest, runnerLockSelfTest, runnerSelfTest, sqliteSelfTest, type SelfTestResult } from './self-test.js';
 import { parseDeepLink } from './deep-link.js';
-import { loadSettings, saveSettings, SettingsError, type ShellSettings } from './settings.js';
+import { loadSettings, moveToFreePort, saveSettings, type ShellSettings } from './settings.js';
+import { StartupError, startupError } from './startup-error.js';
 import { VerificationCoordinator } from './verification.js';
 import { createDebugWindow, createUiWindow, flushWindowState, installGuards, prepareUiSession, registerWebContentsRole } from './windows.js';
-
-/** Startup cannot continue. `code` is stable and safe to show; `message` says what to do. */
-export class StartupError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    options?: ErrorOptions,
-  ) {
-    super(message, options);
-    this.name = 'StartupError';
-  }
-}
 
 /**
  * desktop/app, whether this file runs from src/ or dist/. In the packaged app it is
@@ -200,8 +189,7 @@ export class Shell {
       this.settings = loaded.settings;
       this.settingsCreated = loaded.created;
     } catch (error) {
-      if (error instanceof SettingsError) throw new StartupError(error.code, error.message + '. Fix or remove ' + this.paths.config + '.', { cause: error });
-      throw error;
+      throw startupError(error, this.paths);
     }
 
     // Where source requests go. Nothing is read from the environment.
@@ -243,6 +231,11 @@ export class Shell {
         network: overrides.network ?? this.network,
         backendRoot: this.paths.backendRoot,
         port: this.settings.port,
+        newPort: async () => {
+          this.settings = await moveToFreePort(this.paths.config);
+          console.log('the kept port is taken; JFox uses ' + this.settings.port + ' from now on');
+          return this.settings.port;
+        },
         gateSecret: this.gateSecret,
         internalSecret: this.internalSecret,
         files: { uiDir: this.paths.uiDir, shellDir: this.paths.shellDir, hlsDir: this.paths.hlsDir, debug: this.options.development },
@@ -289,11 +282,7 @@ export class Shell {
         },
       });
     } catch (error) {
-      if (error instanceof BackendError) throw new StartupError(error.code, error.message + '. Close the other program and start JFox again.', { cause: error });
-      if (error instanceof CoreVolumeError) throw new StartupError(error.code, 'The data in ' + this.paths.data + ' cannot be opened (' + error.code + ').', { cause: error });
-      if (error instanceof CoreConfigError) throw new StartupError(error.code, error.message, { cause: error });
-      if (error instanceof StoreError) throw new StartupError(error.code, error.message + '. Use the JFox version that wrote it.', { cause: error });
-      throw error;
+      throw startupError(error, this.paths);
     }
     return this.backend;
   }
