@@ -12,7 +12,8 @@ import { genreConcept, isNobody, type NameKind } from './libs.js';
 
 /** A page of a source. One that is gone is not asked, but what it said still holds. */
 export interface Page {
-  address: string;
+  /** Language of the site → where the page is in it (`languageIn`). */
+  readonly addresses: Map<string, string>;
   readonly names: Set<string>;
   gone: boolean;
 }
@@ -36,8 +37,8 @@ export interface Card {
   readonly source: string;
   /** Which page it is; empty for a name a source has given without one. */
   readonly page: string;
-  /** Where to ask; null when there is nothing to ask. */
-  readonly address: string | null;
+  /** Where to ask, by the language of the site; null when there is nothing to ask. */
+  readonly addresses: ReadonlyMap<string, string> | null;
   readonly names: readonly string[];
 }
 
@@ -118,8 +119,8 @@ export function workOut(kind: NameKind, { pages, also, display }: Bucket, titles
   const conceptsOf = (names: Iterable<string>) => new Set([...names].flatMap((name) => genreConcept(name) ?? []));
 
   for (const [source, list] of [...pages].sort(([a], [b]) => byText(a, b))) {
-    for (const [page, { address, names, gone }] of [...list].sort(([a], [b]) => byText(a, b))) {
-      const card = { source, page, address: gone ? null : address };
+    for (const [page, { addresses, names, gone }] of [...list].sort(([a], [b]) => byText(a, b))) {
+      const card = { source, page, addresses: gone ? null : addresses };
       const somebody = [...names].filter((name) => !isNobody(kind, name)).sort(byText);
       const mixed = somebody.length > NAMES_PER_PAGE || (kind === 'genre' && conceptsOf(somebody).size > 1);
       if (somebody.length && !mixed) {
@@ -132,11 +133,11 @@ export function workOut(kind: NameKind, { pages, also, display }: Bucket, titles
   for (const [name, others] of [...also].sort(([a], [b]) => byText(a, b))) {
     // `はな` behind a name says nothing once somebody has a page as `はな`.
     const loose = [...others.keys()].filter((other) => !isTelling(other) && !isNobody(kind, other) && !cardsOf.get(other)?.some((card) => card.source !== '')).sort(byText);
-    if (loose.length) put({ source: '', page: '', address: null, names: [name, ...loose] });
+    if (loose.length) put({ source: '', page: '', addresses: null, names: [name, ...loose] });
   }
-  for (const [name, others] of also) for (const each of [name, ...others.keys()]) if (!cardsOf.has(each)) put({ source: '', page: '', address: null, names: [each] });
+  for (const [name, others] of also) for (const each of [name, ...others.keys()]) if (!cardsOf.has(each)) put({ source: '', page: '', addresses: null, names: [each] });
   for (const [source, name] of new Map(titles.flat().map((end) => [end.join('\0'), end])).values()) {
-    if (!cardsOf.get(name)?.some((card) => card.source === source)) put({ source, page: '', address: null, names: [name] });
+    if (!cardsOf.get(name)?.some((card) => card.source === source)) put({ source, page: '', addresses: null, names: [name] });
   }
   const names = [...cardsOf.keys()].sort(byText);
 
@@ -156,7 +157,7 @@ export function workOut(kind: NameKind, { pages, also, display }: Bucket, titles
     return b.cards.some((card) => sources.has(card.source) && sort(card));
   };
   const isTold = (card: Card) => telling.has(card);
-  const isPage = (card: Card) => card.address !== null && !card.page.startsWith(UNKNOWN);
+  const isPage = (card: Card) => card.addresses !== null && !card.page.startsWith(UNKNOWN);
   /** Whether a source uses one name for this and another for that. A person may go by several, a studio does not: the other is a label of it. */
   const namedApart = (a: Cluster, b: Cluster) =>
     a.cards.some((x) => b.cards.some((y) => x.source !== '' && x.source === y.source && x.names.some((name) => y.names.some((other) => inCharacters(name) === inCharacters(other)))));
@@ -283,7 +284,7 @@ export function workOut(kind: NameKind, { pages, also, display }: Bucket, titles
   }
   /** Pages of these names at sources that have none for the person they are: those nobody else is at home on. */
   const spare = (own: readonly string[], cards: readonly Card[]) => {
-    const asked = new Set(cards.filter((card) => card.address !== null).map((card) => card.source));
+    const asked = new Set(cards.filter((card) => card.addresses !== null).map((card) => card.source));
     return new Set(own.flatMap((name) => cardsOf.get(name)!).filter((card) => !asked.has(card.source) && !homes.has(clusterOf.get(card)!)));
   };
   return [

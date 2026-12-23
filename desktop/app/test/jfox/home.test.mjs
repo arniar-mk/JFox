@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import { startMockSource } from '../../../tools/mock-source/src/index.mjs';
-import { WORD_TTL_MS } from '../../dist/jfox/service.js';
+import { WORD_TTL_MS } from '../../dist/jfox/lists.js';
 import { sleep } from './client.mjs';
 import { codes, films, same, startSite } from './site.mjs';
 

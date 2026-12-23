@@ -178,13 +178,11 @@ describe('one name of each in the lists of the backend', () => {
     });
   });
 
-  test('R3: names on file that turn out to belong together are news as well', async () => {
-    jfox.entities.recordTaxonomyBatch([{ kind: 'genre', label: 'Prueba', source: 'jfoxmock-two', category: '/tags/9' }]);
+  test('R3 has the genres a source lists, also those no title is known to be of', async () => {
     const before = await get('/catalog/vocabulary?kind=live-action');
-    assert.ok(!before.genres.includes('Prueba'), 'no title has it');
-    jfox.entities.recordTaxonomyBatch(onePage('genre', '/genres/g1', 'Prueba'));
+    jfox.entities.recordTaxonomyBatch(onePage('genre', '/genres/g9', 'Prueba'));
     const now = await get('/catalog/vocabulary?kind=live-action&since=' + before.revision);
-    assert.ok(now.genres?.includes('Prueba'), 'it is what the titles call 测试分类');
+    assert.ok(now.genres?.includes('Prueba') && !before.genres.includes('Prueba'));
   });
 
   test('R3 has each of the names in a label with brackets, not the label', async () => {
@@ -227,12 +225,15 @@ describe('the lists of the sources, joined to what is known', () => {
     api = jfoxClient(t.origin, t.gate);
     await installFromMock(api, t.mock, ['jfoxmock']);
     const { core } = jfox;
-    // The mock source stands for two that have lists to choose from, a ranking of performers and the feeds of Home.
+    // The mock source stands for two that have lists to choose from, a ranking of performers and the feeds of Home, all in the language of the interface.
+    const spoken = new Map();
+    core.host.getSettings = async (source) => ({ version: 1, settings: { language: spoken.get(source) } });
+    core.host.updateSettings = async (source, { language: to }) => spoken.set(source, to);
     const installed = jfox.sources;
     jfox.sources = () => {
       const mock = installed.call(jfox).get('jfoxmock');
       const feeds = [...site.feeds.map((key) => ({ key })), { key: 'tags', options: [{ key: 'tag', dynamic: true }] }, { key: 'topics', options: [{ key: 'topic', dynamic: true }] }];
-      const manifest = { ...mock.manifest, feeds, settings: site.settings, searchFilters: ['maker', 'actor'].map((key) => ({ key, dynamic: true })), rankings: [{ key: 'people', kind: 'actress' }] };
+      const manifest = { ...mock.manifest, feeds, settings: [{ key: 'language' }], searchFilters: ['maker', 'actor'].map((key) => ({ key, dynamic: true })), rankings: [{ key: 'people', kind: 'actress' }] };
       const capabilities = new Set([...mock.capabilities, 'rankings']);
       return new Map(['jfoxmock', 'jfoxmock-two'].map((key, order) => [key, { ...mock, key, order, manifest, capabilities, feeds: feeds.map((feed) => feed.key) }]));
     };
@@ -243,8 +244,8 @@ describe('the lists of the sources, joined to what is known', () => {
     });
     const refusal = (statusCode, code) => Object.assign(new Error(code), { statusCode, code, publicError: true });
     core.catalog.rankings = async ({ source, options, cursor, limit }) => {
-      if (site.failing.has(source)) throw refusal(502, 'NETWORK');
       if (cursor !== undefined && site.lost.delete(source)) throw refusal(400, 'BAD_REQUEST');
+      if (site.failing.has(source)) throw refusal(502, 'NETWORK');
       const pages = site.people[source] ?? [[]];
       const at = Number(cursor ?? 0);
       const rows = pages[at].filter(([title]) => title.toLowerCase().includes((options.q ?? '').toLowerCase()));
@@ -266,7 +267,7 @@ describe('the lists of the sources, joined to what is known', () => {
     site = { feeds: [], people: {}, asked: [], shows: {}, failing: new Set(), lost: new Set() };
     later = 0;
   });
-  afterEach(() => jfox.invalidate('jfoxmock'));
+  afterEach(() => ['jfoxmock', 'jfoxmock-two'].forEach((source) => jfox.invalidate(source)));
 
   test('R3b: a category once, with the page of the source that has it, as that source writes it', async () => {
     site.tag = {
@@ -411,7 +412,6 @@ describe('the lists of the sources, joined to what is known', () => {
 
   test('R3d: a list that is being read goes on after a change of language, here or at a second device', async () => {
     site.people = { jfoxmock: pagesOf('/actresses/', '演员甲', '演员乙') };
-    site.settings = [{ key: 'language' }];
     const { host } = jfox.core;
     const { getSettings, updateSettings } = host;
     const written = [];
@@ -448,6 +448,19 @@ describe('the lists of the sources, joined to what is known', () => {
     assert.deepEqual(await next(), ['演员乙']);
     site.failing.clear();
     site.lost.add('jfoxmock-two');
+    assert.deepEqual((await next()).toSorted(), ['演员丙', '演员戊']);
+    assert.equal(page.hasMore, false);
+  });
+
+  test('R3d: one that has lost its place and then fails gives the rest the next time', async () => {
+    site.people = { jfoxmock: pagesOf('/actresses/', '演员甲', '演员乙', '演员丙'), 'jfoxmock-two': pagesOf('/models/', '演员丁', '演员戊') };
+    let page = await get('/actresses');
+    const next = async () => names((page = await get('/actresses?cursor=' + page.nextCursor)));
+    site.lost.add('jfoxmock-two');
+    site.failing.add('jfoxmock-two');
+    assert.deepEqual(await next(), ['演员乙']);
+    assert.equal(page.hasMore, true);
+    site.failing.clear();
     assert.deepEqual((await next()).toSorted(), ['演员丙', '演员戊']);
     assert.equal(page.hasMore, false);
   });

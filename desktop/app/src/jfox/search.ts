@@ -72,6 +72,8 @@ export interface EntityMatchContext {
 
 /** Per-query upstream ordering hints derived from live source answers. */
 export interface SearchRanking {
+  /** Where earlier answers to the same search have shown a title. An order that comes from the sources goes on from there: what is on the screen stays where it is. */
+  readonly shown?: ReadonlyMap<string, number>;
   /** Combined upstream rank (0 = best) from live word/category calls for this query. */
   readonly liveRank?: ReadonlyMap<string, number>;
   /** True when upstream live calls themselves were sorted by newest (e.g. post_date/released_at/release_date). */
@@ -167,7 +169,7 @@ export function nameFinder(kind: NameKind, names: readonly string[]): (text: str
 
 /** Something a request names that the sources are asked for. */
 export interface LiveSubject {
-  /** null: words, searched for as they are (a code, a keyword, what a similarTo names). */
+  /** null: words, searched for as they are (a code, a keyword, a title that others are to be like). */
   readonly kind: NameKind | null;
   readonly value: string;
   readonly wanted: boolean;
@@ -177,9 +179,15 @@ export interface LiveSubject {
  * What to ask the sources for (step 1): the wanted codes (canonical), keywords, people,
  * series, directors, studios, genres and similarTo values, in order; then the unwanted
  * keywords, people, series, directors, studios and genres, whose live hits a negation
- * excludes. Each once, under whichever names it is given.
+ * excludes. Each once, under whichever names it is given. `kindOf`: whether what others are
+ * to be like is somebody or something with a name.
  */
-export function liveSubjects(tokens: readonly FilterToken[], canonical: (code: string) => string | null, keyOf: KeyOf = bySpelling): LiveSubject[] {
+export function liveSubjects(
+  tokens: readonly FilterToken[],
+  canonical: (code: string) => string | null,
+  keyOf: KeyOf = bySpelling,
+  kindOf: (value: string) => NameKind | null = () => null,
+): LiveSubject[] {
   const subjects = new Map<string, LiveSubject>();
   const add = (at: string, subject: LiveSubject) => {
     if (!subjects.has(at)) subjects.set(at, subject);
@@ -187,7 +195,8 @@ export function liveSubjects(tokens: readonly FilterToken[], canonical: (code: s
   for (const wanted of [true, false]) {
     for (const token of tokens) {
       if ((token.negated !== true) !== wanted) continue;
-      if (isName(token)) add(nameKey(token.type, keyOf(token.type, token.value)), { kind: token.type, value: token.value, wanted });
+      const kind = isName(token) ? token.type : token.type === 'similarTo' && wanted ? kindOf(token.value) : null;
+      if (kind !== null && 'value' in token) add(nameKey(kind, keyOf(kind, token.value)), { kind, value: token.value, wanted });
       else if (token.type === 'code' && wanted) {
         const value = canonical(token.value) ?? token.value;
         add(value, { kind: null, value, wanted });
@@ -337,6 +346,10 @@ export function searchIndex(
   const check = matcher(all, hits, canonical, ranking?.entity);
   let found = pool.filter((title) => query.tokens.every((token) => check.holds(title, token)));
   const liveRank = ranking?.liveRank;
+  const byShown = (a: Indexed, b: Indexed) => {
+    const [first, second] = [ranking?.shown?.get(a.id) ?? Infinity, ranking?.shown?.get(b.id) ?? Infinity];
+    return first === second ? 0 : first - second;
+  };
   const byLiveRank = (a: Indexed, b: Indexed) => {
     const aLive = liveRank?.get(a.id);
     const bLive = liveRank?.get(b.id);
@@ -363,6 +376,7 @@ export function searchIndex(
   } else if (query.sort === 'popular') {
     found = [...found].sort(
       (a, b) =>
+        byShown(a, b) ||
         byLiveRank(a, b) ||
         (a.hotRank ?? Infinity) - (b.hotRank ?? Infinity) ||
         sourceCountOf(b) - sourceCountOf(a) ||
@@ -377,9 +391,9 @@ export function searchIndex(
         return [title.id, relevance(title, query.tokens) + liveBonus];
       }),
     );
-    found = [...found].sort((a, b) => (score.get(b.id) ?? 0) - (score.get(a.id) ?? 0) || sourceCountOf(b) - sourceCountOf(a) || newest(a, b));
+    found = [...found].sort((a, b) => byShown(a, b) || (score.get(b.id) ?? 0) - (score.get(a.id) ?? 0) || sourceCountOf(b) - sourceCountOf(a) || newest(a, b));
   } else if (ranking?.liveSortedNewest && liveRank && liveRank.size > 0) {
-    found = [...found].sort((a, b) => byLiveRank(a, b) || newest(a, b));
+    found = [...found].sort((a, b) => byShown(a, b) || byLiveRank(a, b) || newest(a, b));
   } else {
     found = [...found].sort(newest);
   }

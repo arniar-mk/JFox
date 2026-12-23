@@ -90,7 +90,7 @@ const ROWS: ReadonlyArray<readonly [zh: string, en: string, es: string, others?:
   ['无码', 'Uncensored', 'Sin censura', ['无修正', '无码解放']],
   ['无码流出', 'Uncensored Leak', 'Filtrado sin censura'],
   ['无码精选', 'Uncensored Picks', 'Selección sin censura'],
-  ['纪录片', 'Documentary', 'Documental'],
+  ['纪录片', 'Documentary', 'Documental', ['ドキュメンタリー']],
   ['合集', 'Compilation', 'Compilación', ['omnibus', 'best', 'best of', '精选', 'lo mejor']],
   ['出道作品', 'Debut', 'Debut', ['debut production']],
   ['素颜', 'No Makeup', 'Sin maquillaje', ['natural makeup']],

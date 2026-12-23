@@ -4,10 +4,10 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import { startMockSource } from '../../../tools/mock-source/src/index.mjs';
-import { RETRY_MS, WORD_TTL_MS } from '../../dist/jfox/service.js';
+import { RETRY_MS, WORD_TTL_MS } from '../../dist/jfox/lists.js';
 import { installFromMock, jfoxClient, sleep } from './client.mjs';
 import { startTestBackend } from './harness.mjs';
-import { codes, films, KEYS, same, startSite } from './site.mjs';
+import { atEach, codes, films, KEYS, same, startSite } from './site.mjs';
 
 const SEARCH = '/api/v1/jfox/titles/search';
 
@@ -61,7 +61,7 @@ describe('people, series, directors, studios and genres are searched for under a
     for (const sort of [undefined, 'popular', 'newest', 'relevance', 'longest']) {
       let expected;
       for (const first of names) {
-        jfox.words.clear();
+        jfox.lists.clear();
         const found = await search([person(first)], { sort });
         assert.deepEqual(asked, ['a /cn/actresses/hanako', 'b /models/17'].map((line) => line + (sort === 'popular' ? ' saved' : '')));
         expected ??= found;
@@ -77,7 +77,7 @@ describe('people, series, directors, studios and genres are searched for under a
       page(type, 'a', '/pages/' + type, names[0], names[1]);
       site.pages = { ['a /pages/' + type]: films(101, 103) };
       for (const first of names) {
-        jfox.words.clear();
+        jfox.lists.clear();
         const expected = await search([{ type, value: first }]);
         assert.deepEqual([expected.ids, asked], [codes([101, 102, 103]), ['a /pages/' + type]], first);
         for (const value of names) assert.deepEqual([await search([{ type, value }]), asked], [expected, []], value + ' after ' + first);
@@ -94,7 +94,7 @@ describe('people, series, directors, studios and genres are searched for under a
     site.finds = { film: { a: films(101, 106) } };
     const names = ['中文字幕', 'Chinese Subtitles', 'chinese subtitle'];
     for (const first of names) {
-      jfox.words.clear();
+      jfox.lists.clear();
       const expected = await search([genre(first)]);
       same(expected.ids, codes(films(101, 104)));
       assert.deepEqual(asked, ['a /genres/1', 'b /tags/zh', 'b /tags/zh-2'], first);
@@ -131,9 +131,7 @@ describe('people, series, directors, studios and genres are searched for under a
     site.finds = { film: { a: films(101, 110) }, 山田花子: { a: [104] }, 山田はな: { b: [105, 106] } };
     const expected = await search([keyword('film'), not(person('山田花子'))]);
     same(expected.ids, codes(films(107, 110)));
-    // Which of the names comes first is of no matter.
-    const requests = asked.map((line) => line.replace('山田花子 | 山田はな', '山田はな | 山田花子'));
-    same(requests, ['a,b,c film', 'a,b,c 山田はな | 山田花子', 'a /actresses/hana', 'a /actresses/hanako', 'b /models/17']);
+    same(asked, [...atEach('film', '山田花子', '山田はな'), 'a /actresses/hana', 'a /actresses/hanako', 'b /models/17']);
     for (const value of ['山田はな', '山田花子（山田はな）']) assert.deepEqual([await search([keyword('film'), not(person(value))]), asked], [expected, []], value);
   });
 
@@ -145,6 +143,7 @@ describe('people, series, directors, studios and genres are searched for under a
     assert.deepEqual([await search([person('Hanako Yamada')]), asked], [expected, []]);
     page('person', 'b', '/models/17', 'Hanako Yamada');
     same((await search([person('山田花子')])).ids, codes(films(101, 104)));
+    assert.deepEqual(asked, ['b /models/17']);
   });
 
   test('another name reads on where the first stopped, on two pages of one source by a cursor each', async () => {
@@ -176,15 +175,15 @@ describe('people, series, directors, studios and genres are searched for under a
 
     const expected = await search([person('Hanako Yamada'), keyword('beach')]);
     same(expected.ids, codes([170, 171, 172]), 'the first of them are on the second page');
-    same(asked, ['a,b,c beach', 'a /actresses/hanako more']);
+    same(asked, [...atEach('beach'), 'a /actresses/hanako more']);
     assert.deepEqual([await search([person('山田花子'), keyword('beach')]), asked], [expected, []]);
   });
 
-  test('each page of a genre is read as far as titles are wanted, and together they have one say in the order', async () => {
+  test('each page of a genre is read as far as titles are wanted; the most popular are on the pages of most sources', async () => {
     site.genres = { a: [['/genres/1', '剧情']], b: [['/tags/drama', 'Drama']] };
     site.pages = { 'a /genres/1': films(101, 190), 'b /tags/drama': films(148, 237) };
     const first = await search([genre('剧情')], { sort: 'popular', limit: 40 });
-    assert.deepEqual([first.ids, first.total, first.hasMore], [codes(films(101, 140)), 95, true], 'JFX-148, on both, is not the first');
+    assert.deepEqual([first.ids.slice(0, 6), first.total, first.hasMore], [codes([148, 101, 102, 149, 103, 150]), 95, true]);
     const second = await search([genre('Drama')], { sort: 'popular', limit: 80 });
     assert.deepEqual([asked, second.total, second.hasMore], [['a /genres/1 more', 'b /tags/drama more'], 137, false]);
   });
@@ -195,8 +194,9 @@ describe('people, series, directors, studios and genres are searched for under a
     await search([person('山田花子')], { limit: 48 });
     site.cursors.clear();
     const { total, hasMore } = await search([person('山田はな')], { limit: 96 });
-    assert.deepEqual(asked, ['a /actresses/hanako more', 'a /actresses/hanako', 'a /actresses/hanako more']);
-    assert.deepEqual([total, hasMore], [74, true]);
+    // From the beginning again, past what is known, and on to its end: 96 were asked for.
+    assert.deepEqual(asked, ['a /actresses/hanako more', 'a /actresses/hanako', 'a /actresses/hanako more', 'a /actresses/hanako more']);
+    assert.deepEqual([total, hasMore], [102, false]);
   });
 
   test('three pages at each of three sources, and many words beside them, stay within the calls of one request', async () => {
@@ -206,27 +206,26 @@ describe('people, series, directors, studios and genres are searched for under a
     pages.forEach((at, index) => {
       const [source, address] = at.split(' ');
       page('person', source, address, names[index % 3]);
-      site.pages[at] = films(1001 + (index % 3) * 200, 1200 + (index % 3) * 200);
+      site.pages[at] = films(1001 + (index % 3) * 330, 1330 + (index % 3) * 330);
     });
     for (const [title, two] of [['JFX-901', names.slice(0, 2)], ['JFX-902', names.slice(1)], ['JFX-903', names.slice(0, 2)], ['JFX-904', names.slice(1)]]) {
       two.forEach((name, index) => jfox.entities.absorbWorkDetail(title, KEYS[index], { actors: [name] }));
     }
+    // Each of the nine has ten parts: every page is read alike, as far as the calls go, and what is left comes first the next time.
+    const parts = () => pages.map((at) => asked.filter((line) => line.startsWith(at)).length);
     const first = await search([person('山田花子')], { limit: 2000 });
-    assert.deepEqual([asked, first.total, first.hasMore], [pages, 3 * 36, true]);
-
-    // Three rounds more, the third as far as 24 calls go. What is left out then comes first the next time.
-    const [early, late] = [pages.slice(0, 6), pages.slice(6)];
-    const more = (...lines) => lines.flat().map((line) => line + ' more');
+    assert.deepEqual([asked.length, first.hasMore, asked.slice(0, 9)], [60, true, pages]);
+    const early = parts();
+    assert.ok(Math.max(...early) - Math.min(...early) <= 1, early.join());
     const second = await search([person('花山はな')], { limit: 1999 });
-    assert.deepEqual([asked, second.total, second.hasMore], [more(pages, pages, early), 3 * 4 * 36, true]);
-    const third = await search([person('山田はな')], { limit: 1998 });
-    assert.deepEqual([asked, third.total, third.hasMore], [more(late, early, late, early, late), 600, false]);
+    assert.deepEqual([parts().map((count, index) => count + early[index]), second.total, second.hasMore], [pages.map(() => 10), 990, false]);
 
-    jfox.words.clear();
+    jfox.lists.clear();
     const words = Array.from({ length: 8 }, (_, index) => 'word ' + index);
     await search([person('山田花子'), not(person('佐藤一')), ...words.map(keyword)], { sort: 'popular' });
-    assert.ok(asked.length <= 24, asked.length + ' calls');
-    for (const word of words) assert.ok(asked.some((line) => line.includes(word)), word);
+    assert.ok(asked.length <= 60, asked.length + ' calls');
+    // The one to leave out has no page: that is the eighth thing searched for by its name.
+    same(asked.filter((line) => /word|佐藤/.test(line)), atEach(...words).map((line) => line + ' saved'));
   });
 
   test('a person without a page: found by all the names at once, where a title has one of them in its own name', async () => {
@@ -235,26 +234,28 @@ describe('people, series, directors, studios and genres are searched for under a
     site.finds = { 佐藤一: { a: [101] }, 'Hajime Sato': { b: [102, 103], c: [101] } };
     const names = ['佐藤一', 'Hajime Sato', 'hajime sato'];
     for (const first of names) {
-      jfox.words.clear();
+      jfox.lists.clear();
       jfox.entityProbeAt.clear();
       const expected = await search([person(first)]);
       same(expected.ids, codes([101, 102]), first);
-      // A small search for a page of theirs, of which the details say nothing; then the search itself.
-      assert.deepEqual(asked, ['a,b,c Hajime Sato | 佐藤一', 'a details of w101', 'c details of w101', 'b details of w102', 'a,b,c Hajime Sato | 佐藤一'], first);
+      // The details of what is found say nothing of a page of theirs.
+      same(asked, [...atEach('佐藤一', 'Hajime Sato'), 'a details of w101', 'b details of w102', 'c details of w101'], first);
       for (const value of names) assert.deepEqual([await search([person(value)]), asked], [expected, []], value + ' after ' + first);
     }
   });
 
   test('a page is looked for once in ten minutes for all the names of a person, not once for each', async () => {
     noPage();
-    await search([person('佐藤一')]);
-    assert.equal(asked.length, 2);
-    jfox.words.clear();
-    await search([person('Hajime Sato')]);
-    assert.equal(asked.length, 1, 'no small search before the other');
+    site.finds = { 佐藤一: { a: [101] } };
+    const details = async (name) => {
+      await search([person(name)]);
+      return asked.filter((line) => line.includes('details'));
+    };
+    assert.deepEqual(await details('佐藤一'), ['a details of w101']);
+    jfox.lists.clear();
+    assert.deepEqual(await details('Hajime Sato'), []);
     now += WORD_TTL_MS;
-    await search([person('Hajime Sato')]);
-    assert.equal(asked.length, 2);
+    assert.deepEqual(await details('Hajime Sato'), ['a details of w101']);
   });
 
   test('when a source changes while a page is looked for, the next search looks again', async () => {
@@ -266,10 +267,10 @@ describe('people, series, directors, studios and genres are searched for under a
         return {};
       },
     };
-    for (const value of ['佐藤一', 'Hajime Sato']) {
-      await search([person(value)]);
-      assert.deepEqual(asked, ['a,b,c Hajime Sato | 佐藤一', 'a details of w101', 'a,b,c Hajime Sato | 佐藤一'], value);
-    }
+    await search([person('佐藤一')]);
+    same(asked, [...atEach('佐藤一', 'Hajime Sato'), 'a details of w101', 'b 佐藤一', 'b Hajime Sato'], 'what b has found is asked for again');
+    await search([person('Hajime Sato')]);
+    same(asked, ['a details of w101', 'b 佐藤一', 'b Hajime Sato']);
   });
 
   test('a page found through one name serves the others', async () => {
@@ -279,7 +280,7 @@ describe('people, series, directors, studios and genres are searched for under a
     site.pages = { 'b /actresses/hajime': [102, 104] };
     const expected = await search([person('佐藤一')]);
     same(expected.ids, codes([102, 104]));
-    assert.deepEqual(asked, ['a,b,c Hajime Sato | 佐藤一', 'b details of w102', 'b /actresses/hajime']);
+    same(asked, [...atEach('佐藤一', 'Hajime Sato'), 'b details of w102', 'b /actresses/hajime']);
     assert.deepEqual([await search([person('Hajime Sato')]), asked], [expected, []]);
   });
 
@@ -288,7 +289,7 @@ describe('people, series, directors, studios and genres are searched for under a
     site.finds = { 瀬戸花子: { a: [101] } };
     assert.deepEqual((await search([person('濑户花子')])).ids, []);
     const expected = await search([person('瀬戸花子')]);
-    assert.deepEqual([expected.ids, asked], [codes([101]), ['a,b,c 瀬戸花子']]);
+    assert.deepEqual([expected.ids, asked], [codes([101]), atEach('瀬戸花子')]);
     assert.deepEqual([await search([person('濑户花子')]), asked], [expected, []]);
   });
 
@@ -328,9 +329,9 @@ describe('people, series, directors, studios and genres are searched for under a
     site.finds = { 山田花子: { a: [101] }, Hana: { b: [102, 103] } };
     site.titles = { 101: '山田花子 最新作', 102: 'Hanabi in summer', 103: 'Hana and the sea' };
     for (const value of ['山田花子', 'Hana']) {
-      jfox.words.clear();
+      jfox.lists.clear();
       assert.deepEqual((await search([person(value)])).ids, codes([101]), value);
-      assert.ok(asked.includes('a,b,c 山田花子') && !asked.some((line) => line.includes('Hana')), asked.join('; '));
+      same(asked.filter((line) => !line.includes('details')), atEach('山田花子'), value);
       same((await search([{ type: 'series', value: '系列一' }, not(person(value))])).ids, codes([102, 103]), 'without ' + value);
     }
   });
@@ -345,7 +346,7 @@ describe('people, series, directors, studios and genres are searched for under a
     // Only her name in it tells that she is in a title a search found.
     site.titles = { 103: '山田花子 最新作', 105: '山田花子 旧作' };
     same((await search([person('山田花子')])).ids, codes([102, 103]));
-    assert.deepEqual(asked, ['a /actresses/hanako', 'b /models/17', 'a Hanako Yamada | 山田花子']);
+    same(asked, ['a /actresses/hanako', 'b /models/17', 'a 山田花子', 'a Hanako Yamada']);
     same((await search([person('Hanako Yamada')])).ids, codes([102, 103]));
     assert.deepEqual(asked, []);
     assert.deepEqual((await search([{ type: 'series', value: '系列一' }])).ids, codes([106]));
@@ -353,7 +354,7 @@ describe('people, series, directors, studios and genres are searched for under a
     site.pages['a /actresses/hanako'] = [103, 104, 107];
     now += RETRY_MS;
     same((await search([person('Hanako Yamada')])).ids, codes([102, 103, 104, 107]));
-    assert.deepEqual(asked, ['a /actresses/hanako', 'b /models/17']);
+    assert.deepEqual(asked, ['a /actresses/hanako']);
   });
 
   test('a page that is not there is asked for once and forgotten; the next one seen is used', async () => {
@@ -361,13 +362,13 @@ describe('people, series, directors, studios and genres are searched for under a
     page('person', 'b', '/models/17', '山田花子', 'Hanako Yamada');
     site.pages = { 'b /models/17': [102], 'a /actresses/hanako': [103] };
     assert.deepEqual((await search([person('山田花子')])).ids, codes([102]));
-    assert.deepEqual(asked, ['a /actresses/moved', 'b /models/17', 'a Hanako Yamada | 山田花子']);
+    same(asked, ['a /actresses/moved', 'b /models/17', 'a 山田花子', 'a Hanako Yamada']);
     assert.deepEqual((await search([person('Hanako Yamada')])).ids, codes([102]));
-    assert.deepEqual(asked, ['b /models/17']);
+    assert.deepEqual(asked, []);
 
     page('person', 'a', '/actresses/hanako', 'Hanako Yamada');
     same((await search([person('山田花子')])).ids, codes([102, 103]));
-    assert.deepEqual(asked, ['a /actresses/hanako', 'b /models/17']);
+    assert.deepEqual(asked, ['a /actresses/hanako']);
   });
 
   test('a page is kept when its source could not answer, and the search fails alike for either name', async () => {
@@ -423,7 +424,8 @@ describe('people, series, directors, studios and genres are searched for under a
       site.pages = { 'a /genres/2': [101, 102], 'b /tags/romance': [102, 103] };
       title({ tags: [{ namespace: 'genre', label: '恋爱' }] });
       for (const slower of ['a genres', 'b genres']) {
-        jfox.categoryCache = null;
+        jfox.directories.clear();
+        jfox.lists.clear();
         site.holds = { [slower]: sleep(40) };
         const { found } = await more();
         assert.deepEqual([found, asked], [codes([101, 102, 103]).map((id) => [id, { kind: 'sameGenres', genre: '恋爱' }]), ['a /genres/2', 'b /tags/romance']], slower);
@@ -451,12 +453,12 @@ describe('people, series, directors, studios and genres are searched for under a
       title({ actors: ['Hajime Sato'] });
       const { found } = await more();
       assert.deepEqual(found, codes([101, 102]).map((id) => [id, { kind: 'sameCast', name: 'Hajime Sato' }]));
-      assert.deepEqual(asked, ['a,b,c Hajime Sato | 佐藤一']);
+      same(asked, atEach('佐藤一', 'Hajime Sato'));
     });
 
     test('two pages of one source go on by a cursor each, and begin again where upstream has lost it', async () => {
       twoPages();
-      site.pages = { 'a /actresses/hana': films(201, 230), 'a /actresses/hanako': films(101, 150), 'b /models/17': [301] };
+      site.pages = { 'a /actresses/hana': films(201, 250), 'a /actresses/hanako': films(101, 150), 'b /models/17': [301] };
       title({ actors: ['山田はな'] });
       const first = await more({ limit: 48 });
       assert.deepEqual(asked, ['a /actresses/hana saved', 'a /actresses/hanako saved', 'b /models/17 saved']);
@@ -479,7 +481,7 @@ describe('with the sources of the mock', () => {
   });
   after(() => t?.stop());
 
-  test('upstream searches for all the names of a person at once, and the other name asks nothing', async () => {
+  test('each source is asked for each name of a person, and the other name asks nothing', async () => {
     t.backend.jfox.entities.recordTaxonomyBatch(['架空 みどり', 'Midori Kaku'].map((label) => ({ kind: 'person', label, source: 'jfoxmock', category: '/actresses/midori' })));
     const search = async (value) => {
       const calls = t.backend.hooks.innerCalls();
@@ -487,7 +489,7 @@ describe('with the sources of the mock', () => {
       return { ids: titles.map(({ id }) => id), total, calls: t.backend.hooks.innerCalls() - calls };
     };
     const expected = { ids: ['TEST-202', 'MOCK-110', 'MOCK-108', 'MOCK-107'], total: 4 };
-    assert.deepEqual(await search('Midori Kaku'), { ...expected, calls: 2 }, 'one call for the videos, one for the metadata');
+    assert.deepEqual(await search('Midori Kaku'), { ...expected, calls: 4 });
     assert.deepEqual(await search('架空 みどり'), { ...expected, calls: 0 });
   });
 });

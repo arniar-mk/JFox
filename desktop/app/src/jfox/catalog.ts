@@ -23,30 +23,44 @@
 // This module does not import 'electron'.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { InnerCall, InnerResponse, ShellHooks } from '../shell-hooks.js';
-import { body, inBatches, list, nothingSucceeded, params, query, record, searchCall, segment, sourceCall, textParam, until } from './calls.js';
+import { body, isHealthy, list, nothingSucceeded, params, patience, query, record, segment, sourceCall, textParam, together, until, type Gathered } from './calls.js';
 import { pageOf, type EntityKind, type EntityStore } from './entities.js';
 import { badRequest, outcomeOf, upstreamFailure, type Outcome } from './errors.js';
 import { cleanName, foldName, foldTyped, genreConcept, genreLabel, nameParts, parseCode, shownName, type NameKind } from './libs.js';
+import { fuse, genreLists, isEmpty, pageLists, readOn, resolveSearchSort, RETRY_MS, searchers, searchScopes, shownLists, sourceSupportsLanguage, titlesOf, WORD_TTL_MS, wordLists, type Fusion, type Live, type LiveList } from './lists.js';
 import { isName, liveSubjects, MAX_LIVE_WORDS, nameFinder, nameKey, readQuery, searchIndex, tellingNames, type Indexed, type KeyOf, type LiveSubject, type SearchRanking } from './search.js';
 import { contentKey } from './sessions.js';
-import { CURSOR_TTL_MS, RETRY_MS, WORD_TTL_MS, type ActressCursorSource, type CachedHomeShelf, type HomeCursorEntry, type HomeCursorPage, type HomeCursorSource, type HomeShelvesCacheEntry, type Jfox, type ListedPerson, type LiveCategoryTarget, type PersonRow, type PersonRows, type ScopeCursors, type SimilarCursorEntry, type SimilarTask, type WordEntry } from './service.js';
+import { CURSOR_TTL_MS, type ActressCursorSource, type CachedHomeShelf, type Directory, type HomeCursorEntry, type HomeCursorPage, type HomeCursorSource, type HomeShelvesCacheEntry, type Jfox, type ListedPerson, type LiveCategoryTarget, type PersonRow, type PersonRows, type SimilarCursorEntry, type SimilarTask } from './service.js';
 import type { Row } from './store.js';
 import { KNOWN_STUDIOS, studioSearchPrefixes } from './studios.js';
-import type { ActressEntry, ActressListPage, ActressSort, CatalogResponse, CategoryOption, ContentKind, FacetSearchResponse, FacetsResponse, FeaturesResponse, HomeFeedChannel, HomeResponse, HomeShelfSection, HomeShelvesResponse, MoreSimilarResponse, NamesResponse, SimilarMatchHint, SimilarWireItem, SummariesResponse, TitleQuery, TitleResponse, TitleSummary, VocabularyResponse } from './types.js';
+import type { ActressEntry, ActressListPage, ActressSort, CatalogResponse, CategoryOption, ContentKind, FacetSearchResponse, FacetsResponse, FeaturesResponse, HomeFeedChannel, HomeResponse, HomeShelfSection, HomeShelvesResponse, MoreSimilarResponse, NamesResponse, SimilarMatchHint, SimilarWireItem, SummariesResponse, TitleResponse, TitleSummary, VocabularyResponse } from './types.js';
 import { fromB64u, type WorkRef } from './titles.js';
 import type { SourceInfo } from './permissions.js';
 
 export const MAX_SUMMARY_IDS = 2000;
 export const HOME_LIMIT = 48;
 export const SEARCH_LIVE_LIMIT = 48;
-/** Pages of one source read again in one answer after its cursor was lost, at most. */
+/** Pages of one source for a list of Home read again in one answer after its cursor was lost, at most. */
 const REREAD_PAGES = 8;
 /** Pages of actresses read from one of the (two) sources in one answer, at most. */
 const ACTRESS_CALLS = 5;
 const MAX_LIVE_TARGET = 1000;
+/** Inner calls for one title (R6): a search for its code at each source, then up to four details with their stills. */
+const TITLE_CALLS = 32;
 /** Inner calls of one search (R7), and of one look for similar titles (R6b). */
-const SEARCH_CALLS = 24;
-const SIMILAR_CALLS = 16;
+const SEARCH_CALLS = 60;
+const SIMILAR_CALLS = 24;
+/** Pages of a list one search reads, at most: of what is asked for the first time, of what goes on, and of what is to be left out. */
+const MORE_PAGES = 3;
+const UNWANTED_PAGES = 8;
+/** Calls of a search that leaving something out does not use. */
+const SPARE_CALLS = 20;
+/** Works whose details are read to find the pages of somebody. */
+const PROBED_WORKS = 3;
+/** Inner calls for the filters of Find (R3b): the genres, makers and performers of each source. */
+const FACET_CALLS = 24;
+/** Inner calls for the shelves of Home (R4b). */
+const SHELF_CALLS = 32;
 /** Inner calls of one answer of Home for a feed, a genre or a further page (R4). */
 const HOME_CALLS = 24;
 /** Titles of a further page of Home when they are in store. With fewer than HOME_FEW the sources are asked as well. */
@@ -81,14 +95,6 @@ const sortedUnique = (values: Iterable<string>) => [...new Set(values)].sort();
 
 const CJK_RE = /[\u3040-\u30ff\u3400-\u9fff]/;
 const KANA_RE = /[\u3040-\u30ff]/;
-const sourceSupportsLanguage = (source: SourceInfo) => {
-  const settings = Array.isArray(source.manifest.settings) ? source.manifest.settings : [];
-  return settings.some((spec) => spec && typeof spec === 'object' && (spec as { key?: unknown }).key === 'language');
-};
-const isSourceHealthy = (jfox: Jfox, sourceKey: string) => {
-  const health = jfox.health.get(sourceKey)?.health;
-  return health !== 'error' && health !== 'needs-verification';
-};
 const localeKey = (raw: unknown): string => (typeof raw === 'string' && raw ? raw : 'zh-CN');
 
 function cleanCategoryLabel(raw: string): string {
@@ -158,10 +164,11 @@ function popularStudios(jfox: Jfox, kind: ContentKind, sources: readonly SourceI
     const known = counts.get(key);
     counts.set(key, { label: known?.label ?? jfox.entities.shown('studio', cleanName(studio), language), titles: titles + (known?.titles ?? 0) });
   }
-  return [...counts.values()]
-    .sort((a, b) => b.titles - a.titles || a.label.localeCompare(b.label))
+  // The same studios in every language.
+  return [...counts]
+    .sort(([key, a], [other, b]) => b.titles - a.titles || (key < other ? -1 : 1))
     .slice(0, limit)
-    .map((entry) => entry.label);
+    .map(([, entry]) => entry.label);
 }
 
 /**
@@ -412,168 +419,108 @@ export function mergeActressRankingAnswers(
   return { items: cards, listed: people };
 }
 
-/** Every maker or performer the sources list (or find by `keyword`), as they write them; what each links to is kept. */
-async function loadLiveSearchFilter(
-  jfox: Jfox,
-  call: InnerCall,
-  filterKey: 'maker' | 'actor',
-  reqLang: string,
-  session?: string,
-  keyword?: string,
-): Promise<string[]> {
-  const eligible = [...jfox.sources().values()]
-    .filter((source) => {
-      if (!source.enabled || source.role !== 'video' || !source.liveAction) return false;
-      if (!jfox.capabilities.browserSources && source.browserMode) return false;
-      const filters = Array.isArray(source.manifest.searchFilters) ? source.manifest.searchFilters : [];
-      return filters.some((raw) => {
-        const spec = record(raw);
-        return spec.key === filterKey && spec.dynamic === true;
-      });
-    })
-    .sort(
-      (a, b) =>
-        Number(sourceSupportsLanguage(b)) - Number(sourceSupportsLanguage(a)) ||
-        Number(isSourceHealthy(jfox, b.key)) - Number(isSourceHealthy(jfox, a.key)),
-    );
-  if (!eligible.length) return [];
-  const trimmedKeyword = keyword?.trim() ?? '';
-  const fp = fingerprint(eligible) + '\0' + reqLang;
-  const cacheProp = filterKey === 'maker' ? 'makerCache' : 'actorFacetCache';
-  if (!trimmedKeyword) {
-    const cached = jfox[cacheProp];
-    if (cached && cached.fingerprint === fp && jfox.now() - cached.at < WORD_TTL_MS) {
-      return [...cached.items];
-    }
-  }
-  const labels = new Set<string>();
-  const taxonomy: Array<{ kind: EntityKind; label: string; source: string; category: string }> = [];
-  const entityKind: EntityKind = filterKey === 'maker' ? 'studio' : 'person';
-  let okCount = 0;
-  await inBatches(eligible, 3, async (source) => {
-    try {
-      const payload: Record<string, unknown> = {
-        scope: 'search',
-        filter: filterKey,
-        values: {},
-        ...(trimmedKeyword ? { keyword: trimmedKeyword } : {}),
-      };
-      const res = await sourceCall(
-        jfox,
-        source,
-        call('POST', '/api/v1/sources/' + segment(source.key) + '/filter-options', payload),
-        session,
-      );
-      if (!res.ok) return;
-      okCount++;
-      for (const rawItem of list(res.json.items)) {
-        const item = record(rawItem);
-        if (typeof item.value !== 'string' || !item.value || typeof item.label !== 'string' || !item.label) continue;
-        const label = cleanName(item.label);
-        if (!label) continue;
-        labels.add(label);
-        taxonomy.push({ kind: entityKind, label, source: source.key, category: item.value });
-      }
-    } catch {
-      // Single source directory failure never blocks other sources.
-    }
-  });
-  if (taxonomy.length > 0) {
-    try {
-      jfox.entities.recordTaxonomyBatch(taxonomy);
-    } catch {
-      // Taxonomy persistence is best-effort.
-    }
-  }
-  const items = [...labels];
-  if (!trimmedKeyword && okCount === eligible.length && items.length > 0) {
-    jfox[cacheProp] = { at: jfox.now(), fingerprint: fp, items };
-  }
-  return items;
+/** The sources that have videos to list: those with something in the language of the interface and those that work first. */
+const listingSources = (jfox: Jfox): SourceInfo[] =>
+  videoSources(jfox, 'live-action').sort(
+    (a, b) => Number(sourceSupportsLanguage(b)) - Number(sourceSupportsLanguage(a)) || Number(isHealthy(jfox, b.key)) - Number(isHealthy(jfox, a.key)),
+  );
+
+type DirectoryKind = 'genre' | 'maker' | 'actor';
+
+/** What a source offers to choose from: the genres in one of its feeds, its makers, its popular performers. */
+interface Choice {
+  readonly what: DirectoryKind;
+  readonly info: SourceInfo;
+  readonly filter: string;
+  readonly feed?: string;
 }
 
-async function loadLiveCategories(jfox: Jfox, call: InnerCall, session?: string, reqLang = 'zh-CN'): Promise<readonly LiveCategoryTarget[]> {
-  const eligible = [...jfox.sources().values()]
-    .filter((source) => source.enabled && source.role === 'video' && source.liveAction && (jfox.capabilities.browserSources || !source.browserMode))
-    .sort(
-      (a, b) =>
-        Number(sourceSupportsLanguage(b)) - Number(sourceSupportsLanguage(a)) ||
-        Number(isSourceHealthy(jfox, b.key)) - Number(isSourceHealthy(jfox, a.key)),
-    );
-  const candidates: Array<{ source: SourceInfo; feed: string; filterKey: string }> = [];
-  for (const source of eligible) {
-    const rawFeeds = Array.isArray(source.manifest.feeds) ? source.manifest.feeds : [];
-    for (const rawFeed of rawFeeds) {
-      const feed = record(rawFeed);
-      const feedKey = typeof feed.key === 'string' ? feed.key : '';
-      if (!feedKey) continue;
-      const options = Array.isArray(feed.options) ? feed.options : [];
-      for (const rawOption of options) {
-        const option = record(rawOption);
-        if (option.dynamic === true && typeof option.key === 'string' && option.key) {
-          candidates.push({ source, feed: feedKey, filterKey: option.key });
-          break;
-        }
-      }
-    }
-  }
-  if (!candidates.length) return [];
-  const fp = fingerprint(candidates.map((candidate) => candidate.source)) + '\0' + reqLang;
-  if (jfox.categoryCache && jfox.categoryCache.fingerprint === fp && jfox.now() - jfox.categoryCache.at < WORD_TTL_MS) {
-    return jfox.categoryCache.items;
-  }
-  const lists = await inBatches(candidates, 3, async ({ source, feed, filterKey }): Promise<LiveCategoryTarget[] | null> => {
-    try {
-      const res = await sourceCall(
-        jfox,
-        source,
-        call('POST', '/api/v1/sources/' + segment(source.key) + '/filter-options', {
-          scope: 'feed',
-          feed,
-          filter: filterKey,
-          values: {},
-        }),
-        session,
-      );
-      if (!res.ok) return null;
-      return list(res.json.items).flatMap((rawItem) => {
-        const item = record(rawItem);
-        const label = typeof item.label === 'string' ? cleanCategoryLabel(item.label) : '';
-        return typeof item.value === 'string' && item.value && label ? [{ source: source.key, feed, filterKey, value: item.value, label }] : [];
-      });
-    } catch {
-      // Failed source filter-options never block Find or other sources.
-      return null;
-    }
+function choicesOf(jfox: Jfox, what: DirectoryKind): Choice[] {
+  return listingSources(jfox).flatMap((info): Choice[] => {
+    const { feeds, searchFilters } = info.manifest;
+    if (what !== 'genre') return list(searchFilters).map(record).some(({ key, dynamic }) => key === what && dynamic === true) ? [{ what, info, filter: what }] : [];
+    return list(feeds).map(record).flatMap((feed) => {
+      const option = list(feed.options).map(record).find(({ key, dynamic }) => dynamic === true && typeof key === 'string' && key !== '');
+      return typeof feed.key === 'string' && feed.key && option ? [{ what, info, filter: String(option.key), feed: feed.key }] : [];
+    });
   });
-  const okCount = lists.filter((own) => own !== null).length;
-  // In the order of the sources, whichever answered first; each label of a source once.
-  const items: LiveCategoryTarget[] = [];
-  const seen = new Set<string>();
-  for (const item of lists.flatMap((own) => own ?? [])) {
-    const at = item.source + '\0' + item.label;
-    if (seen.has(at)) continue;
-    seen.add(at);
-    items.push(item);
-  }
-  try {
-    jfox.entities.recordTaxonomyBatch(
-      // Words are the page of a genre wherever they stand; a number means something in its own list only.
-      items.map(({ source, feed, filterKey, value, label }) => ({ kind: 'genre', label, source, category: /^\d+$/.test(value) ? 'genres/' + [feed, filterKey, value].join('-') : value })),
-    );
-  } catch {
-    // Taxonomy persistence is best-effort.
-  }
-  if (okCount === candidates.length && items.length > 0) {
-    jfox.categoryCache = { at: jfox.now(), fingerprint: fp, items };
-    return items;
-  }
-  if (okCount > 0 && items.length > 0) {
-    jfox.categoryCache = { at: jfox.now() - WORD_TTL_MS + RETRY_MS, fingerprint: fp, items };
-    return items;
-  }
-  if (items.length > 0) return items;
-  return jfox.categoryCache?.fingerprint === fp ? jfox.categoryCache.items : [];
+}
+
+/** Asks a source for the values of a filter, each with its label; null when it failed. */
+async function readChoice({ jfox, call, session }: Live, { info, filter, feed }: Choice, keyword?: string): Promise<ReadonlyArray<{ readonly value: string; readonly label: string }> | null> {
+  const request = { ...(feed === undefined ? { scope: 'search' } : { scope: 'feed', feed }), filter, values: {}, ...(keyword ? { keyword } : {}) };
+  const answer = await sourceCall(jfox, info, call('POST', '/api/v1/sources/' + segment(info.key) + '/filter-options', request), session);
+  if (!answer.ok) return null;
+  return list(answer.json.items).flatMap((raw) => {
+    const { value, label } = record(raw);
+    const name = typeof label === 'string' ? cleanName(label) : '';
+    return typeof value === 'string' && value && name ? [{ value, label: name }] : [];
+  });
+}
+
+/** The page of a genre: words are, wherever they stand; a number means something in its own list only. */
+const genrePage = ({ feed, filterKey, value }: LiveCategoryTarget) => (/^\d+$/.test(value) ? 'genres/' + [feed, filterKey, value].join('-') : value);
+
+/** The genres in a feed of a source, each with its page; null when it failed. */
+async function readGenres(live: Live, choice: Choice): Promise<LiveCategoryTarget[] | null> {
+  const { info, filter, feed = '' } = choice;
+  const options = await readChoice(live, choice);
+  const genres = options?.map(({ value, label }) => ({ source: info.key, feed, filterKey: filter, value, label: cleanCategoryLabel(label) }));
+  live.jfox.entities.recordTaxonomyBatch((genres ?? []).map((genre) => ({ kind: 'genre', label: genre.label, source: info.key, category: genrePage(genre) })));
+  return genres ?? null;
+}
+
+/** The makers or performers a source lists (or finds by `keyword`), as it writes them; null when it failed. What each links to is kept. */
+async function readNames(live: Live, choice: Choice, keyword?: string): Promise<string[] | null> {
+  const options = await readChoice(live, choice, keyword);
+  live.jfox.entities.recordTaxonomyBatch((options ?? []).map(({ value, label }) => ({ kind: choice.what === 'maker' ? 'studio' : 'person', label, source: choice.info.key, category: value })));
+  return options?.map(({ label }) => label) ?? null;
+}
+
+const directoryId = ({ what, info, feed }: Choice, language: string) => JSON.stringify([what, info.key, feed, sourceSupportsLanguage(info) ? language : '']);
+
+/** What the sources list, as far as it is known: in the order of the sources. */
+const listed = (jfox: Jfox, what: DirectoryKind, language: string) => choicesOf(jfox, what).flatMap((choice) => jfox.directories.get(directoryId(choice, language))?.items ?? []);
+const listedGenres = (jfox: Jfox, language: string) => listed(jfox, 'genre', language) as LiveCategoryTarget[];
+const listedNames = (jfox: Jfox, what: 'maker' | 'actor', language: string) => listed(jfox, what, language) as string[];
+
+/**
+ * Asks the sources for what they list. Each list is asked for at most once in ten minutes,
+ * sooner when that failed; the last one counts until there is a new one. When `isEnough`, or
+ * when there is something of every list, the others are not waited for long. If it was enough
+ * from the start, only the lists that never came are missed, and nobody waits for a source
+ * that does not work.
+ */
+async function readDirectories(live: Live, kinds: readonly DirectoryKind[], deadline: number, isEnough: () => boolean = () => false): Promise<void> {
+  const { jfox, language } = live;
+  const wasEnough = isEnough();
+  const due = kinds
+    .flatMap((what) => choicesOf(jfox, what))
+    .flatMap((choice) => {
+      const id = directoryId(choice, language);
+      const directory: Directory = jfox.directories.get(id) ?? { source: choice.info.key, items: [], until: 0, failed: false };
+      jfox.directories.set(id, directory);
+      const isMissed = !wasEnough || directory.failed || directory.until === 0;
+      return directory.loading || (isMissed && directory.until <= jfox.now()) ? [{ source: choice.info.key, choice, directory }] : [];
+    });
+  const load = async ({ choice, directory }: (typeof due)[number]): Promise<void> => {
+    if (live.left() <= 0) return;
+    const items = await (choice.what === 'genre' ? readGenres(live, choice) : readNames(live, choice)).catch(() => null);
+    if (items) directory.items = items;
+    directory.failed = items === null;
+    directory.until = jfox.now() + (items?.length ? WORD_TTL_MS : RETRY_MS);
+  };
+  const gathered = (): Gathered => {
+    const known = due.filter(({ directory }) => directory.items.length > 0).length;
+    return isEnough() || known === due.length ? 'enough' : known ? 'something' : 'nothing';
+  };
+  const patient = patience<(typeof due)[number]>(jfox, deadline, gathered);
+  await together(
+    due,
+    (entry) => (entry.directory.loading ??= load(entry).finally(() => (entry.directory.loading = undefined))),
+    (open) => (wasEnough && ![...open].some(({ source }) => isHealthy(jfox, source)) ? jfox.now() : patient(open)),
+    jfox.now,
+  );
 }
 
 /** `studios` is counted for every answer, not kept with the shelves: a title's studio is often only known once its details are. */
@@ -624,6 +571,11 @@ function materializeHomeShelves(jfox: Jfox, kind: ContentKind, entry: HomeShelve
   return { todayHot: entry.todayHot, shelves, studios };
 }
 
+/** What an answer of Home reads with; `outcomes` collects what failed. */
+interface HomeLive extends Live {
+  readonly outcomes: Outcome[];
+}
+
 const goesOn = (state: HomeCursorEntry) => state.buffered.length > 0 || state.sources.some((source) => !source.done);
 
 /** Up to `most` of the titles a list of Home has in store, each once; none of a source that was removed meanwhile. */
@@ -641,7 +593,7 @@ function fromStore(jfox: Jfox, state: HomeCursorEntry, most: number): TitleSumma
 }
 
 /** Reads the next page of one source for a list of Home. It never throws, and leaves the list as it is until the page is used (`moreOfHome`). */
-async function readHomePage({ jfox, call, session, left }: CountedLive, state: HomeCursorEntry, from: HomeCursorSource): Promise<HomeCursorPage> {
+async function readHomePage({ jfox, call, session, left }: Live, state: HomeCursorEntry, from: HomeCursorSource): Promise<HomeCursorPage> {
   const source = jfox.sources().get(from.source);
   if (!source?.enabled) return { ids: [], done: true };
   let cursor = from.upstreamCursor;
@@ -683,7 +635,7 @@ async function readHomePage({ jfox, call, session, left }: CountedLive, state: H
  * there is something to show, the others have HOME_GRACE_MS left: whatever takes longer is
  * in the next answer.
  */
-async function moreOfHome(live: CountedLive, state: HomeCursorEntry, most: number): Promise<TitleSummary[]> {
+async function moreOfHome(live: HomeLive, state: HomeCursorEntry, most: number): Promise<TitleSummary[]> {
   const { jfox, outcomes } = live;
   const stored = fromStore(jfox, state, most);
   if (stored.length >= HOME_FEW) return stored;
@@ -791,14 +743,6 @@ function availableHomeFeeds(jfox: Jfox, kind: ContentKind): HomeFeedChannel[] {
   return out;
 }
 
-/** The sources a live search asks, per scope (spec M8 3.9 step 2). */
-export function searchScopes(jfox: Jfox): { all: SourceInfo[]; metadata: SourceInfo[] } {
-  const sources = [...jfox.sources().values()].filter((source) => source.enabled && source.liveAction);
-  return {
-    all: sources.filter((source) => source.role === 'video' && (jfox.capabilities.browserSources || !source.browserMode) && source.capabilities.has('search')),
-    metadata: sources.filter((source) => source.role === 'metadata' && (source.capabilities.has('search') || source.capabilities.has('metadataSearch'))),
-  };
-}
 const fingerprint = (sources: readonly SourceInfo[]) => sortedUnique(sources.map((source) => source.key + '@' + source.version)).join(',');
 
 /**
@@ -817,213 +761,20 @@ function feedsFailed(jfox: Jfox, answer: { json: unknown }): void {
   }
 }
 
-const SORT_PREFERENCES: Partial<Record<NonNullable<TitleQuery['sort']>, readonly string[]>> = {
-  popular: ['video_viewed', 'hot', 'saved', 'most_favourited', 'popular', 'week', 'month'],
-  newest: ['released_at', 'release_date', 'post_date', 'recent', 'published_at', 'newest'],
-  relevance: ['relevant', 'relevance'],
-};
-
-/** Picks the manifest-declared search sort filter value for a JFox sort mode, if supported. */
-function resolveSearchSort(source: SourceInfo, sort: TitleQuery['sort'] | undefined): { filter?: Record<string, string>; nativeSorted: boolean } {
-  const prefs = sort ? SORT_PREFERENCES[sort] : undefined;
-  if (!prefs) return { nativeSorted: false };
-  const rawFilters = Array.isArray(source.manifest.searchFilters) ? source.manifest.searchFilters : [];
-  const sortFilter = rawFilters.map((entry) => record(entry)).find((entry) => entry.key === 'sort');
-  if (!sortFilter) return { nativeSorted: false };
-  const values = Array.isArray(sortFilter.values)
-    ? sortFilter.values
-        .map((entry) => (typeof entry === 'string' ? entry : typeof record(entry).value === 'string' ? String(record(entry).value) : null))
-        .filter((value): value is string => value !== null)
-    : [];
-  const picked = prefs.find((candidate) => values.includes(candidate));
-  if (picked === undefined) return { nativeSorted: false };
-  const defaultValue = typeof sortFilter.default === 'string' ? sortFilter.default : undefined;
-  if (picked === '' || picked === defaultValue) return { nativeSorted: true };
-  return { filter: { sort: picked }, nativeSorted: true };
-}
-
-function fuseIdLists(lists: readonly (readonly string[])[], mode: 'consensus' | 'interleave'): string[] {
-  const out: string[] = [];
-  const emitted = new Set<string>();
-  if (mode === 'consensus' && lists.length >= 2) {
-    const stats = new Map<string, { count: number; rankSum: number }>();
-    for (const ids of lists) {
-      const seenInList = new Set<string>();
-      ids.forEach((id, index) => {
-        if (seenInList.has(id)) return;
-        seenInList.add(id);
-        const existing = stats.get(id);
-        if (existing) {
-          existing.count += 1;
-          existing.rankSum += index;
-        } else {
-          stats.set(id, { count: 1, rankSum: index });
-        }
-      });
-    }
-    const consensus = [...stats.entries()]
-      .filter(([, value]) => value.count >= 2)
-      .sort((a, b) => b[1].count - a[1].count || a[1].rankSum / a[1].count - b[1].rankSum / b[1].count);
-    for (const [id] of consensus) {
-      emitted.add(id);
-      out.push(id);
-    }
-  }
-  const maxLen = lists.reduce((max, ids) => Math.max(max, ids.length), 0);
-  for (let round = 0; round < maxLen; round++) {
-    for (const ids of lists) {
-      const id = ids[round];
-      if (!id || emitted.has(id)) continue;
-      emitted.add(id);
-      out.push(id);
-    }
-  }
-  return out;
-}
-
 const isTaxonomyCapable = (sources: readonly SourceInfo[]): boolean =>
   sources.some((source) => Array.isArray(source.manifest.searchFilters) && source.manifest.searchFilters.length > 0);
 
-/** What a request's live searches have in common. */
-interface Live {
-  readonly jfox: Jfox;
-  readonly call: InnerCall;
-  /** Collects what failed. */
-  readonly outcomes: Outcome[];
-  readonly session?: string;
-}
-
-/** With the inner calls the request has left. */
-interface CountedLive extends Live {
-  left(): number;
-}
-
-/** Titles the sources list page by page: what they find for some words, or a page one of them keeps. */
-interface Listing {
-  /** Its name in ScopeCursors. */
-  readonly id: string;
-  readonly sources: readonly SourceInfo[];
-  /** The genre its source calls every title on it. */
-  readonly genre?: string;
-  /** Without a cursor: the first page. `items` null: it failed. `next` null: that was the last one. */
-  read(cursor: string): Promise<{ readonly items: unknown[] | null; readonly next: string | null }>;
-}
-
-/** A listing behind POST /api/v1/search. `missing` hears of one that is not there. */
-function searchListing({ jfox, call, outcomes, session }: Live, id: string, sources: readonly SourceInfo[], request: Record<string, unknown>, missing?: () => void): Listing {
-  return {
-    id,
-    sources,
-    async read(cursor) {
-      const answer = await call('POST', '/api/v1/search', cursor ? { ...request, cursor } : request);
-      if (cursor && cursorLost(cursor, answer)) return { items: [], next: '' };
-      const found = await searchCall(jfox, async () => answer, request, session);
-      if (missing && !cursor && upstreamFailure(answer)?.code === 'NOT_FOUND') {
-        missing();
-        return { items: [], next: null };
-      }
-      outcomes.push(...found.outcomes);
-      return { items: found.items, next: found.nextCursor };
-    },
-  };
-}
-
-/**
- * A search for some words, in each scope that has sources. Several words are names of one
- * and the same: the sources look for each. When one of them can put its answer in the
- * order of `sort`, each source is asked by itself, so that its own order is kept.
- */
-function wordListings(live: Live, words: readonly string[], limit: number, sort?: TitleQuery['sort'], scopes = searchScopes(live.jfox)): Listing[] {
-  const request = (most: number) => ({ query: words[0], ...(words.length > 1 ? { keywords: words } : {}), limit: Math.min(most * words.length, 200) });
-  const plans = scopes.all.map((source) => ({ source, filters: resolveSearchSort(source, sort).filter }));
-  const listings = plans.some(({ filters }) => filters)
-    ? plans.map(({ source, filters }) => searchListing(live, source.key, [source], { ...request(Math.min(limit, 36)), scope: 'all', source: source.key, ...(filters ? { filters } : {}) }))
-    : scopes.all.length
-      ? [searchListing(live, 'scope all', scopes.all, { ...request(limit), scope: 'all', sources: scopes.all.map((source) => source.key) })]
-      : [];
-  if (scopes.metadata.length) listings.push(searchListing(live, 'scope metadata', scopes.metadata, { ...request(limit), scope: 'metadata' }));
-  return listings;
-}
-
-/** The pages sources keep of somebody or something (/models/..., /cn/actresses/..., etc.). One that is gone is forgotten. */
-function pageListings(live: Live, kind: EntityKind, pages: ReadonlyArray<{ readonly source: SourceInfo; readonly category: string }>, limit: number, sort?: TitleQuery['sort']): Listing[] {
-  return pages.map(({ source, category }) => {
-    const order = sort === 'popular' || sort === 'newest' ? resolveSearchSort(source, sort).filter : undefined;
-    const request = { query: '', scope: 'all', source: source.key, limit: Math.min(limit, 36), filters: { category, ...order } };
-    return searchListing(live, source.key + '\0' + category, [source], request, () => live.jfox.entities.gone(kind, source.key, category));
-  });
-}
-
 /** The pages sources keep of a genre, whatever they call it: at most so many of one source, always in the same order. */
-function genrePages(jfox: Jfox, genre: string, most = 3): LiveCategoryTarget[] {
+function genrePages(jfox: Jfox, genre: string, language: string, most = 3): LiveCategoryTarget[] {
   const key = jfox.entities.keyOf('genre', genre);
-  const pages = (jfox.categoryCache?.items ?? []).filter((page) => jfox.entities.keyOf('genre', page.label) === key);
+  const pages = listedGenres(jfox, language).filter((page) => jfox.entities.keyOf('genre', page.label) === key);
   const byAddress = pages.sort((a, b) => (a.feed + '\0' + a.value).localeCompare(b.feed + '\0' + b.value));
-  return [...jfox.sources().values()].filter((source) => source.enabled).flatMap((source) => byAddress.filter((page) => page.source === source.key).slice(0, most));
-}
-
-function genreListings({ jfox, call, outcomes, session }: Live, pages: readonly LiveCategoryTarget[]): Listing[] {
-  return pages.flatMap(({ source: key, feed, filterKey, value, label }): Listing | [] => {
-    const source = jfox.sources().get(key);
-    if (!source?.enabled) return [];
-    const address = { source: key, feed, filters: JSON.stringify({ [filterKey]: value }), limit: String(SEARCH_LIVE_LIMIT) };
-    return {
-      id: [key, feed, filterKey, value].join('\0'),
-      sources: [source],
-      genre: label,
-      async read(cursor) {
-        const answer = await call('GET', '/api/v1/works?' + new URLSearchParams({ ...address, ...(cursor ? { cursor } : {}) }).toString());
-        if (cursor && cursorLost(cursor, answer)) return { items: [], next: '' };
-        const page = await sourceCall(jfox, source, Promise.resolve(answer), session);
-        if (!page.ok) {
-          outcomes.push(page.outcome);
-          return { items: null, next: null };
-        }
-        const next = record(page.json.page).nextCursor;
-        return { items: list(page.json.items), next: typeof next === 'string' && next ? next : null };
-      },
-    };
+  return [...jfox.sources().values()].filter((source) => source.enabled).flatMap((source) => {
+    const own = byAddress.filter((page) => page.source === source.key);
+    const addresses = own.map(genrePage);
+    return own.filter((_, index) => addresses.indexOf(addresses[index]!) === index).slice(0, most);
   });
 }
-
-/**
- * Reads the next page of every listing that has one, `most` of them at the most, and files
- * the titles. Without `cursors` it begins with all of them. The hits are in the order of
- * `sort`: several listings of one source count as one, those of the metadata sources come last.
- * `bare`: the sources of the listings that have nothing at all.
- */
-async function readListings(jfox: Jfox, listings: readonly Listing[], sort?: TitleQuery['sort'], cursors?: ScopeCursors, most = Infinity): Promise<{ hits: string[]; failed: boolean; cursors: ScopeCursors; bare: string[] }> {
-  const open = new Map<string, string>(cursors ?? listings.map(({ id }) => [id, '']));
-  const due = [...open.keys()].flatMap((id) => listings.find((listing) => listing.id === id) ?? []).slice(0, most);
-  const pages = await Promise.all(due.map((listing) => listing.read(open.get(listing.id) ?? '')));
-  const bySource = new Map<string, string[][]>();
-  const metadata: string[] = [];
-  const bare: string[] = [];
-  due.forEach(({ id, sources, genre }, index) => {
-    const { items, next } = pages[index]!;
-    if (items?.length === 0 && next === null && !open.get(id)) bare.push(...sources.map(({ key }) => key));
-    // Goes behind the listings there was no room for, which come first the next time.
-    open.delete(id);
-    if (!items) return;
-    if (next !== null) open.set(id, next);
-    const ids = jfox.titles.absorb(items, 1);
-    if (genre) for (const titleId of ids) jfox.titles.noteEditions(titleId, [genre]);
-    const from = fingerprint(sources);
-    if (sources[0]?.role === 'metadata') metadata.push(...ids);
-    else bySource.set(from, [...(bySource.get(from) ?? []), ids]);
-  });
-  const lists = [...bySource.values()].map((own) => fuseIdLists(own, 'interleave'));
-  return {
-    hits: [...new Set([...fuseIdLists(lists, sort === 'popular' ? 'consensus' : 'interleave'), ...metadata])],
-    failed: pages.length > 0 && pages.every(({ items }) => items === null),
-    cursors: open,
-    bare,
-  };
-}
-
-/** One live search for a word, in each scope that has sources: files what came back. */
-const liveSearch = (jfox: Jfox, call: InnerCall, word: string, limit: number, outcomes: Outcome[], session?: string) =>
-  readListings(jfox, wordListings({ jfox, call, outcomes, session }, [word], limit));
 
 /** Of several names of one person or genre, only the first. */
 function firstOfEach(jfox: Jfox, kind: NameKind, names: readonly string[]): string[] {
@@ -1037,7 +788,7 @@ const studioPrefixes = (jfox: Jfox, studio: string): readonly string[] =>
 
 /** What to search the sources for to find somebody or something: up to three names, the same whichever of them is given. */
 function searchWords(jfox: Jfox, kind: NameKind, value: string): string[] {
-  const concept = kind === 'genre' ? genreConcept(value) : null;
+  const concept = kind === 'genre' ? [value, ...jfox.entities.namesOf('genre', value)].map(genreConcept).find((known) => known !== null) : undefined;
   // The titles of a studio are found by their codes.
   const prefixes = kind === 'studio' ? studioPrefixes(jfox, value) : [];
   const words = concept
@@ -1049,73 +800,76 @@ function searchWords(jfox: Jfox, kind: NameKind, value: string): string[] {
   return usable.length ? usable.slice(0, 3) : [value];
 }
 
-/** The most calls a bootstrap makes: a search in both scopes and three details. */
-const BOOTSTRAP_CALLS = 5;
+/** What to answer when none of these lists has ever come. */
+function noAnswer(lists: readonly LiveList[]): Error {
+  const defect = lists.find((entry) => entry.defect !== undefined)?.defect;
+  if (defect instanceof Error) return defect;
+  return nothingSucceeded(lists.flatMap(({ failed }) => (failed && failed !== 'full' ? [failed] : [])));
+}
+
+/** What R7 reads from the sources for one of the things a request names. */
+interface Lookup extends LiveSubject {
+  readonly lists: LiveList[];
+  /** Of these, what answers have shown before the page of its source was known. It still counts, but nothing more is read. */
+  readonly past: ReadonlySet<LiveList>;
+}
+
+/** How many titles there are for it. Of a genre each page counts by itself: it is mostly there beside another condition, which few of its titles meet. */
+function found({ kind, lists }: Lookup, list?: LiveList): number {
+  if (kind === 'genre' && list && list.word === undefined) return list.titles.size;
+  return new Set(lists.flatMap(({ titles }) => [...titles])).size;
+}
 
 /**
- * Finds the pages sources keep of somebody never met before: one small search for their
- * names, then the details of up to 3 works across distinct sources. Once for all names.
+ * Finds the pages sources keep of somebody never met before: what the sources find for the
+ * names, then the details of up to three of the works, at different sources. Once for all
+ * names of somebody, in one language.
  */
-async function bootstrapEntityTargets(live: Live, kind: EntityKind, value: string, sources: readonly SourceInfo[], deadline: number): Promise<void> {
-  const { jfox, call, session } = live;
-  const probed = () => nameKey(kind, jfox.entities.keyOf(kind, value));
+async function findPages(live: Live, kind: EntityKind, value: string, lists: readonly LiveList[], hasPages: () => boolean, deadline: number): Promise<void> {
+  const { jfox, call, session, language } = live;
+  const probed = () => language + '\n' + nameKey(kind, jfox.entities.keyOf(kind, value));
   const at = probed();
   if (jfox.now() - (jfox.entityProbeAt.get(at) ?? -Infinity) < WORD_TTL_MS) return;
   jfox.entityProbeAt.set(at, jfox.now());
-  const probe = await until(readListings(jfox, wordListings(live, searchWords(jfox, kind, value), 12)), Math.min(deadline, jfox.now() + 8_000), jfox.now);
-  if (!probe?.hits.length) return;
+  const some = () => lists.some(({ titles }) => titles.size > 0);
+  await together(lists.filter(({ pages }) => !pages), (list) => readOn(live, list), patience(jfox, Math.min(deadline, jfox.now() + 8_000), () => (some() ? 'enough' : 'nothing')), jfox.now);
 
-  const eligibleSources = new Map(sources.filter((source) => source.capabilities.has('detail')).map((source) => [source.key, source]));
+  const eligible = new Map(searchScopes(jfox).all.filter((source) => source.capabilities.has('detail')).map((source) => [source.key, source]));
   const hasName = nameFinder(kind, jfox.entities.namesOf(kind, value));
-  const candidates = probe.hits.flatMap((id) => {
+  const candidates = titlesOf(lists, 'interleave').flatMap((id) => {
     const row = jfox.titles.resolve(id);
     if (!row) return [];
-    const works = jfox.titles.works(id).filter((work) => work.role === 'video' && eligibleSources.has(work.source));
+    const works = jfox.titles.works(id).filter((work) => work.role === 'video' && eligible.has(work.source));
     const named = Object.values(jfox.titles.summary(row).name).some((name) => typeof name === 'string' && hasName(name));
     return [{ works, sources: new Set(works.map((work) => work.source)).size, named }];
   });
   // A title read at two sources tells that two names are one, so those that more sources have come first;
   // then those with the name in theirs, then upstream's order.
   candidates.sort((a, b) => b.sources - a.sources || Number(b.named) - Number(a.named));
-  const picked = new Map<string, { work: WorkRef; source: SourceInfo }>();
-  for (const work of candidates.slice(0, 4).flatMap(({ works }) => works)) {
-    if (!picked.has(work.source) && picked.size < 3) picked.set(work.source, { work, source: eligibleSources.get(work.source)! });
+  const picked = new Map<string, WorkRef>();
+  for (const work of candidates.slice(0, PROBED_WORKS + 1).flatMap(({ works }) => works)) {
+    if (!picked.has(work.source) && picked.size < PROBED_WORKS) picked.set(work.source, work);
   }
-  await until(
-    Promise.all(
-      [...picked.values()].map(async ({ work, source }) => {
-        try {
-          const detail = await sourceCall(jfox, source, call('GET', '/api/v1/works/' + segment(work.source) + '/' + segment(work.workId)), session);
-          if (!detail.ok) return;
-          const absorbed = jfox.titles.absorb([detail.json], 2);
-          if (absorbed[0]) jfox.entities.absorbWorkDetail(absorbed[0], source.key, detail.json);
-        } catch {
-          // Single detail failure never blocks remaining sources.
-        }
-      }),
-    ),
-    Math.min(deadline, jfox.now() + 6_000),
-    jfox.now,
-  );
-  // More names may be known by now, and another key. A source that has recovered meanwhile is to be asked again.
-  if (jfox.entityProbeAt.has(at)) jfox.entityProbeAt.set(probed(), jfox.now());
-}
-
-/** What R7 asks the sources for one of the things a request names. */
-interface Lookup extends LiveSubject {
-  /** In Jfox.words. */
-  readonly key: string;
-  readonly listings: readonly Listing[];
-  /** Whether these are the pages of it; otherwise what a search for `words` finds. */
-  readonly byPage: boolean;
-  readonly words?: readonly string[];
-  /** The titles found so far, the best first; undefined until a source has answered. */
-  hits?: readonly string[];
-  /** Undefined before the first page is read. */
-  cursors?: ScopeCursors;
-  readonly asked?: string;
-  /** The sources whose page of it had nothing on it. */
-  bare?: readonly string[];
+  let read = false;
+  const readDetail = async (work: WorkRef): Promise<void> => {
+    try {
+      if (live.left() <= 0) return;
+      const source = eligible.get(work.source)!;
+      const detail = await sourceCall(jfox, source, call('GET', '/api/v1/works/' + segment(work.source) + '/' + segment(work.workId)), session);
+      if (!detail.ok) return;
+      read = true;
+      const [id] = jfox.titles.absorb([detail.json], 2);
+      if (id) jfox.entities.absorbWorkDetail(id, source.key, detail.json);
+    } catch {
+      // Single detail failure never blocks remaining sources.
+    }
+  };
+  await together([...picked.values()], readDetail, patience(jfox, Math.min(deadline, jfox.now() + 6_000), () => (hasPages() ? 'enough' : 'nothing')), jfox.now);
+  // The source was set up anew meanwhile: it is to be asked again.
+  if (!jfox.entityProbeAt.has(at)) return;
+  // More names may be known by now, and another key. Without anything to go by, a source that did not answer may tell the next time.
+  if (read || lists.every(({ pages }) => pages > 0)) jfox.entityProbeAt.set(probed(), jfox.now());
+  else jfox.entityProbeAt.delete(at);
 }
 
 /** The index as search reads it. */
@@ -1264,6 +1018,21 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
   const base = '/api/v1/jfox';
   const any = { audience: 'any' } as const;
   const noStore = (reply: FastifyReply) => reply.header('cache-control', 'no-store');
+  /** The inner calls of one request, counted: one beyond the budget would fail the whole request. */
+  const liveOf = (request: FastifyRequest, reply: FastifyReply, budget: number): Live => {
+    const inner = hooks.inner(app, request, reply, { budget });
+    let left = budget;
+    return {
+      jfox,
+      call: (...given) => {
+        left -= 1;
+        return inner(...given);
+      },
+      left: () => left,
+      session: hooks.sessionOf(request, reply),
+      language: localeKey(request.headers['x-jfox-locale']),
+    };
+  };
 
   // R1
   hooks.route(app, 'GET', base + '/catalog', async (request, reply): Promise<CatalogResponse> => {
@@ -1323,7 +1092,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
       series: named('series', pool.map((title) => title.series)),
       directors: named('director', pool.map((title) => title.director)),
       studios: named('studio', pool.map((title) => title.studio)),
-      genres: sortedUnique(sortedUnique(pool.flatMap((title) => title.genres)).flatMap((genre) => [genre, ...jfox.entities.namesOf('genre', genre)])),
+      genres: sortedUnique(sortedUnique([...pool.flatMap((title) => title.genres), ...jfox.entities.knownNames('genre')]).flatMap((genre) => [genre, ...jfox.entities.namesOf('genre', genre)])),
       codeLabels: sortedUnique(pool.flatMap((title) => (typeof title.code === 'string' ? [parseCode(title.code)?.code?.label ?? ''] : [])).filter(Boolean)),
       kinds: CATALOG.kinds,
     };
@@ -1335,24 +1104,15 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     await jfox.syncLocale(reqLang);
     const given = query(request);
     const kind = kindOf(given.kind);
-    const call = hooks.inner(app, request, reply, { budget: 12 });
-    const session = hooks.sessionOf(request, reply);
+    const live = liveOf(request, reply, FACET_CALLS);
     noStore(reply);
-
-    const deadline = jfox.now() + 12_000;
-    const [liveCategories, liveMakers, liveActors] = await Promise.all([
-      until(loadLiveCategories(jfox, call, session, reqLang), deadline, jfox.now).then((res) => res ?? []),
-      kind === 'live-action'
-        ? until(loadLiveSearchFilter(jfox, call, 'maker', reqLang, session), deadline, jfox.now).then((res) => res ?? [])
-        : Promise.resolve([]),
-      kind === 'live-action'
-        ? until(loadLiveSearchFilter(jfox, call, 'actor', reqLang, session), deadline, jfox.now).then((res) => res ?? [])
-        : Promise.resolve([]),
-    ]);
+    await readDirectories(live, kind === 'live-action' ? ['genre', 'maker', 'actor'] : ['genre'], jfox.now() + 12_000);
+    const liveMakers = kind === 'live-action' ? listedNames(jfox, 'maker', reqLang) : [];
+    const liveActors = kind === 'live-action' ? listedNames(jfox, 'actor', reqLang) : [];
 
     const pool = jfox.titles.pool(kind).map((row) => jfox.titles.features(row));
     const { entities } = jfox;
-    const categories = categoryOptions(jfox, liveCategories, sortedUnique(pool.flatMap((title) => title.genres)), reqLang);
+    const categories = categoryOptions(jfox, listedGenres(jfox, reqLang), sortedUnique(pool.flatMap((title) => title.genres)), reqLang);
     const studios = eachOnce(
       jfox,
       'studio',
@@ -1387,22 +1147,24 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     if (facet !== 'studio' && facet !== 'person') throw badRequest('facet must be studio or person');
     const q = typeof given.q === 'string' ? given.q.trim() : '';
     if (!q || q.length > 128) throw badRequest('q must be 1 to 128 characters');
-    const call = hooks.inner(app, request, reply, { budget: 6 });
-    const session = hooks.sessionOf(request, reply);
+    const live = liveOf(request, reply, 6);
     noStore(reply);
 
-    const live =
-      kind === 'live-action'
-        ? (await until(loadLiveSearchFilter(jfox, call, facet === 'studio' ? 'maker' : 'actor', reqLang, session, q), jfox.now() + 8_000, jfox.now)) ?? []
-        : [];
+    const filter = facet === 'studio' ? 'maker' : 'actor';
+    const names = new Map<Choice, readonly string[]>();
+    if (kind === 'live-action') {
+      const asked = choicesOf(jfox, filter).slice(0, live.left()).map((choice) => ({ source: choice.info.key, choice }));
+      const ask = ({ choice }: (typeof asked)[number]) => readNames(live, choice, q).then((found) => names.set(choice, found ?? []), () => {});
+      await together(asked, ask, patience(jfox, jfox.now() + 8_000, () => ([...names.values()].some((found) => found.length) ? 'something' : 'nothing')), jfox.now);
+    }
     // After the sources have answered: what they call somebody is known by then.
     const pool = jfox.titles.pool(kind).map((row) => jfox.titles.features(row));
     const local =
       facet === 'studio'
-        ? [...(kind === 'live-action' ? KNOWN_STUDIOS : []), ...(jfox.makerCache?.items ?? []), ...pool.flatMap((title) => title.studio ?? [])]
-        : [...(jfox.actorFacetCache?.items ?? []), ...pool.flatMap((title) => title.cast)];
+        ? [...(kind === 'live-action' ? KNOWN_STUDIOS : []), ...listedNames(jfox, 'maker', reqLang), ...pool.flatMap((title) => title.studio ?? [])]
+        : [...listedNames(jfox, 'actor', reqLang), ...pool.flatMap((title) => title.cast)];
     const wanted = [...new Set([...local, ...jfox.entities.knownNames(facet)])].filter(hasInName(jfox, facet, q));
-    const items = eachOnce(jfox, facet, [...wanted, ...live], reqLang).slice(0, 60);
+    const items = eachOnce(jfox, facet, [...wanted, ...[...names.values()].flat()], reqLang).slice(0, 60);
     return { items };
   }, any);
 
@@ -1427,13 +1189,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     const session = hooks.sessionOf(request, reply);
     noStore(reply);
 
-    const eligibleSources = [...jfox.sources().values()]
-      .filter((source) => source.enabled && source.role === 'video' && source.liveAction && (jfox.capabilities.browserSources || !source.browserMode) && actressBoardOf(source) !== null)
-      .sort(
-        (a, b) =>
-          Number(sourceSupportsLanguage(b)) - Number(sourceSupportsLanguage(a)) ||
-          Number(isSourceHealthy(jfox, b.key)) - Number(isSourceHealthy(jfox, a.key)),
-      );
+    const eligibleSources = listingSources(jfox).filter((source) => actressBoardOf(source) !== null);
 
     // Fallback: no enabled source exposes an actress ranking board.
     if (!eligibleSources.length) {
@@ -1490,7 +1246,8 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
         if (srcState.sort === 'count') optionsObj.sort = 'count';
         else optionsObj.sort = source.key === 'av123' ? 'views' : 'popular';
         if (srcState.q) optionsObj.q = srcState.q;
-        let reread = false;
+        // Its place was lost before and it could not be read again at the time.
+        let reread = rawCursor !== undefined && srcState.upstreamCursor === undefined;
         for (let calls = 0; calls < ACTRESS_CALLS; calls++) {
           const qs = new URLSearchParams({
             source: source.key,
@@ -1524,8 +1281,8 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
             break;
           }
         }
-        // One that has a next page can still give it later; one that never answered is left out.
-        srcState.done = !srcState.upstreamCursor;
+        // One that has a next page can still give it later, and one whose place is lost everything after it; one that never answered is left out.
+        srcState.done = !srcState.upstreamCursor && !reread;
         return null;
       }),
     );
@@ -1533,7 +1290,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     if (outcomes.length > 0 && answers.every((answer) => answer === null)) throw nothingSucceeded(outcomes);
 
     let page = merge(answers);
-    let hasMore = cursorSources.some((src) => !src.done && Boolean(src.upstreamCursor));
+    let hasMore = cursorSources.some((src) => !src.done);
     const typed = cursorSources[0]?.q;
     if (!hasMore && typed) {
       // A source finds people by the names it uses itself. Who is known here by another one that has the text comes after its last page.
@@ -1565,17 +1322,6 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     return since === revision ? { revision, unchanged: true } : { revision, unchanged: false, groups: jfox.entities.groups() };
   }, any);
 
-  /** The inner calls of one request, counted: one beyond the budget would fail the whole request. */
-  const countedCalls = (request: FastifyRequest, reply: FastifyReply, budget: number) => {
-    const inner = hooks.inner(app, request, reply, { budget });
-    let left = budget;
-    const call: InnerCall = (...given) => {
-      left -= 1;
-      return inner(...given);
-    };
-    return { call, left: () => left };
-  };
-
   // R4: empty when upstream's discovery fails; health only from that failure (feedsFailed).
   // Supports optional `feed` (channel), `category`, and `cursor` continuation.
   hooks.route(app, 'GET', base + '/home', async (request, reply): Promise<HomeResponse> => {
@@ -1595,8 +1341,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
       throw badRequest('category is invalid');
     }
     const plain = rawCursor === undefined && rawFeed === undefined && rawCategory === undefined;
-    const session = hooks.sessionOf(request, reply);
-    const live: CountedLive = { jfox, outcomes: [], session, ...countedCalls(request, reply, plain ? 1 : HOME_CALLS) };
+    const live: HomeLive = { ...liveOf(request, reply, plain ? 1 : HOME_CALLS), outcomes: [] };
     noStore(reply);
 
     if (rawCursor !== undefined) {
@@ -1631,10 +1376,9 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
 
     if (rawCategory !== undefined) {
       // A genre in the list of genres does not wait for a newer list, however old this one is.
-      if (!genrePages(jfox, rawCategory).length) {
-        await until(loadLiveCategories(jfox, live.call, session, localeKey(request.headers['x-jfox-locale'])), jfox.now() + 12_000, jfox.now);
-      }
-      const pages = genrePages(jfox, rawCategory, Infinity);
+      const pagesOf = () => genrePages(jfox, rawCategory, live.language, Infinity);
+      await readDirectories(live, ['genre'], jfox.now() + 12_000, () => pagesOf().length > 0);
+      const pages = pagesOf();
       if (pages.length) return read(pages.map(({ source, feed, filterKey, value, label }) => ({ source, feed, filters: { [filterKey]: value }, noteLabel: label, done: false })));
       const genreOf = (label: string) => jfox.entities.keyOf('genre', label);
       const wanted = genreOf(rawCategory);
@@ -1674,8 +1418,8 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     const given = query(request);
     const kind = kindOf(given.kind);
     const rawSource = given.source === undefined ? undefined : textParam(given.source, 'source', 100);
-    const call = hooks.inner(app, request, reply, { budget: 24 });
-    const session = hooks.sessionOf(request, reply);
+    const live = liveOf(request, reply, SHELF_CALLS);
+    const { call, session, language } = live;
     noStore(reply);
 
     const eligible = videoSources(jfox, kind).filter((source) => !rawSource || source.key === rawSource);
@@ -1685,7 +1429,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     const fp = fingerprint(eligible);
     const cached = jfox.homeShelvesCache.get(cacheKey);
     if (cached && cached.fingerprint === fp && jfox.now() - cached.at < WORD_TTL_MS) {
-      return materializeHomeShelves(jfox, kind, cached, popularStudios(jfox, kind, eligible, localeKey(rawLocale), 10));
+      return materializeHomeShelves(jfox, kind, cached, popularStudios(jfox, kind, eligible, language, 10));
     }
 
     const deadline = jfox.now() + 20_000;
@@ -1718,78 +1462,6 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
       readonly upstreamCursor?: string;
     }
 
-    const fetchMergedFeedLane = async (
-      laneId: string,
-      laneTitle: string,
-      feedKey: string,
-      laneKey: string,
-      noteLabel?: string,
-    ): Promise<LaneResult | null> => {
-      const laneSources = eligible.filter((source) => source.feeds.includes(feedKey)).slice(0, 4);
-      if (!laneSources.length) return null;
-      const perSource: TitleSummary[][] = laneSources.map(() => []);
-      const cursorSources: HomeCursorSource[][] = laneSources.map(() => []);
-      await Promise.all(
-        laneSources.map(async (source, idx) => {
-          try {
-            const page = await sourceCall(
-              jfox,
-              source,
-              call('GET', '/api/v1/works?' + new URLSearchParams({ source: source.key, feed: feedKey, limit: String(HOME_LIMIT) }).toString()),
-              session,
-            );
-            if (!page.ok) return;
-            perSource[idx] = summarize(list(page.json.items), HOME_LIMIT, noteLabel);
-            const nextUp = record(page.json.page).nextCursor;
-            if (typeof nextUp === 'string' && nextUp) {
-              cursorSources[idx] = [{ source: source.key, feed: feedKey, ...(noteLabel ? { noteLabel } : {}), upstreamCursor: nextUp, done: false }];
-            }
-          } catch {
-            // One failing source never blocks merged shelves.
-          }
-        }),
-      );
-      const merged = interleaveTitleLists(perSource);
-      if (!merged.length) return null;
-      return {
-        id: laneId,
-        title: laneTitle,
-        kind: 'feed',
-        key: laneKey,
-        titles: merged,
-        ...(noteLabel ? { noteLabel } : {}),
-        sources: cursorSources.flat(),
-      };
-    };
-
-    const hotSources = eligible.filter((source) => source.feeds.includes('today-hot')).slice(0, 4);
-    const todayHotLists: TitleSummary[][] = hotSources.map(() => []);
-    const hotTask = async (): Promise<void> => {
-      if (!hotSources.length) return;
-      await Promise.all(
-        hotSources.map(async (source, idx) => {
-          try {
-            const page = await sourceCall(
-              jfox,
-              source,
-              call('GET', '/api/v1/works?' + new URLSearchParams({ source: source.key, feed: 'today-hot', limit: '12' }).toString()),
-              session,
-            );
-            if (page.ok) {
-              const items = summarize(list(page.json.items), 12);
-              todayHotLists[idx] = items;
-              if (items.length > 0) {
-                jfox.recordHotFeed(source.key, 'today-hot', items.map((item) => item.id));
-                jfox.hotWarmedAt = jfox.now();
-              }
-            }
-          } catch {
-            // Ignore single-source failure.
-          }
-        }),
-      );
-    };
-
     const feedSpecs: Array<{ id: string; title: string; feedKey: string; key: string; noteLabel?: string }> =
       eligible.length >= 2
         ? [
@@ -1815,39 +1487,54 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     }
 
     const catLimit = eligible.length >= 2 ? 2 : activeFeedSpecs.length <= 1 ? 4 : 2;
-    const feedLaneResults = new Map<string, LaneResult>();
     const categoryLanes = new Map<string, LaneResult>();
 
-    const eligibleKeys = new Set(eligible.map((source) => source.key));
-    const [liveCats] = await Promise.all([
-      until(loadLiveCategories(jfox, call, session, localeKey(rawLocale)), deadline, jfox.now),
-      until(hotTask(), deadline, jfox.now),
-      until(
-        inBatches(activeFeedSpecs, 3, async (spec) => {
-          const lane = await fetchMergedFeedLane(spec.id, spec.title, spec.feedKey, spec.key, spec.noteLabel);
-          if (lane) feedLaneResults.set(spec.id, lane);
-        }),
-        deadline,
-        jfox.now,
-      ),
-    ]);
-
-    const supportsLanguage = (sourceKey: string) => {
-      const settings = eligible.find((source) => source.key === sourceKey)?.manifest.settings;
-      return Array.isArray(settings) && settings.some((spec) => spec && typeof spec === 'object' && (spec as { key?: unknown }).key === 'language');
-    };
-    const isHealthy = (sourceKey: string) => {
-      const h = jfox.health.get(sourceKey)?.health;
-      return h !== 'error' && h !== 'needs-verification';
-    };
-    const rawCatList = [...(liveCats ?? [])];
-    if (reqLang === 'en' || reqLang === 'ja') {
-      rawCatList.sort(
-        (a, b) =>
-          Number(supportsLanguage(b.source)) - Number(supportsLanguage(a.source)) ||
-          Number(isHealthy(b.source)) - Number(isHealthy(a.source)),
-      );
+    interface FeedPage {
+      readonly source: string;
+      readonly info: SourceInfo;
+      readonly feed: string;
+      readonly limit: number;
+      readonly noteLabel?: string;
+      titles?: readonly TitleSummary[];
+      upstreamCursor?: string;
     }
+    /** The first page of a feed, of each of the sources that have it. */
+    const pagesOfFeed = (feed: string, limit: number, noteLabel?: string): FeedPage[] =>
+      eligible
+        .filter((source) => source.feeds.includes(feed))
+        .slice(0, 4)
+        .map((info) => ({ source: info.key, info, feed, limit, noteLabel }));
+    const readFeed = async (page: FeedPage): Promise<void> => {
+      try {
+        const answer = await sourceCall(
+          jfox,
+          page.info,
+          call('GET', '/api/v1/works?' + new URLSearchParams({ source: page.source, feed: page.feed, limit: String(page.limit) }).toString()),
+          session,
+        );
+        if (!answer.ok) return;
+        page.titles = summarize(list(answer.json.items), page.limit, page.noteLabel);
+        const next = record(answer.json.page).nextCursor;
+        if (typeof next === 'string' && next) page.upstreamCursor = next;
+      } catch {
+        // One failing source never blocks the shelves.
+      }
+    };
+    const hotPages = pagesOfFeed('today-hot', 12);
+    const feedPages = activeFeedSpecs.map((spec) => pagesOfFeed(spec.feedKey, HOME_LIMIT, spec.noteLabel));
+    const allPages = [...hotPages, ...feedPages.flat()];
+    const hasTitles = (pages: readonly FeedPage[]) => pages.some(({ titles }) => titles?.length);
+    await Promise.all([readDirectories(live, ['genre'], deadline), together(allPages, readFeed, patience(jfox, deadline, () => (hasTitles(allPages) ? 'something' : 'nothing')), jfox.now)]);
+    // What comes later is not on the shelves any more: they are read again soon.
+    const complete = allPages.every(({ titles }) => titles !== undefined);
+    for (const { source, titles } of hotPages) {
+      if (!titles?.length) continue;
+      jfox.recordHotFeed(source, 'today-hot', titles.map((item) => item.id));
+      jfox.hotWarmedAt = jfox.now();
+    }
+
+    const eligibleKeys = new Set(eligible.map((source) => source.key));
+    const rawCatList = listedGenres(jfox, language);
     const dedupedCats: LiveCategoryTarget[] = [];
     for (const item of rawCatList) {
       if (!eligibleKeys.has(item.source)) continue;
@@ -1859,8 +1546,9 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     }
 
     if (dedupedCats.length > 0 && jfox.now() < deadline) {
-      await until(
-        inBatches(dedupedCats, 2, async (target) => {
+      await together(
+        dedupedCats,
+        async (target) => {
           const sourceInfo = eligible.find((source) => source.key === target.source);
           if (!sourceInfo) return;
           try {
@@ -1876,7 +1564,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
             const nextUp = record(page.json.page).nextCursor;
             categoryLanes.set(target.label, {
               id: 'cat:' + target.label,
-              title: genreLabelIn(jfox, target.label, localeKey(rawLocale)),
+              title: genreLabelIn(jfox, target.label, language),
               kind: 'category',
               key: target.label,
               titles: summarize(list(page.json.items), HOME_LIMIT, target.label),
@@ -1889,18 +1577,23 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
           } catch {
             // One failing category never fails the whole Home response.
           }
-        }),
-        deadline,
+        },
+        patience(jfox, deadline, () => (hasTitles(allPages) || categoryLanes.size > 0 ? 'something' : 'nothing')),
         jfox.now,
       );
     }
 
-    const todayHot = mergeTodayHot(todayHotLists, 6);
+    const todayHot = mergeTodayHot(hotPages.map(({ titles }) => titles ?? []), 6);
     const orderedLanes: LaneResult[] = [];
-    for (const spec of activeFeedSpecs) {
-      const lane = feedLaneResults.get(spec.id);
-      if (lane) orderedLanes.push(lane);
-    }
+    activeFeedSpecs.forEach(({ id, title, key, noteLabel }, index) => {
+      const pages = feedPages[index]!;
+      const titles = interleaveTitleLists(pages.map((page) => page.titles ?? []));
+      if (!titles.length) return;
+      const sources = pages.flatMap(({ source, feed, upstreamCursor }): HomeCursorSource[] =>
+        upstreamCursor ? [{ source, feed, ...(noteLabel ? { noteLabel } : {}), upstreamCursor, done: false }] : [],
+      );
+      orderedLanes.push({ id, title, kind: 'feed', key, titles, ...(noteLabel ? { noteLabel } : {}), sources });
+    });
     for (const target of dedupedCats) {
       const lane = categoryLanes.get(target.label);
       if (lane) orderedLanes.push(lane);
@@ -1931,7 +1624,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     }
 
     const entry: HomeShelvesCacheEntry = {
-      at: jfox.now(),
+      at: jfox.now() - (complete ? 0 : WORD_TTL_MS - RETRY_MS),
       fingerprint: fp,
       todayHot,
       shelves: cachedShelves,
@@ -1939,7 +1632,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     if (todayHot.length > 0 || cachedShelves.length > 0) {
       jfox.homeShelvesCache.set(cacheKey, entry);
     }
-    return materializeHomeShelves(jfox, kind, entry, popularStudios(jfox, kind, eligible, localeKey(rawLocale), 10));
+    return materializeHomeShelves(jfox, kind, entry, popularStudios(jfox, kind, eligible, language, 10));
   }, any);
 
   // R5
@@ -1956,20 +1649,28 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     await jfox.syncLocale(request.headers['x-jfox-locale']);
     const id = textParam(params(request).id, 'id');
     const deadline = jfox.now() + jfox.deadlines.title;
-    const call = hooks.inner(app, request, reply, { budget: 12 });
+    const live = liveOf(request, reply, TITLE_CALLS);
     const session = hooks.sessionOf(request, reply);
     noStore(reply);
     let row = jfox.titles.resolve(id);
-    // An unknown code, or a known one no installed source has (an orphan): ask the sources
-    // for it, at most one call per scope.
+    // An unknown code, or a known one no installed source has (an orphan): ask the sources for it.
     const key = row ? (typeof row.code === 'string' && !jfox.titles.hasWorks(String(row.id)) ? row.code : null) : id.startsWith('~') ? null : jfox.titles.keyOf(id);
     if (key) {
-      const outcomes: Outcome[] = [];
-      const lookup = await until(liveSearch(jfox, call, key, 5, outcomes, session), deadline, jfox.now);
+      const isFound = () => {
+        const known = jfox.titles.resolve(key);
+        return known !== undefined && jfox.titles.hasWorks(String(known.id));
+      };
+      const lists = wordLists(live, null, [key], searchers(jfox, undefined));
+      await together(
+        lists.filter((entry) => entry.reading || entry.failed || !entry.pages),
+        (entry) => readOn(live, entry),
+        patience(jfox, deadline, () => (isFound() ? 'enough' : 'nothing')),
+        jfox.now,
+      );
       row = jfox.titles.resolve(key) ?? row;
       // Nothing is known of the code and no source answered for it (or in time): that is
       // the answer (spec M8 2.2), not "no such title".
-      if (!row && (lookup === undefined || lookup.failed)) throw nothingSucceeded(outcomes);
+      if (!row && lists.length && !lists.some(({ pages }) => pages)) throw noAnswer(lists);
     }
     if (!row && id.startsWith('~')) {
       const rest = id.slice(1);
@@ -1993,7 +1694,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     }
     if (!row) return { title: null };
     const due = detailsDue(jfox, String(row.id));
-    if (due.length) await until(Promise.all(due.map(({ work, source }) => loadDetail(jfox, call, session, work, source))), deadline, jfox.now);
+    if (due.length) await until(Promise.all(due.map(({ work, source }) => loadDetail(jfox, live.call, session, work, source))), deadline, jfox.now);
     row = jfox.titles.resolve(String(row.id)) ?? row;
     const relatedTitles = collectRelatedSummaries(jfox, String(row.id), session);
     const detail = jfox.titles.detail(row);
@@ -2022,7 +1723,7 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     if (!row) return { items: [], hasMore: false };
     const titleId = String(row.id);
     const kind: ContentKind = row.kind === 'animation' ? 'animation' : 'live-action';
-    const { call, left } = countedCalls(request, reply, SIMILAR_CALLS);
+    const live = liveOf(request, reply, SIMILAR_CALLS);
     const session = hooks.sessionOf(request, reply);
     const deadline = jfox.now() + 15_000;
 
@@ -2032,21 +1733,21 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
       const features = jfox.titles.features(row);
       const tasks: SimilarTask[] = [];
       for (const name of firstOfEach(jfox, 'person', features.cast).slice(0, 2)) {
-        const pages = jfox.entities.resolveTargets('person', name, searchScopes(jfox).all);
-        tasks.push({ kind: 'sameCast', name, pages, words: searchWords(jfox, 'person', name), done: false });
+        const pages = jfox.entities.resolveTargets('person', name, searchScopes(jfox).all, live.language);
+        tasks.push({ kind: 'sameCast', name, pages, words: searchWords(jfox, 'person', name) });
       }
       if (features.genres.length > 0) {
-        await until(loadLiveCategories(jfox, call, session, localeKey(request.headers['x-jfox-locale'])), deadline, jfox.now);
+        await readDirectories(live, ['genre'], deadline);
         const keyOf = (label: string) => jfox.entities.keyOf('genre', label);
         // These say little about a film: they come last.
         const general = new Set(['中文字幕', '無碼', '无码', '無碼流出', '无码流出', '英文字幕'].map(keyOf));
-        const genres = firstOfEach(jfox, 'genre', features.genres).map((genre) => ({ genre, pages: genrePages(jfox, genre) }));
+        const genres = firstOfEach(jfox, 'genre', features.genres).map((genre) => ({ genre, pages: genrePages(jfox, genre, live.language) }));
         const listed = genres.filter(({ pages }) => pages.length).sort((a, b) => Number(general.has(keyOf(a.genre))) - Number(general.has(keyOf(b.genre))));
-        tasks.push(...listed.slice(0, 3).map(({ genre, pages }) => ({ kind: 'sameGenres' as const, genre, pages, done: false })));
+        tasks.push(...listed.slice(0, 3).map(({ genre, pages }) => ({ kind: 'sameGenres' as const, genre, pages })));
       }
       if (features.studio) {
         for (const prefix of studioPrefixes(jfox, features.studio).slice(0, 2)) {
-          tasks.push({ kind: 'sameStudio', name: features.studio, pages: [], words: [prefix], done: false });
+          tasks.push({ kind: 'sameStudio', name: features.studio, pages: [], words: [prefix] });
         }
       }
       state = {
@@ -2061,43 +1762,44 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     }
 
     const { seen, tasks } = state;
-    const isNew = (found: string) => !seen.has(found) && jfox.titles.resolve(found)?.kind === kind;
+    const isNew = (id: string) => !seen.has(id) && jfox.titles.resolve(id)?.kind === kind;
     const collected: SimilarWireItem[] = [];
-    /** Answers with as many of these as there is room for, and returns the others. */
-    const give = (ids: readonly string[], match: SimilarMatchHint): string[] => {
-      const fresh = [...new Set(ids)].filter(isNew);
-      const given = fresh.slice(0, limit - collected.length);
-      for (const found of given) {
-        seen.add(found);
-        collected.push({ title: jfox.titles.summary(jfox.titles.resolve(found)!), match });
+    /** Answers with as many of these as there is room for. */
+    const give = (ids: readonly string[], match: SimilarMatchHint): void => {
+      for (const id of ids) {
+        if (collected.length >= limit) return;
+        if (!isNew(id)) continue;
+        seen.add(id);
+        collected.push({ title: jfox.titles.summary(jfox.titles.resolve(id)!), match });
       }
-      return fresh.slice(given.length);
+    };
+    const listsOf = (task: SimilarTask): LiveList[] => {
+      if (task.kind === 'sameGenres') return genreLists(live, task.pages);
+      return task.pages.length ? pageLists(live, 'person', task.pages, 'popular') : wordLists(live, task.kind === 'sameCast' ? 'person' : 'studio', task.words, searchers(jfox, undefined));
     };
 
-    const related = give(absorbStoredRelated(jfox, titleId, session), { kind: 'related' });
-    const live: Live = { jfox, call, outcomes: [], session };
-    const waiting = (task: SimilarTask) => task.rest?.some(isNew) === true;
-    for (let round = 0; collected.length < limit && round < 10; round++) {
-      const task = tasks.find((entry) => waiting(entry) || !entry.done);
-      if (!task) break;
-      if (!waiting(task)) {
-        if (left() <= 0 || jfox.now() >= deadline) break;
-        const sort = task.kind === 'sameCast' && task.pages.length ? 'popular' : undefined;
-        const listings =
-          task.kind === 'sameGenres' ? genreListings(live, task.pages) : task.pages.length ? pageListings(live, 'person', task.pages, 24, sort) : wordListings(live, task.words, 24);
-        const result = await until(readListings(jfox, listings, sort, task.cursors, left()), deadline, jfox.now);
-        if (!result || result.failed) {
-          task.done = true;
-          continue;
-        }
-        task.cursors = result.cursors;
-        task.rest = result.hits;
-        task.done = result.cursors.size === 0;
+    const related = absorbStoredRelated(jfox, titleId, session);
+    give(related, { kind: 'related' });
+    const asked = new Set<LiveList>();
+    for (const task of tasks) {
+      const lists = listsOf(task);
+      const titles = () => titlesOf(lists, task.kind === 'sameCast' && task.pages.length ? 'consensus' : 'interleave');
+      const match: SimilarMatchHint = task.kind === 'sameGenres' ? { kind: task.kind, genre: task.genre } : { kind: task.kind, name: task.name };
+      give(titles(), match);
+      while (collected.length < limit && live.left() > 0 && jfox.now() < deadline) {
+        // What failed, or takes too long, is asked for by the next request again.
+        const due = lists.filter((entry) => entry.next !== null && !(asked.has(entry) && (entry.failed || entry.reading)));
+        if (!due.length) break;
+        for (const entry of due) asked.add(entry);
+        await together(due, (entry) => readOn(live, entry), patience(jfox, deadline, () => (titles().some(isNew) ? 'enough' : 'nothing')), jfox.now);
+        give(titles(), match);
       }
-      task.rest = give(task.rest ?? [], task.kind === 'sameGenres' ? { kind: task.kind, genre: task.genre } : { kind: task.kind, name: task.name });
+      if (collected.length >= limit) break;
     }
 
-    const hasMore = related.length > 0 || tasks.some((task) => waiting(task) || !task.done);
+    const hasMore = related.some(isNew) || tasks.some((task) => listsOf(task).some(({ next, titles }) => next !== null || [...titles].some(isNew)));
+    // With nothing to show, and a source that did not answer, this is not all there is.
+    if (!collected.length && hasMore && [...asked].some(({ failed }) => failed)) throw noAnswer([...asked]);
     if (hasMore) {
       state.expiresAt = jfox.now() + 10 * 60_000;
       const nextCursor = rawCursor && jfox.similarCursors.get(rawCursor) === state ? rawCursor : jfox.rememberSimilarCursor(state);
@@ -2112,195 +1814,193 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     await jfox.syncLocale(request.headers['x-jfox-locale']);
     const search = readQuery(request.body);
     const deadline = jfox.now() + jfox.deadlines.search;
-    const { call, left } = countedCalls(request, reply, SEARCH_CALLS);
-    const session = hooks.sessionOf(request, reply);
+    const live = liveOf(request, reply, SEARCH_CALLS);
     noStore(reply);
-    const scopes = searchScopes(jfox);
-    const searched = [...scopes.all, ...scopes.metadata];
+    const { all } = searchScopes(jfox);
+    const among = searchers(jfox, search.sort);
     const limit = search.limit ?? 50;
-    const targetCount = Math.min(Math.max(limit + (search.offset ?? 0), SEARCH_LIVE_LIMIT), MAX_LIVE_TARGET);
-    const outcomes: Outcome[] = [];
-    const live: Live = { jfox, call, outcomes, session };
+    const upTo = limit + (search.offset ?? 0);
+    const targetCount = Math.min(Math.max(upTo, SEARCH_LIVE_LIMIT), MAX_LIVE_TARGET);
+    /** So many fill the answer. */
+    const room = limit > 0 ? Math.min(upTo, targetCount) : targetCount;
     const canonical = (code: string) => jfox.titles.keyOf(code);
     const keyOf: KeyOf = (kind, value) => jfox.entities.keyOf(kind, value);
-    const taxonomyCapable = isTaxonomyCapable(scopes.all);
-    const pagesOf = (kind: EntityKind, value: string) => (taxonomyCapable ? jfox.entities.resolveTargets(kind, value, scopes.all) : []);
+    const taxonomyCapable = isTaxonomyCapable(all);
+    const pagesOf = (kind: EntityKind, value: string) => (taxonomyCapable ? jfox.entities.resolveTargets(kind, value, all, live.language) : []);
+    /** This search, whichever names it uses, and as it is written: more may be known of the names the next time. */
+    const searches = (): string[] =>
+      [(kind: NameKind, value: string) => keyOf(kind, value), (kind: NameKind, value: string) => value].map((name) =>
+        JSON.stringify([live.language, search.kind, search.sort, search.tokens.map((token) => (isName(token) ? { ...token, value: name(token.type, token.value) } : token))]),
+      );
+    /** The same request again, after an answer with titles, is answered from what is known. */
+    const requests = () => searches().map((of) => of + upTo);
+    const before = jfox.lists.orderOf(searches()).length > 0 ? requests() : [];
+    const isAgain = (entry: LiveList) => before.some((of) => entry.searches.has(of));
 
-    if (search.tokens.some((token) => token.type === 'genre') && !jfox.categoryCache && scopes.all.length) {
-      await until(loadLiveCategories(jfox, call, session, localeKey(request.headers['x-jfox-locale'])), deadline, jfox.now);
-    }
+    /** Whom or what a value names, if the sources have told of it. */
+    const kindOf = (value: string): EntityKind | null =>
+      (['series', 'person', 'director', 'studio'] as const).find((kind) => pagesOf(kind, value).length > 0 || jfox.entities.namesOf(kind, value).length > 1) ?? null;
+    const subjects = () => liveSubjects(search.tokens, canonical, keyOf, kindOf);
 
-    // Where a source can sort its answer, the order is a part of what it was asked.
-    const order = scopes.all.some((source) => resolveSearchSort(source, search.sort).filter !== undefined) ? search.sort : undefined;
-    /** A key of Jfox.words: how it was asked, whom (dropWords reads this line), and what for. */
-    const cacheKey = (how: string, sources: readonly SourceInfo[], what: string, sort?: string) => [how, fingerprint(sources), what, ...(sort ? [sort] : [])].join('\n');
-    const cached = (key: string): WordEntry | undefined => {
-      const entry = jfox.words.get(key);
-      return entry && jfox.now() - entry.at < WORD_TTL_MS ? entry : undefined;
-    };
-    const progress = (entry: WordEntry | undefined) => entry && { hits: entry.hits, cursors: entry.cursors ?? new Map<string, string>(), asked: entry.asked, bare: entry.bare };
-    /** A search for the names of a subject, or for words as they are. */
-    const searchFor = ({ kind, value, wanted }: LiveSubject, within: typeof scopes): Lookup => {
-      const sources = [...within.all, ...within.metadata];
-      const names = kind === null ? [value] : searchWords(jfox, kind, value);
-      const key =
-        kind === null
-          ? cacheKey('words', sources, value, order)
-          : cacheKey('names', sources, [kind, ...names.map((name) => foldName(kind, name) || name)].join('\0'), order);
-      let entry = cached(key);
-      // Another spelling of the names may find what this one did not.
-      if (entry && !entry.hits.length && entry.words?.join('\0') !== names.join('\0')) entry = undefined;
-      const words = entry?.words ?? names;
-      return { kind, value, wanted, key, listings: wordListings(live, words, SEARCH_LIVE_LIMIT, search.sort, within), byPage: false, words, ...progress(entry) };
-    };
-    /** What to ask the sources for, by what is known of the names at the moment: some searches, the pages of names, those of genres. */
+    const genres = subjects().filter(({ kind }) => kind === 'genre');
+    const areListed = () => genres.every(({ value }) => genrePages(jfox, value, live.language).length > 0);
+    if (all.length && genres.length) await readDirectories(live, ['genre'], deadline, areListed);
+
+    /** Where a page of somebody has nothing, its source is searched for the names instead. */
+    const instead = ({ kind, value, wanted }: LiveSubject, page: LiveList): LiveList[] =>
+      wanted && kind !== null && kind !== 'genre' && page.word === undefined && isEmpty(page)
+        ? wordLists(live, kind, searchWords(jfox, kind, value), among.filter(({ source }) => source.key === page.source))
+        : [];
+    /** What to read for each of the things the request names, by what is known of them at the moment. */
     const plan = (): Lookup[] => {
-      const searches: Lookup[] = [];
-      const pages: Lookup[] = [];
-      const genres: Lookup[] = [];
-      for (const subject of liveSubjects(search.tokens, canonical, keyOf)) {
+      let words = 0;
+      return subjects().map((subject): Lookup => {
         const { kind, value, wanted } = subject;
-        // The pages of somebody together give as many titles as are wanted. A genre is mostly there
-        // beside another condition, which few of its titles meet: each of its pages is read as far.
-        const together = kind === null || kind === 'genre' ? [] : pageListings(live, kind, pagesOf(kind, value), SEARCH_LIVE_LIMIT, search.sort);
-        const lists = kind === 'genre' ? genreListings(live, genrePages(jfox, value)).map((listing) => [listing]) : together.length ? [together] : [];
-        for (const listings of lists) {
-          // By the pages themselves: another name changes nothing then, while another page has to be read.
-          const key = cacheKey('pages', listings.flatMap(({ sources }) => sources), listings.map(({ id }) => id).join('\0'), kind === 'genre' ? undefined : order);
-          (kind === 'genre' ? genres : pages).push({ ...subject, key, listings, byPage: true, ...progress(cached(key)) });
+        const pages = kind === null ? [] : kind === 'genre' ? genreLists(live, genrePages(jfox, value, live.language)) : pageLists(live, kind, pagesOf(kind, value), search.sort);
+        if (kind !== null && wanted && pages.length) {
+          // Whoever is wanted is on the pages. What answers have shown before those were known stays, and goes on where there is no page.
+          const shown = shownLists(live, kind, [...searchWords(jfox, kind, value), ...jfox.entities.namesOf(kind, value)], among);
+          const paged = new Set(pages.filter((page) => !isEmpty(page)).map(({ source }) => source));
+          const lists = new Set([...pages, ...pages.flatMap((page) => instead(subject, page)), ...shown]);
+          return { ...subject, lists: [...lists], past: new Set(shown.filter(({ source }) => paged.has(source))) };
         }
-        // Whoever is wanted is on the pages. To leave somebody out, what a search finds counts too.
-        if ((lists.length && wanted) || !searched.length || searches.length >= MAX_LIVE_WORDS) continue;
-        searches.push(searchFor(subject, scopes));
-      }
-      return [...searches, ...pages, ...genres];
+        // To leave somebody out, what a search finds counts too.
+        const found = ++words > MAX_LIVE_WORDS ? [] : wordLists(live, kind, kind === null ? [value] : searchWords(jfox, kind, value), among);
+        return { ...subject, lists: [...pages, ...found], past: new Set() };
+      });
     };
 
-    if (taxonomyCapable) {
-      for (const { kind, value, wanted } of liveSubjects(search.tokens, canonical, keyOf)) {
-        if (!wanted || kind === null || kind === 'genre' || pagesOf(kind, value).length) continue;
-        // Every lookup needs a call of its own afterwards.
-        if (left() < BOOTSTRAP_CALLS + plan().length || jfox.now() >= deadline) break;
-        await bootstrapEntityTargets(live, kind, value, scopes.all, deadline);
-      }
+    /** Whether to read on in a list, at first. */
+    const isDue = (lookup: Lookup, entry: LiveList): boolean => {
+      if (lookup.past.has(entry)) return false;
+      if (entry.reading) return true;
+      if (entry.next === null) return false;
+      if (!entry.pages && !entry.failed) return true;
+      if (isAgain(entry)) return false;
+      return !entry.pages || (limit > 0 && (!lookup.wanted || found(lookup, entry) < targetCount));
+    };
+    interface Reading {
+      readonly source: string;
+      readonly entry: LiveList;
+      readonly lookup: Lookup;
     }
-    const lookups = plan();
+    /** What there is to read for these: first what is wanted, and of each what was read least. */
+    const readings = (lookups: readonly Lookup[]): Reading[] =>
+      lookups
+        .flatMap((lookup) => lookup.lists.filter((entry) => isDue(lookup, entry)).map((entry, place) => ({ source: entry.source, entry, lookup, place })))
+        .sort((a, b) => Number(b.lookup.wanted) - Number(a.lookup.wanted) || a.entry.pages - b.entry.pages || a.place - b.place);
+    const read = async ({ entry, lookup }: Reading, isOver: () => boolean): Promise<void> => {
+      const most = lookup.wanted ? Math.max(entry.pages ? MORE_PAGES : 1, Math.floor(upTo / SEARCH_LIVE_LIMIT)) : UNWANTED_PAGES;
+      for (let pages = 0; pages < most; pages++) {
+        // All of what is unwanted is left out, however much that is.
+        const goesOn = () => !isOver() && !entry.failed && entry.next !== null && (lookup.wanted ? found(lookup, entry) < targetCount : live.left() > SPARE_CALLS);
+        if (pages > 0 && !goesOn()) break;
+        await readOn(live, entry);
+      }
+      const names = isOver() ? [] : instead(lookup, entry).filter((other) => !lookup.lists.includes(other));
+      lookup.lists.push(...names);
+      await Promise.all(names.filter((other) => isDue(lookup, other)).map((other) => readOn(live, other)));
+    };
+
+    let lookups = plan();
+    const nameOf = ({ kind, value }: Lookup) => kind + '\n' + value;
+    const had = new Map(lookups.map((lookup) => [nameOf(lookup), found(lookup)]));
+    if (taxonomyCapable) {
+      const strangers = lookups.filter(({ kind, wanted, lists }) => wanted && kind !== null && kind !== 'genre' && lists.every(({ word }) => word !== undefined));
+      const others = readings(lookups.filter((lookup) => !strangers.includes(lookup)));
+      if (strangers.length) void together(others, ({ entry }) => readOn(live, entry), () => deadline, jfox.now);
+      let spare = live.left() - others.length;
+      await Promise.all(
+        strangers.map(async ({ kind, value, lists }) => {
+          spare -= lists.length + PROBED_WORKS;
+          if (spare >= 0 && kind !== null && kind !== 'genre') await findPages(live, kind, value, lists, () => pagesOf(kind, value).length > 0, deadline);
+        }),
+      );
+      lookups = plan();
+    }
 
     // Warm hot feeds when browsing popular titles without words, genres or exact entities.
-    if (search.sort === 'popular' && !lookups.length && scopes.all.length > 0) {
-      const hotSources = scopes.all.filter((source) => source.feeds.includes('hot') || source.feeds.includes('today-hot')).slice(0, 4);
+    if (search.sort === 'popular' && !lookups.length && all.length > 0) {
+      const hotSources = all.filter((source) => source.feeds.includes('hot') || source.feeds.includes('today-hot')).slice(0, 4);
       if (hotSources.length > 0 && (jfox.hotBySource.size === 0 || jfox.now() - jfox.hotWarmedAt >= WORD_TTL_MS)) {
-        await until(
-          Promise.all(
-            hotSources.map(async (source) => {
-              const feedKey = source.feeds.includes('hot') ? 'hot' : 'today-hot';
-              try {
-                const page = await sourceCall(
-                  jfox,
-                  source,
-                  call('GET', '/api/v1/works?' + new URLSearchParams({ source: source.key, feed: feedKey, limit: '24' }).toString()),
-                  session,
-                );
-                if (!page.ok) return;
-                const absorbed = jfox.titles.absorb(list(page.json.items), 1);
-                if (absorbed.length > 0) {
-                  jfox.recordHotFeed(source.key, feedKey, absorbed);
-                  jfox.hotWarmedAt = jfox.now();
-                }
-              } catch {
-                // Individual hot-feed warm failure never blocks search.
-              }
-            }),
-          ),
-          deadline,
-          jfox.now,
-        );
+        const warm = async ({ info }: { info: SourceInfo }): Promise<void> => {
+          const feedKey = info.feeds.includes('hot') ? 'hot' : 'today-hot';
+          try {
+            const page = await sourceCall(
+              jfox,
+              info,
+              live.call('GET', '/api/v1/works?' + new URLSearchParams({ source: info.key, feed: feedKey, limit: '24' }).toString()),
+              live.session,
+            );
+            if (!page.ok) return;
+            const absorbed = jfox.titles.absorb(list(page.json.items), 1);
+            if (absorbed.length > 0) {
+              jfox.recordHotFeed(info.key, feedKey, absorbed);
+              jfox.hotWarmedAt = jfox.now();
+            }
+          } catch {
+            // Individual hot-feed warm failure never blocks search.
+          }
+        };
+        await together(hotSources.map((info) => ({ source: info.key, info })), warm, patience(jfox, deadline, () => (jfox.hotBySource.size ? 'something' : 'nothing')), jfox.now);
       }
     }
 
-    /** This request, whichever names it uses. */
-    const asked = JSON.stringify([{ ...search, tokens: search.tokens.filter((token) => !isName(token)) }, lookups.map(({ key, wanted }) => [key, wanted])]);
-    let waiting = 0;
-    // What is not back by the deadline is still absorbed, but neither cached nor answered with.
-    let late = false;
-    const ask = async (lookup: Lookup): Promise<void> => {
-      waiting -= 1;
-      const sources = lookup.listings.flatMap((listing) => listing.sources);
-      // What happened to the asked sources' caches meanwhile (see Jfox.stamp).
-      const stamps = () => JSON.stringify(sources.map((source) => jfox.stamp(source.key)));
-      const before = stamps();
-      const found = new Set(lookup.hits);
-      const rounds = lookup.hits ? 3 : 1;
-      let read = false;
-      for (let round = 0; round < rounds && left() > 0; round++) {
-        if (round > 0 && jfox.now() >= deadline) break;
-        // Each of those still waiting keeps a call.
-        const page = await readListings(jfox, lookup.listings, search.sort, lookup.cursors, Math.max(1, left() - waiting));
-        if (late) return;
-        read = true;
-        for (const id of page.hits) found.add(id);
-        lookup.hits = page.failed && !found.size ? undefined : [...found];
-        lookup.cursors = page.failed ? new Map() : page.cursors;
-        if (lookup.byPage && lookup.kind !== 'genre') lookup.bare = [...(lookup.bare ?? []), ...page.bare];
-        if (found.size >= targetCount || !lookup.cursors.size) break;
-      }
-      if (read && lookup.hits && stamps() === before) {
-        const at = jfox.now() - (lookup.bare?.length ? WORD_TTL_MS - RETRY_MS : 0);
-        jfox.rememberWord(lookup.key, { at, hits: lookup.hits, cursors: lookup.cursors, words: lookup.words, asked, bare: lookup.bare });
-      }
+    const gathered = (open: ReadonlySet<Reading>): Gathered => {
+      const waiting = [...new Set([...open].map(({ lookup }) => lookup))];
+      const short = waiting.filter((lookup) => lookup.wanted && found(lookup) < room);
+      if (short.some((lookup) => found(lookup) <= (had.get(nameOf(lookup)) ?? 0))) return 'nothing';
+      return short.length || waiting.some(({ wanted }) => !wanted) ? 'something' : 'enough';
     };
-    /** Asks what has to be asked, and says what that was. */
-    const askAll = async (some: readonly Lookup[]): Promise<Lookup[]> => {
-      // Those never asked come first. The others read on when they have fewer titles than are wanted, but not for the same request again.
-      const due = [
-        ...some.filter(({ hits }) => !hits),
-        ...some.filter((lookup) => lookup.hits && limit > 0 && lookup.asked !== asked && lookup.hits.length < targetCount && lookup.cursors?.size),
-      ];
-      waiting = due.length;
-      const lanes = [due.filter(({ byPage }) => !byPage), due.filter(({ byPage }) => byPage)].map((lane) => inBatches(lane, 2, ask));
-      if ((await until(Promise.all(lanes), deadline, jfox.now)) === undefined) late = true;
-      return due;
-    };
-    const due = await askAll(lookups);
-    // Where a page has nothing this time, its source is searched for the names instead.
-    const instead = lookups.flatMap((lookup) => {
-      const all = lookup.wanted && !late ? scopes.all.filter((source) => lookup.bare?.includes(source.key)) : [];
-      return all.length ? [searchFor(lookup, { all, metadata: [] })] : [];
-    });
-    await askAll(instead);
-    lookups.push(...instead);
+    await together(readings(lookups), read, patience(jfox, deadline, gathered), jfox.now);
 
+    const rows = jfox.titles.pool('live-action').concat(jfox.titles.pool('animation'));
+    const known = new Set(rows.map((row) => String(row.id)));
+    /** A title may have got its code, and another id with it, since a list was read. */
+    const today = (ids: Iterable<string>) => [...ids].map((id) => (known.has(id) ? id : String(jfox.titles.resolve(id)?.id ?? id)));
     // By the keys of this moment: an answer may have told that two names are one person's.
     const hits = new Map<string, Set<string>>();
     const nameHits = new Map<string, Set<string>>();
     const entityHits = new Map<string, Set<string>>();
     const strictFallback = new Set<string>();
-    /** Everything wanted has one say in the order, however many pages it is on. */
-    const ranked = new Set<Set<string>>();
-    for (const { kind, value, wanted, byPage, hits: found } of lookups) {
+    for (const { kind, value, wanted, lists } of lookups) {
       const at = kind === null ? value : nameKey(kind, keyOf(kind, value));
-      const into = kind === null ? hits : byPage ? entityHits : nameHits;
-      const ids = into.get(at) ?? new Set<string>();
-      for (const id of found ?? []) ids.add(id);
-      into.set(at, ids);
-      if (wanted) ranked.add(ids);
-      if (taxonomyCapable && kind === 'person' && wanted && !byPage) strictFallback.add(at);
+      for (const entry of lists) {
+        const into = kind === null ? hits : entry.word === undefined ? entityHits : nameHits;
+        into.set(at, new Set([...(into.get(at) ?? []), ...today(entry.titles)]));
+        if (taxonomyCapable && kind === 'person' && wanted && entry.word !== undefined) strictFallback.add(at);
+      }
     }
-    const rankLists = [...ranked].map((ids) => [...ids]);
-    const liveRank = new Map(fuseIdLists(rankLists, search.sort === 'popular' ? 'consensus' : 'interleave').map((id, index) => [id, index]));
-    const wantedLookups = lookups.filter((lookup) => lookup.wanted);
+    const mode: Fusion = search.sort === 'popular' ? 'consensus' : 'interleave';
+    const wantedLookups = lookups.filter(({ wanted }) => wanted);
+    // Everything wanted has one say in the order, however many lists it has.
+    const order = fuse(wantedLookups.map(({ lists }) => today(titlesOf(lists, mode))), mode);
+    const places = (ids: readonly string[]) => new Map(ids.map((id, place) => [id, place]));
     const ranking: SearchRanking = {
-      liveRank,
+      shown: places(today(jfox.lists.orderOf(searches()))),
+      liveRank: places(order),
       liveSortedNewest:
         search.sort === 'newest' &&
-        wantedLookups.some(({ kind, byPage }) => !(kind === 'genre' && byPage)) &&
-        scopes.all.some((source) => resolveSearchSort(source, 'newest').nativeSorted),
+        wantedLookups.some(({ lists }) => lists.some(({ genre }) => genre === undefined)) &&
+        all.some((source) => resolveSearchSort(source, 'newest').nativeSorted),
       entity: { keyOf, namesOf: (kind, value) => jfox.entities.namesOf(kind, value), entityHits, nameHits, strictFallback },
     };
-    const result = searchIndex(indexed(jfox, jfox.titles.pool('live-action').concat(jfox.titles.pool('animation'))), search, hits, canonical, ranking);
-    if (due.length && due.every((lookup) => !lookup.hits) && result.total === 0) throw nothingSucceeded(outcomes);
-    const hasMore = limit > 0 && wantedLookups.some((lookup) => lookup.cursors?.size !== 0 && (lookup.hits?.length ?? 0) < MAX_LIVE_TARGET);
-    return { ...result, ...(hasMore ? { hasMore: true } : {}) };
+    const result = searchIndex(indexed(jfox, rows), search, hits, canonical, ranking);
+    const lists = lookups.flatMap((lookup) => lookup.lists);
+    if (lists.some(({ defect }) => defect) || (lists.length && !result.total && !lists.some(({ pages }) => pages))) throw noAnswer(lists);
+    if (limit > 0) {
+      jfox.lists.show(searches(), result.titles.map(({ id }) => id));
+      for (const entry of lists) {
+        entry.shown = true;
+        for (const of of requests()) entry.searches.add(of);
+      }
+    }
+    const open = wantedLookups.flatMap((lookup) => (found(lookup) < MAX_LIVE_TARGET ? lookup.lists.filter((entry) => entry.next !== null && !lookup.past.has(entry)) : []));
+    return {
+      ...result,
+      ...(limit > 0 && open.length ? { hasMore: true } : {}),
+      // A source did not answer, and there would have been room for what it has.
+      ...(result.total < upTo && open.some(({ failed }) => failed) ? { unanswered: true } : {}),
+    };
   }, any);
 }
-

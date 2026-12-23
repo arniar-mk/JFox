@@ -53,14 +53,12 @@ describe('route deadlines', () => {
     await settled(() => jfox.titles.resolve('MOCK-106') !== undefined);
   });
 
-  test('R7: words not back in time stay uncached and the index answers; the titles they found are filed afterwards', async () => {
+  test('R7: a word not back in time is a failure while nothing else is known; what it finds is there for the next search', async () => {
     const answer = await api.post('/api/v1/jfox/titles/search', { tokens: [{ type: 'keyword', value: '六十秒' }] });
     refused(answer, 503, 'UNAVAILABLE');
     await settled(() => jfox.titles.resolve('MOCK-105') !== undefined);
-    assert.equal([...jfox.words.keys()].some((key) => key.endsWith('\n六十秒')), false, 'a word that came back late is not cached');
-    // Now the index knows it.
-    const known = await api.post('/api/v1/jfox/titles/search', { tokens: [{ type: 'keyword', value: '六十秒の物語' }] });
-    assert.deepEqual(known.json.titles.map((title) => title.id), ['MOCK-105']);
+    const { json } = await api.post('/api/v1/jfox/titles/search', { tokens: [{ type: 'keyword', value: '六十秒' }] });
+    assert.ok(json.titles.some((title) => title.id === 'MOCK-105'));
   });
 
   test('R8: works not back in time count as failed; their chapters are stored afterwards', async () => {

@@ -19,7 +19,8 @@ import { list, nothingSucceeded, params, query, record, searchCall, segment, sou
 import { conflict, notFound, outcomeOf, unavailable, upstreamFailure, verificationRequired, type Outcome } from './errors.js';
 import type { SourceInfo } from './permissions.js';
 import { STREAMS_TTL_MS, type Authorization, type PlayState, type SessionState } from './sessions.js';
-import { WORD_TTL_MS, type Jfox, type Stamp } from './service.js';
+import { WORD_TTL_MS } from './lists.js';
+import type { Jfox, Stamp } from './service.js';
 import { b64u, fromB64u, type WorkRef } from './titles.js';
 import type { Stream, StreamsResponse } from './types.js';
 

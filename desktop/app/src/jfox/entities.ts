@@ -39,6 +39,13 @@ const SECTIONS: ReadonlyMap<string, NameKind> = new Map(
 );
 const WORDS = /^[a-z]+(?:-[a-z]+)*$/i;
 
+/** The languages a site may have in its addresses, by that of the interface: the best first, and what the sources are asked for (`Jfox.syncLocale`). */
+const SITE_LANGUAGES: Readonly<Record<string, readonly string[]>> = {
+  'zh-CN': ['cn', 'zh', 'zh-cn', 'zh-hans', 'chs', 'tw', 'zh-tw', 'zh-hant', 'cht', 'hk'],
+  en: ['en', 'en-us', 'us'],
+  es: ['es', 'ja', 'jp', 'ja-jp'],
+};
+
 /** What an address may have behind `?` that does not tell pages apart: where somebody came from, the order of a list. */
 const NOTHING_NEW = /^(?:(?:utm_\w+|ref|lang|sort|page)(?:=.*)?)?$/;
 
@@ -77,6 +84,17 @@ export function pageOf(kind: NameKind, address: string): string {
   return kind === 'genre' && !address.includes('/') ? 'genres/' + slug : UNKNOWN;
 }
 
+/** The language of the site that an address names: `cn` of /cn/actresses/x, '' of /models/x. */
+export function languageIn(address: string): string {
+  const [path = ''] = address.split(/[?#]/, 1);
+  const before = path.split('/').filter(Boolean).slice(0, -2);
+  return before.find((segment) => /^[a-z]{2,3}(?:[-_][a-z]{2,4})?$/i.test(segment))?.toLowerCase().replace('_', '-') ?? '';
+}
+
+/** The address of a page for an interface language. A page has one in each language of its site, as far as they are known. */
+const addressFor = (addresses: ReadonlyMap<string, string>, language: string): string =>
+  (SITE_LANGUAGES[language] ?? []).flatMap((site) => addresses.get(site) ?? [])[0] ?? [...addresses.values()].sort(byText)[0]!;
+
 /** The names an address spells: the original one of /en/actresses/<山田花子>, the English one of /cn/genres/big-hats. */
 function namesInAddress(kind: NameKind, page: string): string[] {
   const slug = slugOf(page).replace(/\+/g, ' ');
@@ -102,16 +120,15 @@ type Only = Partial<Record<NameKind, readonly string[]>>;
 /** Names that belong together, or one alone. */
 interface Entity {
   readonly key: string;
-  readonly folded: readonly string[];
   /** As written, the most usual first. */
   readonly names: readonly string[];
-  /** Source → the addresses to ask. */
-  readonly pages: ReadonlyMap<string, readonly string[]>;
+  /** Source → the pages to ask, each with its addresses. */
+  readonly pages: ReadonlyMap<string, ReadonlyArray<ReadonlyMap<string, string>>>;
 }
 
 interface SavedBucket {
   names: Record<string, string>;
-  pages: Record<string, Record<string, { address: string; names: string[]; gone?: true }>>;
+  pages: Record<string, Record<string, { addresses: string[]; names: string[]; gone?: true }>>;
   also: Record<string, Record<string, string[]>>;
 }
 
@@ -179,8 +196,8 @@ export class EntityStore {
     const main = (name: string) => foldName(kind, textOf(written[name]) ?? name);
     for (const label of textsOf(Object.values(written))) this.write(kind, foldName(kind, label), label);
     for (const [source, list] of Object.entries(rec(pages))) {
-      for (const { address, names: on, gone } of Object.values(rec(list)).map(rec)) {
-        for (const name of textsOf(on)) this.see(kind, main(name), source, textOf(address) ?? '', gone === true ? 'gone' : 'before');
+      for (const { addresses, names: on, gone } of Object.values(rec(list)).map(rec)) {
+        for (const address of textsOf(addresses)) for (const name of textsOf(on)) this.see(kind, main(name), source, address, gone === true ? 'gone' : 'before');
       }
     }
     for (const [name, others] of Object.entries(rec(also))) {
@@ -222,7 +239,7 @@ export class EntityStore {
         pages: Object.fromEntries(
           [...pages].map(([source, list]) => [
             source,
-            Object.fromEntries([...list].map(([page, { address, names, gone }]) => [page, { address, names: [...names], ...(gone ? { gone } : {}) }])),
+            Object.fromEntries([...list].map(([page, { addresses, names, gone }]) => [page, { addresses: [...addresses.values()], names: [...names], ...(gone ? { gone } : {}) }])),
           ]),
         ),
         also: Object.fromEntries([...also].map(([name, others]) => [name, Object.fromEntries([...others].map(([other, sources]) => [other, [...sources]]))])),
@@ -281,15 +298,15 @@ export class EntityStore {
 
     const own = (card: Card) => card.names.filter((name) => folded.includes(name)).length;
     const isKnown = (card: Card) => Number(!card.page.startsWith(UNKNOWN));
-    const asked = cards.filter((card) => card.address !== null).sort((a, b) => isKnown(b) - isKnown(a) || own(b) - own(a) || byText(a.page, b.page));
-    const pages = new Map<string, string[]>();
+    const asked = cards.filter((card) => card.addresses !== null).sort((a, b) => isKnown(b) - isKnown(a) || own(b) - own(a) || byText(a.page, b.page));
+    const pages = new Map<string, Array<ReadonlyMap<string, string>>>();
     for (const card of asked) {
       const known = pages.get(card.source);
       // An address that does not say which page it is serves where there is no better one.
-      if (!known) pages.set(card.source, [card.address!]);
-      else if (isKnown(card) && known.length < PAGES_PER_SOURCE) known.push(card.address!);
+      if (!known) pages.set(card.source, [card.addresses!]);
+      else if (isKnown(card) && known.length < PAGES_PER_SOURCE) known.push(card.addresses!);
     }
-    return { key: groupKey(kind, folded), folded, names: usual.flatMap(({ name }) => display.get(name) ?? []), pages };
+    return { key: groupKey(kind, folded), names: usual.flatMap(({ name }) => display.get(name) ?? []), pages };
   }
 
   private commit(changed: boolean, persist: boolean): boolean {
@@ -323,18 +340,23 @@ export class EntityStore {
     pages.set(source, list);
     const page = pageOf(kind, address);
     const id = page === UNKNOWN ? UNKNOWN + name : page;
+    const language = languageIn(address);
     const known = list.get(id);
     if (!known) {
-      list.set(id, { address, names: new Set([name]), gone: seen === 'gone' });
+      list.set(id, { addresses: new Map([[language, address]]), names: new Set([name]), gone: seen === 'gone' });
       this.stale.add(kind);
       return true;
     }
     const back = known.gone && seen === 'now';
-    // One address of several languages, always the same.
-    const better = back || address < known.address;
+    const before = back ? undefined : known.addresses.get(language);
+    // Of several in one language always the same.
+    const better = before === undefined || address < before;
     if (known.names.has(name) && !better) return false;
-    if (back) known.gone = false;
-    if (better) known.address = address;
+    if (back) {
+      known.gone = false;
+      known.addresses.clear();
+    }
+    if (better) known.addresses.set(language, address);
     known.names.add(name);
     this.stale.add(kind);
     return true;
@@ -429,14 +451,16 @@ export class EntityStore {
     return changed;
   }
 
-  /** A page its source no longer has: it is not asked again until the source shows it once more. The names it told to be one stay so. */
+  /** A page its source no longer has: it is not asked again until the source shows it once more, but it may be there in another language. The names it told to be one stay so. */
   gone(kind: EntityKind, source: string, category: string): void {
     const pages = this.buckets[kind].pages.get(source);
     const page = pageOf(kind, category);
     let changed = false;
     for (const [id, known] of pages ?? []) {
-      if (known.gone || (page === UNKNOWN ? known.address !== category : id !== page)) continue;
-      known.gone = true;
+      const [language] = [...known.addresses].find(([, address]) => address === category) ?? [];
+      if (known.gone || (page === UNKNOWN ? language === undefined : id !== page)) continue;
+      if (language !== undefined && known.addresses.size > 1) known.addresses.delete(language);
+      else known.gone = true;
       changed = true;
     }
     if (changed) this.stale.add(kind);
@@ -455,10 +479,10 @@ export class EntityStore {
     return entity;
   }
 
-  /** The pages of `value` at these sources, in their order; the same for every name of it. A source has several when it keeps a page per name. */
-  resolveTargets(kind: EntityKind, value: string, sources: readonly SourceInfo[]): Array<{ source: SourceInfo; category: string }> {
+  /** The pages of `value` at these sources, in their order, for an interface language; the same for every name of it. A source has several when it keeps a page per name. */
+  resolveTargets(kind: EntityKind, value: string, sources: readonly SourceInfo[], language = ''): Array<{ source: SourceInfo; category: string }> {
     const pages = this.findAny(kind, value)?.pages;
-    return sources.flatMap((source) => (pages?.get(source.key) ?? []).map((category) => ({ source, category })));
+    return sources.flatMap((source) => (pages?.get(source.key) ?? []).map((addresses) => ({ source, category: addressFor(addresses, language) })));
   }
 
   /** One key for every name of the same thing; of an unknown name its folded form. */
@@ -471,12 +495,6 @@ export class EntityStore {
       kept.set(value, key);
     }
     return key;
-  }
-
-  /** Folded names of the same thing, its own included. */
-  aliasesOf(kind: NameKind, value: string): Set<string> {
-    const own = [value, ...nameParts(kind, value)].map((name) => foldName(kind, name));
-    return new Set([...(this.findAny(kind, value)?.folded ?? []), ...own].filter(Boolean));
   }
 
   /** Every written name of the same thing, the most usual first. */

@@ -210,26 +210,24 @@ describe('catalogue routes R1-R7', () => {
     assert.equal(first.titles.length + rest.titles.length, total.total);
   });
 
-  test('R7: one live search per word and scope, each word with its own hits; a second identical search asks nobody', async () => {
+  test('R7: one live search per word and source, each word with its own hits; a second identical search asks nobody', async () => {
     const calls = inner();
     const since = await lastSeq(t.mock);
     const tokens = [{ type: 'keyword', value: 'カラーバー' }, { type: 'keyword', value: 'ビープ' }];
     const answer = await api.post('/api/v1/jfox/titles/search', { tokens });
     assert.equal(answer.status, 200);
     assert.equal(answer.json.total, 0, 'no title has both words');
-    assert.equal(inner() - calls, 4, 'two words, two scopes');
-    const hitsOf = (word) => [...jfox.words.entries()].find(([key]) => key.endsWith('\n' + word))?.[1].hits;
-    assert.deepEqual(hitsOf('カラーバー'), ['MOCK-101']);
-    assert.deepEqual(hitsOf('ビープ'), ['MOCK-102']);
+    assert.equal(inner() - calls, 4, 'two words, two sources');
     const asked = await searches(since);
     assert.equal(asked.length, 4, 'one page per (source, word)');
     const repeat = await lastSeq(t.mock);
     const again = inner();
     assert.equal((await api.post('/api/v1/jfox/titles/search', { tokens })).status, 200);
     assert.equal(inner() - again, 0);
-    assert.deepEqual(await searches(repeat), [], 'the word cache: no new /api/search at the mock');
     // Each word alone finds its own title.
-    assert.deepEqual((await api.post('/api/v1/jfox/titles/search', { tokens: [tokens[1]] })).json.titles.map((title) => title.id), ['MOCK-102']);
+    const alone = async (token) => (await api.post('/api/v1/jfox/titles/search', { tokens: [token] })).json.titles.map((title) => title.id);
+    assert.deepEqual([await alone(tokens[0]), await alone(tokens[1])], [['MOCK-101'], ['MOCK-102']]);
+    assert.deepEqual(await searches(repeat), [], 'no new /api/search at the mock');
   });
 
   test('R7: a person token matches the cast, or the word\'s hits where the cast is unknown', async () => {

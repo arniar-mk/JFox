@@ -1,8 +1,8 @@
 // JFox file. SPDX-License-Identifier: AGPL-3.0-only
 //
 // JFox's own backend state (spec M8 3.4): jfox.sqlite with the title index, the health
-// store and the app lock, the event bus, the per-session caches, the live-search word
-// cache and the install candidates, and the facts of the installed sources read from the
+// store and the app lock, the event bus, the per-session caches, what live searches have
+// read, the install candidates, and the facts of the installed sources read from the
 // running core.
 //
 // Opened before the core exists (backend.ts) and bound to it once createCore has
@@ -18,6 +18,7 @@ import { EntityStore } from './entities.js';
 import { jfoxError, type Outcome } from './errors.js';
 import { EventBus, KEEP_ALIVE_MS } from './events.js';
 import { HealthStore } from './health.js';
+import { LiveLists } from './lists.js';
 import { LockStore } from './lock.js';
 import { sourceInfo, type SourceInfo } from './permissions.js';
 import { BoundedMap, IMAGES_TTL_MS, Sessions } from './sessions.js';
@@ -70,26 +71,6 @@ export interface JfoxOptions {
   readonly phone?: PhoneOptions;
 }
 
-/**
- * Where a live search goes on, for each of its lists (a scope, a source, a page a source
- * keeps of somebody): the cursor of the next page, '' for the first. A list that was read
- * to its end is not in it.
- */
-export type ScopeCursors = ReadonlyMap<string, string>;
-
-/** A live search, for a word or for somebody: the titles it found, the best first, and when. */
-export interface WordEntry {
-  readonly at: number;
-  readonly hits: readonly string[];
-  readonly cursors?: ScopeCursors;
-  /** The names it searched for; its cursors go on with these and no others. */
-  readonly words?: readonly string[];
-  /** The request it was last read for (R7). The same again, under whichever names, reads no further. */
-  readonly asked?: string;
-  /** The sources whose page had nothing on it. */
-  readonly bare?: readonly string[];
-}
-
 /** One page of a source for a list of Home: the titles on it, and where the source goes on. */
 export interface HomeCursorPage {
   readonly ids: readonly string[];
@@ -127,16 +108,16 @@ export interface LiveCategoryTarget {
   readonly label: string;
 }
 
-export interface CategoryCacheEntry {
-  readonly at: number;
-  readonly fingerprint: string;
-  readonly items: readonly LiveCategoryTarget[];
-}
-
-export interface DirectoryCacheEntry {
-  readonly at: number;
-  readonly fingerprint: string;
-  readonly items: readonly string[];
+/** What a source lists of one kind, in one language: its genres, or names as it writes them. */
+export interface Directory {
+  readonly source: string;
+  items: ReadonlyArray<LiveCategoryTarget | string>;
+  /** Until when it is not asked for again. */
+  until: number;
+  /** It could not be read the last time; `items` are from before. */
+  failed: boolean;
+  /** Its answer, while it is on its way. */
+  loading?: Promise<void>;
 }
 
 export interface ActressCursorSource {
@@ -197,7 +178,7 @@ export interface CachedHomeShelf {
 }
 
 /** One way to more titles like one. `name` and `genre`: as that title has them. */
-export type SimilarTask = (
+export type SimilarTask =
   | {
       readonly kind: 'sameCast' | 'sameStudio';
       readonly name: string;
@@ -205,13 +186,7 @@ export type SimilarTask = (
       readonly pages: ReadonlyArray<{ readonly source: SourceInfo; readonly category: string }>;
       readonly words: readonly string[];
     }
-  | { readonly kind: 'sameGenres'; readonly genre: string; readonly pages: readonly LiveCategoryTarget[] }
-) & {
-  cursors?: ScopeCursors;
-  /** Found, but the last answer had no room for them. */
-  rest?: readonly string[];
-  done: boolean;
-};
+  | { readonly kind: 'sameGenres'; readonly genre: string; readonly pages: readonly LiveCategoryTarget[] };
 
 export interface SimilarCursorEntry {
   readonly titleId: string;
@@ -227,10 +202,6 @@ export interface HomeShelvesCacheEntry {
   readonly todayHot: readonly TitleSummary[];
   readonly shelves: readonly CachedHomeShelf[];
 }
-/** How long a word searched live is not searched again (spec M8 3.7). */
-export const WORD_TTL_MS = 10 * 60 * 1000;
-/** The same when a source gave less than it probably has. */
-export const RETRY_MS = 30_000;
 /**
  * How long a page of Home or of the actresses can be continued: an evening,
  * for a list left open while a film plays. Upstream's own cursors under it
@@ -294,16 +265,12 @@ export class Jfox {
   readonly userState: UserStateStore;
   readonly events = new EventBus();
   readonly sessions: Sessions;
-  /** (scope, fingerprint, word) → what the word found; 10 minutes (rememberWord). */
-  readonly words = new Map<string, WordEntry>();
+  /** What the sources gave for the names and words that were searched for. */
+  readonly lists = new LiveLists(() => this.now());
   /** Home "latest" continuation cursors. */
   readonly homeCursors = new Map<string, HomeCursorEntry>();
-  /** Dynamic category options from enabled live sources. */
-  categoryCache: CategoryCacheEntry | null = null;
-  /** Dynamic maker options from enabled live sources. */
-  makerCache: DirectoryCacheEntry | null = null;
-  /** Dynamic popular actress options from enabled live sources. */
-  actorFacetCache: DirectoryCacheEntry | null = null;
+  /** The genres, makers and popular performers each source lists, in each language. */
+  readonly directories = new Map<string, Directory>();
   /** Paginated actress directory cursors. */
   readonly actressCursors = new Map<string, ActressCursorEntry>();
   /** `source\0page\0session` → the last row of somebody, and since when it has had its picture (personRowsOf). */
@@ -318,7 +285,7 @@ export class Jfox {
   readonly hotBySource = new Map<string, readonly string[]>();
   /** Last timestamp the hot-feed ranking cache was warmed. */
   hotWarmedAt = 0;
-  /** When the sources were last probed for pages of somebody, by `nameKey(kind, entities.keyOf(kind, name))`: once for all names. */
+  /** When the sources were last probed for pages of somebody, in one language: once for all names. */
   readonly entityProbeAt = new Map<string, number>();
   /** Recent lazy cross-source cover backfill timestamps keyed by `titleId`. */
   readonly coverBackfillAt = new Map<string, number>();
@@ -421,7 +388,11 @@ export class Jfox {
     this.namesTimer.unref();
   }
 
-  /** Syncs source plugins supporting a `language` setting to the caller's `x-jfox-locale` header. */
+  /**
+   * Syncs source plugins supporting a `language` setting to the caller's `x-jfox-locale` header.
+   * What was read in one language is kept beside what is read in another: a computer and a
+   * phone may each have their own.
+   */
   async syncLocale(rawLocale: unknown): Promise<void> {
     if (typeof rawLocale !== 'string') return;
     const target: 'cn' | 'en' | 'ja' | null =
@@ -438,7 +409,6 @@ export class Jfox {
     if (![...this.sources().values()].some(needsSync)) return;
     const core = this.bound;
     const run = this.localeSync.then(async () => {
-      let changed = false;
       for (const source of this.sources().values()) {
         if (!needsSync(source)) continue;
         try {
@@ -446,23 +416,11 @@ export class Jfox {
           if (current.settings.language !== target) {
             await core.host.updateSettings(source.key, { ...current.settings, language: target }, current.version);
             this.titles.resetDetails(source.key);
-            changed = true;
           }
           this.syncedSourceLang.set(source.key, target);
         } catch {
           // Locale sync must never block catalogue requests; leave unsynced so the next request retries.
         }
-      }
-      // The cursors stay, here and whenever a source changes: without its cursor a list that is being read would just end.
-      if (changed) {
-        this.homeShelvesCache.clear();
-        this.categoryCache = null;
-        this.makerCache = null;
-        this.actorFacetCache = null;
-        this.words.clear();
-        this.hotBySource.clear();
-        this.hotWarmedAt = 0;
-        this.entityProbeAt.clear();
       }
     });
     this.localeSync = run.catch(() => {});
@@ -502,23 +460,21 @@ export class Jfox {
 
   /**
    * Internal invalidation of one source (spec M8 3.4): install, update, rollback, removal,
-   * enabling or disabling. Separate from the `sources` event. A list that is being read goes
-   * on: without its cursor it would just end.
+   * enabling or disabling. Separate from the `sources` event. A list of Home that is being
+   * read goes on: without its cursor it would just end.
    */
   invalidate(source: string): void {
-    this.categoryCache = null;
+    this.lists.drop(source);
+    for (const [id, directory] of this.directories) if (directory.source === source) this.directories.delete(id);
     this.failed(source);
   }
 
-  /** The same for a source whose health turned bad: its pages of genres are where they were. */
+  /** The same for a source whose health turned bad: what it has found and its pages of genres are where they were. */
   private failed(source: string): void {
     const stamp = this.stamp(source);
     this.stamps.set(source, { ...stamp, invalidated: stamp.invalidated + 1 });
     this.sessions.dropSource(source, this.titlesOf(source));
     for (const [key] of this.personRows) if (key.startsWith(source + '\0')) this.personRows.delete(key);
-    this.dropWords(source);
-    this.makerCache = null;
-    this.actorFacetCache = null;
     this.homeShelvesCache.clear();
     this.streamLookupCache.clear();
     for (const key of this.hotBySource.keys()) {
@@ -530,18 +486,15 @@ export class Jfox {
   }
 
   /**
-   * A source's health turned good again: the stream lists and searched words built while
-   * it failed lack what it would have given. Its plays, covers and stills stay: nothing
-   * was revoked.
+   * A source's health turned good again: the stream lists built while it failed lack what it
+   * would have given, and its genres are asked for at once. (Lists that failed are asked for
+   * by every search.) Its plays, covers and stills stay: nothing was revoked.
    */
   private recovered(source: string): void {
     const stamp = this.stamp(source);
     this.stamps.set(source, { ...stamp, recovered: stamp.recovered + 1 });
     this.sessions.dropStreams(this.titlesOf(source));
-    this.dropWords(source);
-    this.categoryCache = null;
-    this.makerCache = null;
-    this.actorFacetCache = null;
+    for (const directory of this.directories.values()) if (directory.source === source && directory.failed) directory.until = 0;
     this.homeShelvesCache.clear();
     this.streamLookupCache.clear();
     for (const key of this.hotBySource.keys()) {
@@ -587,17 +540,6 @@ export class Jfox {
     const ranks = new Map<string, number>();
     ordered.forEach(([id], index) => ranks.set(id, index));
     return ranks;
-  }
-
-  /** Keeps what a word found; words past their 10 minutes go first. */
-  rememberWord(key: string, entry: WordEntry): void {
-    this.words.delete(key);
-    // In order of writing: the first is the oldest.
-    for (const [oldest, kept] of this.words) {
-      if (this.now() - kept.at < WORD_TTL_MS) break;
-      this.words.delete(oldest);
-    }
-    this.words.set(key, entry);
   }
 
   rememberHomeCursor(entry: HomeCursorEntry): string {
@@ -667,11 +609,6 @@ export class Jfox {
 
   private titlesOf(source: string): Set<string> {
     return new Set(this.store.all('SELECT DISTINCT title_id FROM works WHERE source = ?', source).map((row) => String(row.title_id)));
-  }
-
-  /** The words whose search asked the source (its key is in the cache key's fingerprint). */
-  private dropWords(source: string): void {
-    for (const key of this.words.keys()) if (key.split('\n')[1]?.split(',').some((part) => part.split('@')[0] === source)) this.words.delete(key);
   }
 
   recordVerification(source: string): void {

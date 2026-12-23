@@ -395,13 +395,11 @@ describe('streams, play address, covers and stills (R8-R11)', () => {
   test('a source that turns good again drops what was cached while it failed, and an R8 during which it did is not cached', async () => {
     const client = jfoxClient(t.origin, t.gate);
     await client.get('/api/v1/jfox/catalog');
-    // What R8 and R7 cache while jfoxmock asks for verification: what the other sources gave.
+    // What R8 caches while jfoxmock asks for verification: what the other sources gave.
     jfox.health.failed('jfoxmock', { kind: 'verification' });
     jfox.sessions.of(client.session()).streams.set('MOCK-101', { at: clock(), streams: [] });
-    jfox.words.set('all\njfoxmock@0.0.1\nどこにもない語', { at: clock(), hits: [] });
     jfox.health.ok('jfoxmock');
     assert.equal(jfox.sessions.of(client.session()).streams.has('MOCK-101'), false, 'the stream list');
-    assert.equal(jfox.words.has('all\njfoxmock@0.0.1\nどこにもない語'), false, 'the word');
     assert.equal((await client.get('/api/v1/jfox/titles/MOCK-101/streams')).json.streams.length, 4);
     // It turns good (another request found it fine) while an R8 is in flight: that R8 is not cached.
     jfox.health.failed('jfoxmock', { kind: 'verification' });

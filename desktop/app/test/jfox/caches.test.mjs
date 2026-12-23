@@ -1,16 +1,12 @@
 // JFox's in-memory caches stay bounded (spec M8 3.4): per-session maps are capped and drop
-// expired entries when written, idle sessions go, and the word cache, the install
-// candidates and the inspections drop what has expired when something new is kept. Media
+// expired entries when written, idle sessions go, and what was read from the sources, the
+// install candidates and the inspections drop what has expired when something new is kept. Media
 // failures mark a stream stale only for the session that owns it.
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, test } from 'node:test';
+import { LiveLists, WORD_TTL_MS } from '../../dist/jfox/lists.js';
 import { holdCandidate, INSPECTION_TTL_MS, recordInspection } from '../../dist/jfox/repositories.js';
-import { Jfox, WORD_TTL_MS } from '../../dist/jfox/service.js';
 import { IMAGES_TTL_MS, MAX_ENTRIES, MAX_SESSIONS, SESSION_IDLE_MS, Sessions, STREAMS_TTL_MS } from '../../dist/jfox/sessions.js';
-import { removeFolder } from './files.mjs';
 
 const play = (token) => ({ source: 's', authorization: null, issuedAt: 0, tokensIssued: 1, token, stale: false });
 
@@ -81,22 +77,21 @@ describe('per-session state', () => {
   });
 });
 
-describe('words, candidates and inspections', () => {
-  test('a word kept drops the words older than their 10 minutes', async () => {
-    const directory = realpathSync(mkdtempSync(join(tmpdir(), 'jfox-caches-')));
+describe('lists of the sources, candidates and inspections', () => {
+  test('a list that is opened drops those older than their 10 minutes, and an order what was shown before', () => {
     let now = 1_000_000;
-    const jfox = new Jfox({ database: join(directory, 'jfox.sqlite'), codesHash: 'test', now: () => now });
-    try {
-      jfox.rememberWord('all\ns@1\nold', { at: now, hits: [] });
-      now += WORD_TTL_MS / 2;
-      jfox.rememberWord('all\ns@1\nyounger', { at: now, hits: [] });
-      now += WORD_TTL_MS / 2;
-      jfox.rememberWord('all\ns@1\nnew', { at: now, hits: [] });
-      assert.deepEqual([...jfox.words.keys()], ['all\ns@1\nyounger', 'all\ns@1\nnew']);
-    } finally {
-      jfox.close();
-      await removeFolder(directory);
-    }
+    const lists = new LiveLists(() => now);
+    const open = (id) => lists.open(id, { source: 's', word: id, page: async () => ({ items: [], next: null }) });
+    const old = open('old');
+    lists.show(['old'], ['JFX-101']);
+    now += WORD_TTL_MS / 2;
+    open('younger');
+    assert.equal(open('old'), old);
+    now += WORD_TTL_MS / 2;
+    assert.equal(lists.known('old'), undefined);
+    assert.deepEqual(lists.orderOf(['old']), []);
+    open('new');
+    assert.equal(lists.size, 2);
   });
 
   test('a candidate kept drops the expired ones; an inspection recorded drops those past their hour', () => {

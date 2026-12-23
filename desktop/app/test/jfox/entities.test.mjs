@@ -46,10 +46,36 @@ describe('names on one page', () => {
     const expected = [['one', '/cn/actresses/hanako-yamada'], ['two', '/models/h1/']];
     for (const name of ['山田花子', 'Hanako Yamada', 'hanako  yamada', '山田　花子', 'Hanako Yamada (花子)']) assert.deepEqual(targets(store, name), expected, name);
     assert.deepEqual(store.groups(), [{ kind: 'person', names: ['山田花子', 'Hanako Yamada'] }]);
-    assert.deepEqual([...store.aliasesOf('person', 'Hanako Yamada')].sort(), ['hanakoyamada', '山田花子']);
     assert.equal(store.shown('person', '山田花子', 'en'), 'Hanako Yamada');
     assert.equal(store.shown('person', 'Hanako Yamada', 'zh-CN'), '山田花子');
     assert.equal(store.shown('person', 'Hanako Yamada', 'es'), 'Hanako Yamada');
+  });
+
+  test('a page has an address in each language of its site; it is asked in that of the interface', () => {
+    const store = new EntityStore(file);
+    const ask = (known, name, language) => known.resolveTargets('person', name, sources, language).map((entry) => entry.category);
+    store.recordTaxonomyBatch([page('山田花子', 'one', '/cn/actresses/hanako-yamada'), page('山田花子', 'two', '/models/h1/')]);
+    for (const language of ['zh-CN', 'en', 'es', undefined]) assert.deepEqual(ask(store, '山田花子', language), ['/cn/actresses/hanako-yamada', '/models/h1/'], language);
+
+    store.recordTaxonomyBatch([page('Hanako Yamada', 'one', '/en/actresses/hanako-yamada'), page('山田花子', 'one', '/ja/actresses/hanako-yamada')]);
+    for (const known of [store, new EntityStore(file)]) {
+      for (const name of ['山田花子', 'Hanako Yamada']) {
+        assert.deepEqual(ask(known, name, 'en'), ['/en/actresses/hanako-yamada', '/models/h1/'], name);
+        assert.deepEqual(ask(known, name, 'zh-CN'), ['/cn/actresses/hanako-yamada', '/models/h1/'], name);
+        // Sources have no Spanish: they are asked for what is written in Japanese.
+        assert.deepEqual(ask(known, name, 'es'), ['/ja/actresses/hanako-yamada', '/models/h1/'], name);
+      }
+    }
+
+    // Not there in English: the others stay. Gone in all of them: nothing to ask until it is shown again.
+    store.gone('person', 'one', '/en/actresses/hanako-yamada');
+    assert.deepEqual(ask(store, 'Hanako Yamada', 'en'), ['/cn/actresses/hanako-yamada', '/models/h1/']);
+    store.gone('person', 'one', '/cn/actresses/hanako-yamada');
+    store.gone('person', 'one', '/ja/actresses/hanako-yamada');
+    assert.deepEqual(ask(store, 'Hanako Yamada', 'en'), ['/models/h1/']);
+    assert.ok(same(store, '山田花子', 'Hanako Yamada'));
+    store.recordTaxonomyBatch([page('Hanako Yamada', 'one', '/en/actresses/hanako-yamada')]);
+    assert.deepEqual(ask(store, '山田花子', 'zh-CN'), ['/en/actresses/hanako-yamada', '/models/h1/']);
   });
 
   test('an address that spells a name says one more, whatever comes before it', () => {
@@ -282,7 +308,15 @@ describe('one spelling, several people', () => {
       page('Hanako Yamada', 'two', '/en/actresses/b1'),
     ]);
     assert.equal(same(store, '山田花子', '山田華子'), false);
-    assert.deepEqual(targets(store, 'Hanako Yamada'), [['one', '/en/actresses/a1'], ['two', '/en/actresses/b1']].map(([key, address]) => [key, address.replace('/en', '/cn')]));
+    assert.deepEqual(targets(store, 'Hanako Yamada'), [['one', '/cn/actresses/a1'], ['two', '/cn/actresses/b1']]);
+  });
+
+  test('nor does a source that has only that name, and no page, for a film of each', () => {
+    const store = new EntityStore(file);
+    ['山田花子', '山田華子'].forEach((name, index) => say(store, `JFX-21${index}`, [name, own(name)], 'Hanako Yamada'));
+    assert.equal(same(store, '山田花子', '山田華子'), false);
+    for (const name of ['山田花子', '山田華子']) assert.deepEqual(targets(store, name), [['one', own(name)]], name);
+    assert.equal(same(store, 'Hanako Yamada', '山田花子') || same(store, 'Hanako Yamada', '山田華子'), false);
   });
 
   test('a single word on several pages of a source is nobody in particular, and all of them are asked', () => {
@@ -316,7 +350,7 @@ describe('one spelling, several people', () => {
     for (const name of ['山田花子', 'Hanako Yamada']) assert.deepEqual(targets(store, name), [['one', '/cn/actresses/a1']], name);
 
     // The page is gone: the other one is hers after all.
-    store.gone('person', 'one', '/en/actresses/a1');
+    for (const language of ['cn', 'en']) store.gone('person', 'one', `/${language}/actresses/a1`);
     assert.deepEqual(targets(store, 'Hanako Yamada'), [['one', '/en/actresses/a2']]);
   });
 });

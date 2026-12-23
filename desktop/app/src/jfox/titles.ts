@@ -723,7 +723,7 @@ export class TitleStore {
   /** Works that have fetched detail metadata in upstream's catalog. */
   detailedWorks(): Array<{ readonly source: string; readonly workId: string; readonly titleId: string }> {
     return this.store
-      .all('SELECT source, work_id, title_id FROM works WHERE detail_at IS NOT NULL')
+      .all('SELECT source, work_id, title_id FROM works WHERE level = 2')
       .map((row) => ({ source: String(row.source), workId: String(row.work_id), titleId: String(row.title_id) }));
   }
 

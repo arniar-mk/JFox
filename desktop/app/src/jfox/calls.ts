@@ -6,7 +6,7 @@
 // This module does not import 'electron'.
 import type { FastifyRequest } from 'fastify';
 import type { InnerCall, InnerResponse } from '../shell-hooks.js';
-import { badRequest, internal, outcomeOf, unavailable, upstreamFailure, verificationRequired, type Outcome } from './errors.js';
+import { badRequest, internal, outcomeOf, unavailable, upstreamFailure, verificationRequired, type Outcome, type UpstreamFailure } from './errors.js';
 import type { SourceInfo } from './permissions.js';
 import type { Jfox } from './service.js';
 
@@ -56,12 +56,25 @@ export async function sourceCall(jfox: Jfox, source: SourceInfo, response: Promi
     jfox.health.ok(source.key);
     return { ok: true, json: record(answer.json) };
   }
+  return { ok: false, outcome: sourceFailed(jfox, source, failure, session) };
+}
+
+type SourceFailure = Pick<UpstreamFailure, 'code' | 'causeCategory' | 'verificationId'>;
+
+/** What the failure of a source means, with its effect on health. */
+function sourceFailed(jfox: Jfox, source: SourceInfo, failure: SourceFailure, session?: string): Outcome {
   if (session && failure.verificationId) {
     jfox.sessions.setVerificationId(session, source.key, failure.verificationId, jfox.now());
   }
   const outcome = judge(outcomeOf(failure, source.browserMode && !jfox.capabilities.browserSources));
   jfox.health.failed(source.key, outcome);
-  return { ok: false, outcome };
+  return outcome;
+}
+
+/** The failure in the status of a source, in the answer to a search. */
+function statusFailure(status: Value): SourceFailure {
+  const { verificationId } = record(status.details);
+  return { code: typeof status.code === 'string' ? status.code : 'HTTP', causeCategory: 'source', ...(typeof verificationId === 'string' ? { verificationId } : {}) };
 }
 
 /**
@@ -85,13 +98,7 @@ export async function searchCall(
     const source = sources.get(String(status.source));
     if (!source) continue;
     if (status.status === 'error') {
-      const details = record(status.details);
-      if (session && typeof details.verificationId === 'string') {
-        jfox.sessions.setVerificationId(session, source.key, details.verificationId, jfox.now());
-      }
-      const outcome = judge(outcomeOf({ code: typeof status.code === 'string' ? status.code : 'HTTP', causeCategory: 'source' }, source.browserMode && !jfox.capabilities.browserSources));
-      jfox.health.failed(source.key, outcome);
-      outcomes.push(outcome);
+      outcomes.push(sourceFailed(jfox, source, statusFailure(status), session));
     } else {
       jfox.health.ok(source.key);
     }
@@ -107,6 +114,35 @@ export async function searchCall(
   // The whole call failed without per-source statuses: one outcome for the request.
   if (!statuses.length) outcomes.push(judge(outcomeOf(failure, false)));
   return { items: null, outcomes, nextCursor: null };
+}
+
+/** A page of a list of one source: what it finds for a word, a page it keeps of somebody or something, or a feed. */
+export interface ListPage {
+  /** null: the source failed. */
+  readonly items: readonly unknown[] | null;
+  /** Where the list goes on; null at its end, or when the source failed. */
+  readonly next: string | null;
+  /** What was wrong. A search can fail after it has found something. */
+  readonly failure?: { readonly code: string; readonly outcome: Outcome };
+  /** Upstream no longer knows the cursor: it keeps one for ten minutes, or until the source is set up anew. */
+  readonly lost?: true;
+}
+
+/** Reads the answer to POST /api/v1/search or GET /api/v1/works for one source, with its effect on health. `cursor`: the one it was asked with. */
+export function listPage(jfox: Jfox, source: SourceInfo, cursor: string, answer: InnerResponse, session?: string): ListPage {
+  const failure = upstreamFailure(answer);
+  if (cursor && failure?.code === 'BAD_REQUEST') return { items: null, next: null, lost: true };
+  if (failure) return { items: null, next: null, failure: { code: failure.code, outcome: sourceFailed(jfox, source, failure, session) } };
+  const json = record(answer.json);
+  const { nextCursor } = record(json.page);
+  const page = { items: list(json.items), next: typeof nextCursor === 'string' && nextCursor ? nextCursor : null };
+  const status = list(json.sources).map(record).find((row) => row.status === 'error');
+  if (status) {
+    const cut = statusFailure(status);
+    return { ...page, failure: { code: cut.code, outcome: sourceFailed(jfox, source, cut, session) } };
+  }
+  jfox.health.ok(source.key);
+  return page;
 }
 
 /** Nothing succeeded: needs-verification when any source asked for it, else unavailable. */
@@ -146,4 +182,68 @@ export async function inBatches<T, R>(items: readonly T[], limit: number, work: 
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
   return results;
+}
+
+/** Whether the source worked the last time it was asked. */
+export function isHealthy(jfox: Jfox, source: string): boolean {
+  const health = jfox.health.get(source)?.health;
+  return health !== 'error' && health !== 'needs-verification';
+}
+
+/** How long a request still waits for the slower sources: when it has enough to answer with, and when it has something. */
+const ENOUGH_MS = 1_500;
+const SOMETHING_MS = 5_000;
+export type Gathered = 'nothing' | 'something' | 'enough';
+/** Tells until when the rest is worth waiting for. */
+export type Patience<T> = (open: ReadonlySet<T>) => number;
+
+/**
+ * As long as there is nothing, until `deadline`. After that nobody waits long, least of all
+ * for a source that did not work the last time either.
+ */
+export function patience<T extends { readonly source: string }>(jfox: Jfox, deadline: number, gathered: (open: ReadonlySet<T>) => Gathered): Patience<T> {
+  let something: number | undefined;
+  let enough: number | undefined;
+  return (open) => {
+    const state = gathered(open);
+    if (state === 'nothing') return deadline;
+    const now = jfox.now();
+    something ??= now;
+    if (state === 'enough') enough ??= now;
+    if (enough !== undefined) return Math.min(deadline, enough + ENOUGH_MS);
+    return Math.min(deadline, something + ([...open].some(({ source }) => isHealthy(jfox, source)) ? SOMETHING_MS : ENOUGH_MS));
+  };
+}
+
+/** How many calls of one request one source gets at a time. It works on six at once, and there are other requests. */
+const AT_ONCE = 4;
+
+/**
+ * Does `work`, which never fails, for all of these at once, for those of one source a few at
+ * a time. How long that is worth waiting for is asked again whenever one is done. What is not
+ * done by then goes on by itself, but nothing more is begun: `work` can ask whether it is over.
+ */
+export async function together<T extends { readonly source: string }>(
+  items: readonly T[],
+  work: (item: T, isOver: () => boolean) => Promise<unknown>,
+  patient: Patience<T>,
+  now: () => number,
+): Promise<void> {
+  const open = new Set(items);
+  let over = false;
+  let done = () => {};
+  for (const source of new Set(items.map((item) => item.source))) {
+    void inBatches(items.filter((item) => item.source === source), AT_ONCE, async (item) => {
+      if (over) return;
+      await work(item, () => over);
+      open.delete(item);
+      done();
+    });
+  }
+  while (open.size && !over) {
+    const next = new Promise<true>((resolve) => {
+      done = () => resolve(true);
+    });
+    over = (await until(next, patient(open), now)) === undefined;
+  }
 }
