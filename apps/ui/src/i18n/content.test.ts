@@ -5,7 +5,6 @@ import { setNames } from '../data/names';
 import {
   editionLabel,
   followLabel,
-  genreLabel,
   hasJapaneseKana,
   isJapaneseTitle,
   isLikelyChineseText,
@@ -51,7 +50,7 @@ describe('toSimplified', () => {
         const character = decoder.decode(new Uint8Array([pair >> 8, pair & 0xff]));
         if ((pair & 0xff) < (first & 0xff) || !/^\p{Script=Han}$/u.test(character)) continue;
         const simplified = toSimplified(character);
-        if (foldName('person', simplified) !== foldName('person', character)) others.push(character + simplified);
+        if (foldName('series', simplified) !== foldName('series', character)) others.push(character + simplified);
       }
     }
     expect(others).toEqual([]);
@@ -76,7 +75,7 @@ describe('editionLabel and qualityLabel', () => {
   });
 });
 
-describe('shelfTitle and genreLabel', () => {
+describe('shelfTitle', () => {
   it('localizes canonical feed shelves', () => {
     expect(inEach(() => shelfTitle('feed:chinese', '中文字幕'))).toEqual([
       '中文字幕',
@@ -86,29 +85,6 @@ describe('shelfTitle and genreLabel', () => {
     expect(inEach(() => shelfTitle('feed:uncensored', '无码精选'))[1]).toBe('Uncensored picks');
     // A shelf of one category has the name of its genre.
     expect(inEach(() => shelfTitle('category:uniform', '制服誘惑'))).toEqual(['制服诱惑', 'Uniform', 'Uniforme']);
-  });
-
-  it('localizes Traditional, Simplified, and English genre tags', () => {
-    expect(genreLabel('絲襪美腿', 'zh-CN')).toBe('丝袜美腿');
-    expect(genreLabel('絲襪美腿', 'en')).toBe('Stockings & Legs');
-    expect(genreLabel('絲襪美腿', 'es')).toBe('Medias y piernas');
-    expect(genreLabel('Big Tits', 'zh-CN')).toBe('巨乳');
-    expect(genreLabel('Big Tits', 'es')).toBe('Pechos grandes');
-    expect(genreLabel('Solowork', 'zh-CN')).toBe('单体作品');
-    expect(genreLabel('Solowork', 'es')).toBe('En solitario');
-    expect(genreLabel('未知自定分类', 'en')).toBe('未知自定分类');
-    expect(genreLabel('未知自訂分類', 'zh-CN')).toBe('未知自订分类');
-  });
-
-  it('knows a genre in the characters of Hong Kong and Taiwan', () => {
-    for (const to of ['t', 'hk', 'tw', 'twp'] as const) {
-      const convert = Converter({ from: 'cn', to });
-      for (const { 'zh-CN': label } of genreRows) {
-        // As a phrase, where the words may differ too, and character by character.
-        for (const written of [convert(label), [...label].map((character) => convert(character)).join('')])
-          expect(genreConcept(written), `${label} in ${to}: ${written}`).toBe(genreConcept(label));
-      }
-    }
   });
 });
 
@@ -131,11 +107,40 @@ describe('followLabel', () => {
     expect(inEach(() => followLabel('person', 'さとう麗羅'))[0]).toBe('さとう麗羅');
   });
 
-  it('shows a genre by the table, and each label of one that has several as itself', () => {
-    expect(inEach(() => followLabel('genre', '制服誘惑'))).toEqual(['制服诱惑', 'Uniform', 'Uniforme']);
-    expect(inEach(() => followLabel('genre', 'uniform'))).toEqual(['制服诱惑', 'Uniform', 'Uniforme']);
-    expect(inEach(() => followLabel('genre', '百合'))).toEqual(['百合', 'Girls Love', 'Lésbico']);
-    expect(inEach(() => followLabel('genre', '未知自訂分類'))[0]).toBe('未知自订分类');
+  it('never shows somebody under the name of somebody else', () => {
+    expect(inEach(() => followLabel('person', '山田憐'))[0]).toBe('山田憐');
+    expect(inEach(() => followLabel('director', '山田裏'))[0]).toBe('山田裏');
+    expect(inEach(() => followLabel('series', '裏系列'))[0]).toBe('里系列');
+  });
+
+  it('shows a genre by one word, whichever a source has for it', () => {
+    for (const name of ['制服誘惑', '制服诱惑', 'uniform', 'Uniforme'])
+      expect(inEach(() => followLabel('genre', name))).toEqual(['制服诱惑', 'Uniform', 'Uniforme']);
+    for (const name of ['百合', '女同', 'Girls Love', 'Lesbian'])
+      expect(inEach(() => followLabel('genre', name))).toEqual(['女同', 'Lesbian', 'Lésbico']);
+    expect(inEach(() => followLabel('genre', '絲襪美腿'))).toEqual([
+      '丝袜美腿',
+      'Stockings & Legs',
+      'Medias y piernas',
+    ]);
+    expect(inEach(() => followLabel('genre', '中出ｼ'))[0]).toBe('中出');
+    expect(inEach(() => followLabel('genre', '人妻･主婦'))[1]).toBe('Married Woman');
+    expect(inEach(() => followLabel('genre', '未知自訂分類'))).toEqual([
+      '未知自订分类',
+      '未知自訂分類',
+      '未知自訂分類',
+    ]);
+  });
+
+  it('knows a genre in the characters of Hong Kong and Taiwan', () => {
+    for (const to of ['t', 'hk', 'tw', 'twp'] as const) {
+      const convert = Converter({ from: 'cn', to });
+      for (const { 'zh-CN': label } of genreRows) {
+        // As a phrase, where the words may differ too, and character by character.
+        for (const written of [convert(label), [...label].map((character) => convert(character)).join('')])
+          expect(genreConcept(written), `${label} in ${to}: ${written}`).toBe(genreConcept(label));
+      }
+    }
   });
 
   it('shows a genre the table does not know by the names the sources have for it', () => {
@@ -162,10 +167,5 @@ describe('localizeContentText', () => {
     expect(isJapaneseTitle('MIDA-903 夫が直接レンタルした高身長人妻')).toBe(true);
     expect(isLikelyChineseText('MIDA-903 丈夫直接出租：身高173cm，身材高挑、容貌姣好、四肢修长的名人妻子NTR')).toBe(true);
     expect(isLikelyChineseText('SSIS-001 密室')).toBe(false);
-  });
-
-  it('normalizes NFKC half-width katakana genres', () => {
-    expect(genreLabel('中出ｼ', 'zh-CN')).toBe('中出');
-    expect(genreLabel('人妻･主婦', 'en')).toBe('Married Woman');
   });
 });

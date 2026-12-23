@@ -1,4 +1,4 @@
-import { genreLabel as knownGenre } from '@jfox/names';
+import { foldName } from '@jfox/names';
 import { Converter } from 'opencc-js/t2cn';
 import { nameOf } from '../data/names';
 import type { FollowKind } from '../data/types';
@@ -84,13 +84,6 @@ export function shelfTitle(id: string, fallback: string): string {
   return SHELF_TITLES[id]?.[getLocale()] ?? followLabel('genre', fallback);
 }
 
-/** Localizes a genre label by the table of @jfox/names; one it does not know stays as the source wrote it. */
-export function genreLabel(raw: string, locale: Locale = getLocale()): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return raw;
-  return knownGenre(trimmed, locale) ?? (locale === 'zh-CN' ? toSimplified(trimmed) : raw);
-}
-
 /** Converts Traditional Chinese metadata text to Simplified in `zh-CN` mode without touching Japanese kana. */
 export function localizeContentText(text: string, locale: Locale = getLocale()): string {
   if (!text) return text;
@@ -100,12 +93,14 @@ export function localizeContentText(text: string, locale: Locale = getLocale()):
 
 /**
  * The name of a person, series, director, studio or genre as it is shown: the
- * one in the interface's language where the sources have one, in Simplified
- * characters for a reader of Chinese. The one way such a name reaches the
- * screen; what is compared, linked to and followed is in data/names.ts.
+ * one in the interface's language where the sources have one or, for a genre,
+ * the table of @jfox/names has it, in Simplified characters for a reader of
+ * Chinese. The one way such a name reaches the screen; what is compared,
+ * linked to and followed is in data/names.ts.
  */
 export function followLabel(kind: FollowKind, name: string): string {
   const shown = nameOf(kind, name);
-  // A translated genre is not looked up again: the word may stand for another one in the table.
-  return kind === 'genre' && shown === name ? genreLabel(name) : localizeContentText(shown);
+  const localized = localizeContentText(shown);
+  // In Simplified characters 山田憐 is 山田怜, who is somebody else.
+  return foldName(kind, localized) === foldName(kind, shown) ? localized : shown;
 }

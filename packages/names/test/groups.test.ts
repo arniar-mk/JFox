@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createNameIndex, groupKey, type NameGroup } from '../src';
+import { createNameIndex, genreConcept, groupKey, type NameGroup } from '../src';
 
 const groups: NameGroup[] = [
   { kind: 'person', names: ['山田花子', 'Hanako Yamada', '山田はな'] },
   { kind: 'studio', names: ['Studio One', '片商一'] },
   { kind: 'genre', names: ['Straw Hats', '草帽'] },
-  { kind: 'genre', names: ['Uniform', '统一服装'] },
+  { kind: 'genre', names: ['Dress Code', 'Uniform', '统一服装'] },
 ];
 
 describe('createNameIndex', () => {
@@ -59,9 +59,30 @@ describe('createNameIndex', () => {
     // A label the table does not know, on the page of one it does.
     expect(index.key('genre', '统一服装')).toBe(index.key('genre', '制服诱惑'));
     expect(index.shown('genre', '统一服装', 'en')).toBe('Uniform');
-    // Two labels of one genre keep their own words.
-    expect(index.key('genre', '泳装')).toBe(index.key('genre', '水着'));
-    expect(index.shown('genre', '泳装', 'zh-CN')).toBe('泳装');
+  });
+
+  it('shows a genre of the table by the table', () => {
+    for (const label of ['泳装', '水着']) expect(index.shown('genre', label, 'zh-CN')).toBe('泳装');
+    // Whatever a page puts with it.
+    const mixed = createNameIndex([{ kind: 'genre', names: ['Uniform', 'Swimsuit'] }]);
+    expect(mixed.shown('genre', 'Swimsuit', 'en')).toBe('Swimsuit');
+  });
+
+  it('knows a whole label before the name in front of its brackets', () => {
+    const labels = createNameIndex([
+      { kind: 'person', names: ['佐藤', 'Sato'] },
+      { kind: 'person', names: ['佐藤 (はな)', 'Hana Sato'] },
+    ]);
+    expect(labels.shown('person', '佐藤（はな）', 'en')).toBe('Hana Sato');
+    expect(labels.shown('person', '佐藤 (花)', 'en')).toBe('Sato');
+  });
+
+  it('leaves a name that two groups have with the first', () => {
+    const twice = createNameIndex([
+      { kind: 'person', names: ['山田花子', 'Hana'] },
+      { kind: 'person', names: ['佐藤花', 'Hana'] },
+    ]);
+    expect(twice.names('person', 'Hana')).toEqual(['山田花子', 'Hana']);
   });
 });
 
@@ -69,5 +90,9 @@ describe('groupKey', () => {
   it('does not depend on the order', () => {
     expect(groupKey('person', ['b', 'a', ''])).toBe(groupKey('person', ['a', 'b']));
     expect(groupKey('person', [])).toBe('');
+  });
+
+  it('is the key of the table for a genre the table knows', () => {
+    expect(groupKey('genre', ['dresscode', '统一服装', '制服诱惑'])).toBe(genreConcept('Uniform'));
   });
 });

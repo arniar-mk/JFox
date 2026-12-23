@@ -1,5 +1,6 @@
-import { cleanName, foldName, nameParts } from './fold';
+import { cleanName, foldName } from './fold';
 import { genreConcept } from './genres';
+import { nameParts } from './parts';
 import { shownName } from './shown';
 import type { NameGroup, NameKind } from './types';
 
@@ -67,7 +68,7 @@ export function createNameIndex(groups: readonly NameGroup[]): NameIndex {
     },
     shown(kind, name, language) {
       const names = find(kind, name)?.names ?? [name];
-      // The table may have several labels for one genre: this one's own comes first.
+      // What the table knows is shown by the table, whatever else a page calls it.
       return shownName(kind, kind === 'genre' && genreConcept(name) !== null ? [name] : names, language);
     },
   };
