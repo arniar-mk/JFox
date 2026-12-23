@@ -7,7 +7,7 @@ import { Skeleton } from '../../components/Skeleton';
 import { TitleLink } from '../../components/TitleLink';
 import type { SubtitleHit } from '../../data/types';
 import { t } from '../../i18n';
-import { formatCount, titleDisplayLang, titleName } from '../../i18n/format';
+import { countText, formatCount, titleDisplayLang, titleName } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import type { AsyncState } from '../../lib/hooks';
 import { href } from '../../lib/routes';
@@ -92,7 +92,7 @@ function Group({ group }: { group: LineGroup }) {
           </span>
           {lead && <span className={cx(styles.code, 'num')}>{lead}</span>}
         </span>
-        <span className={cx(styles.count, 'num')}>{t('find.lines.count', { n: formatCount(hits.length) })}</span>
+        <span className={cx(styles.count, 'num')}>{countText('find.lines.count', hits.length)}</span>
       </TitleLink>
       <div className={styles.lines}>
         <LineList labelledBy={headingId}>

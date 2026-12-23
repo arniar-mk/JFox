@@ -1,5 +1,6 @@
 import { createNameIndex, type NameGroup, type NameIndex } from '@jfox/names';
 import { getLocale } from '../i18n';
+import type { Api } from './api';
 import type { FollowKind, FollowTarget } from './types';
 
 /*
@@ -9,8 +10,9 @@ import type { FollowKind, FollowTarget } from './types';
  *
  * One for the whole interface, like its language: names are compared far
  * below any component (what somebody follows, what a title has in common with
- * another). `App` keeps it up to date; before that, and without a backend that
- * knows groups, a name is known by its spelling and a genre by the table.
+ * another). `getNames` itself puts here what it was told, and `App` has it ask
+ * (`keepNames`); before that, and without a backend that knows groups, a name
+ * is known by its spelling and a genre by the table.
  */
 
 let groups: readonly NameGroup[] = [];
@@ -43,6 +45,25 @@ export function setNames(next: readonly NameGroup[]): void {
   keys.clear();
   version += 1;
   listeners.forEach((listener) => listener());
+}
+
+/** How long what shows names waits for the first answer, ms. */
+const FIRST_ANSWER_MS = 1000;
+
+/**
+ * Has `api` ask for the names, and again whenever they change, until the
+ * returned function is called. `ready` is called when nothing need wait for
+ * them any longer: they are known, cannot be read, or take too long.
+ */
+export function keepNames(api: Api, ready: () => void): () => void {
+  const ask = () => void api.getNames?.().then(ready, ready);
+  const timer = setTimeout(ready, FIRST_ANSWER_MS);
+  const stop = api.watch('names', ask);
+  ask();
+  return () => {
+    clearTimeout(timer);
+    stop();
+  };
 }
 
 /** Changes whenever `setNames` brought something new: part of the key of anything computed from names. */

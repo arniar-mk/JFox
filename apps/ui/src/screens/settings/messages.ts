@@ -34,10 +34,12 @@ export const zhCN = {
 
   'settings.history': '观看历史',
   'settings.history.count': '{n} 条记录',
+  'settings.history.count.one': '1 条记录',
   'settings.history.empty': '没有记录',
   'settings.history.clear': '清除观看历史',
   'settings.history.confirm': '清除观看历史？',
   'settings.history.confirm.detail': '{n} 条观看记录和播放进度会被清除，不能恢复。',
+  'settings.history.confirm.detail.one': '1 条观看记录和播放进度会被清除，不能恢复。',
   'settings.history.done': '已清除观看历史',
 
   'settings.subtitles': '字幕与语言',
@@ -128,11 +130,14 @@ export const en: ScreenMessages<typeof zhCN> = {
 
   'settings.history': 'Watch history',
   'settings.history.count': '{n} entries',
+  'settings.history.count.one': '1 entry',
   'settings.history.empty': 'Nothing recorded',
   'settings.history.clear': 'Clear watch history',
   'settings.history.confirm': 'Clear watch history?',
   'settings.history.confirm.detail':
     '{n} history entries and their playback positions will be removed. This cannot be undone.',
+  'settings.history.confirm.detail.one':
+    '1 history entry and its playback position will be removed. This cannot be undone.',
   'settings.history.done': 'Watch history cleared',
 
   'settings.subtitles': 'Subtitles and language',
@@ -220,11 +225,14 @@ export const es: ScreenMessages<typeof zhCN> = {
 
   'settings.history': 'Historial de reproducción',
   'settings.history.count': '{n} entradas',
+  'settings.history.count.one': '1 entrada',
   'settings.history.empty': 'Sin registros',
   'settings.history.clear': 'Borrar historial',
   'settings.history.confirm': '¿Borrar historial de reproducción?',
   'settings.history.confirm.detail':
     'Se eliminarán {n} entradas del historial y sus posiciones. Esta acción no se puede deshacer.',
+  'settings.history.confirm.detail.one':
+    'Se eliminará 1 entrada del historial y su posición. Esta acción no se puede deshacer.',
   'settings.history.done': 'Historial de reproducción borrado',
 
   'settings.subtitles': 'Subtítulos e idioma',

@@ -14,7 +14,7 @@ import { Toggle } from '../../components/Toggle';
 import { useApi, useApiMode, useWatched } from '../../data/ApiContext';
 import { Icon } from '../../design/icons';
 import { offeredLocales, t, type Locale } from '../../i18n';
-import { formatCount, formatDate, languageName } from '../../i18n/format';
+import { countText, formatCount, formatDate, languageName } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { writeDemoFlag } from '../../lib/apiMode';
 import { useAsync } from '../../lib/hooks';
@@ -197,7 +197,7 @@ function PrivacyGroup() {
           title={t('settings.history')}
           detail={
             <span className="num">
-              {history > 0 ? t('settings.history.count', { n: formatCount(history) }) : t('settings.history.empty')}
+              {history > 0 ? countText('settings.history.count', history) : t('settings.history.empty')}
             </span>
           }
           trailing={
@@ -242,7 +242,7 @@ function PrivacyGroup() {
           </>
         }
       >
-        <p className={styles.confirm}>{t('settings.history.confirm.detail', { n: formatCount(history) })}</p>
+        <p className={styles.confirm}>{countText('settings.history.confirm.detail', history)}</p>
       </Dialog>
     </Group>
   );

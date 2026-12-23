@@ -4,9 +4,11 @@ import { en } from './en';
 import { interpolate, setLocale, t, tKind } from './index';
 import { zhCN } from './zh-CN';
 import {
+  countText,
   describeReason,
   describeToken,
   describeVariant,
+  followText,
   formatAgo,
   formatBytes,
   formatClock,
@@ -19,6 +21,7 @@ import {
   formatNames,
   formatOffset,
   formatRuntime,
+  formatTitleCount,
   formatTitleRef,
   languageName,
   localized,
@@ -49,6 +52,20 @@ describe('numbers, dates and times', () => {
     expect(formatBytes(46 * 1024 * 1024)).toBe('46 MB');
     expect(formatBytes(1536)).toBe('1.5 KB');
     expect(formatBytes(900)).toBe('900 B');
+  });
+
+  it('words one of something as one', () => {
+    try {
+      const said = () => [0, 1, 1024].map((n) => countText('find.lines.count', n));
+      expect(said()).toEqual(['0 句', '1 句', '1,024 句']);
+      setLocale('en');
+      expect(said()).toEqual(['0 lines', '1 line', '1,024 lines']);
+      expect([1, 2].map(formatTitleCount)).toEqual(['1 title', '2 titles']);
+      setLocale('es');
+      expect(said()).toEqual(['0 líneas', '1 línea', '1,024 líneas']);
+    } finally {
+      setLocale('zh-CN');
+    }
   });
 
   it('formats clock readings with hours', () => {
@@ -245,9 +262,37 @@ describe('a name in a sentence', () => {
     expect(describeReason({ kind: 'sharedGenres', ref, genres: ['uniform', '制服诱惑'] })).toBe(
       '和 JFX-204 同样是制服诱惑题材',
     );
-    // Two genres, one word for both.
+  });
+
+  it('stands apart from Chinese characters where it has Latin letters or digits', () => {
+    expect(describeReason({ kind: 'followedPerson', name: 'Hanako Yamada' })).toBe('你关注了 Hanako Yamada');
+    expect(describeReason({ kind: 'sameDirector', name: 'Director A' })).toBe('同样是 Director A 的作品');
+    expect(describeReason({ kind: 'sameDirector', name: '导演 A' })).toBe('同样是导演 A 的作品');
+    expect(describeReason({ kind: 'sameGenres', genres: ['Test Genre', '都市'] })).toBe('同样是 Test Genre、都市题材');
+    expect(describeReason({ kind: 'sameStudio', name: 'Studio One', source: { ref, signal: 'favourite' } })).toBe(
+      '和你收藏的 JFX-204 同样出自 Studio One',
+    );
+    expect(followText('title.followed', { kind: 'person', name: 'Hanako Yamada' })).toBe('已关注 Hanako Yamada');
+    expect(followText('title.followed', { kind: 'person', name: '山田花子' })).toBe('已关注山田花子');
+    setLocale('en');
+    expect(followText('title.followed', { kind: 'person', name: 'Hanako Yamada' })).toBe('Followed Hanako Yamada');
+  });
+
+  it('has an “a” before it in Spanish when it is somebody, and none when it is something', () => {
     setLocale('es');
-    expect(formatNames('genre', ['老师', '女教师'])).toBe('Profesora');
+    for (const kind of ['person', 'director'] as const) {
+      expect(followText('title.follow', { kind, name: 'Hanako Yamada' })).toBe('Seguir a Hanako Yamada');
+      expect(followText('library.unfollow', { kind, name: 'Hanako Yamada' })).toBe('Dejar de seguir a Hanako Yamada');
+    }
+    for (const kind of ['series', 'studio', 'genre'] as const) {
+      expect(followText('title.follow', { kind, name: 'Test One' })).toBe('Seguir Test One');
+      expect(followText('library.unfollow', { kind, name: 'Test One' })).toBe('Dejar de seguir Test One');
+      expect(followText('find.following', { kind, name: 'Test One' })).toBe('Siguiendo Test One');
+    }
+    expect(describeReason({ kind: 'followedDirector', name: 'Director A' })).toBe('Sigues a Director A');
+    for (const kind of ['followedSeries', 'followedStudio', 'followedGenre'] as const) {
+      expect(describeReason({ kind, name: 'Test One' })).toBe('Sigues Test One');
+    }
   });
 
   it('labels a filter the same way', () => {
@@ -325,7 +370,7 @@ describe('a second language', () => {
     } finally {
       setLocale('zh-CN');
     }
-    expect(describeToken({ type: 'genre', value: '絲襪美腿' })).toBe('类型：丝袜美腿');
+    expect(describeToken({ type: 'genre', value: '絲襪美腿' })).toBe('题材：丝袜美腿');
     expect(t('nav.home')).toBe('首页');
   });
 });
@@ -334,7 +379,7 @@ describe('describeToken', () => {
   it('labels every filter token', () => {
     expect(describeToken({ type: 'releasedFrom', year: 2024 })).toBe('发行：2024 年以后');
     expect(describeToken({ type: 'releasedUntil', year: 2023 })).toBe('发行：2023 年以前');
-    expect(describeToken({ type: 'genre', value: '剧情' })).toBe('类型：剧情');
+    expect(describeToken({ type: 'genre', value: '剧情' })).toBe('题材：剧情');
     expect(describeToken({ type: 'subtitleLanguage', value: 'zh' })).toBe('字幕：中文');
     expect(describeToken({ type: 'hasSubtitles' })).toBe('字幕：有');
     expect(describeToken({ type: 'dialogue', level: 'high' })).toBe('对白占比：较高');

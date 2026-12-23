@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { getFixtureCatalog } from '../../data/fixtures/catalog';
 import { buildStreams } from '../../data/fixtures/system';
 import { buildUserSeed } from '../../data/fixtures/userSeed';
+import { setNames } from '../../data/names';
 import type { Stream, TitleDetail } from '../../data/types';
 import { EMPTY_USER_STATE, type Progress, type UserState } from '../../state/userStore';
 import {
   alignmentOf,
   bandFacts,
+  creditNames,
   hasCredits,
   hasFacts,
   inPhrase,
@@ -255,6 +257,36 @@ describe('wording', () => {
     expect(hasFacts(detail('ani-hoshikuzu'))).toBe(false);
     expect(hasFacts(detail('JFX-204'))).toBe(true);
     expect(hasFacts(detail('ani-yoru-no-eki'))).toBe(true);
+  });
+});
+
+describe('the names in a title’s credits', () => {
+  it('are more once another name of anybody or anything in them is known, and of nobody else', () => {
+    const title: TitleDetail = {
+      ...detail('JFX-204'),
+      cast: ['山田花子', '佐藤'],
+      series: '系列一',
+      studio: '片商一',
+      director: null,
+      genres: ['剧情'],
+    };
+    const before = JSON.stringify(creditNames(title));
+    try {
+      for (const names of [
+        { kind: 'person', names: ['佐藤', 'Sato'] },
+        { kind: 'series', names: ['系列一', 'Series One'] },
+        { kind: 'studio', names: ['片商一', 'Studio One'] },
+        { kind: 'genre', names: ['剧情', 'Drama Test'] },
+      ] as const) {
+        setNames([names]);
+        expect(creditNames(title).flat(), names.kind).toEqual(expect.arrayContaining([...names.names]));
+        expect(JSON.stringify(creditNames(title)), names.kind).not.toBe(before);
+      }
+      setNames([{ kind: 'person', names: ['演员甲', 'Performer A'] }]);
+      expect(JSON.stringify(creditNames(title))).toBe(before);
+    } finally {
+      setNames([]);
+    }
   });
 });
 

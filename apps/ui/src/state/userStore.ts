@@ -293,6 +293,24 @@ export const selectFollows = (state: UserState, kind?: ContentKind): readonly Fo
     followKey,
   );
 
+/** A name somebody is followed under, and its place in the store's `follows`. */
+export interface FollowPlace {
+  readonly follow: FollowTarget;
+  readonly index: number;
+}
+
+/** Every name a follow is saved under, in the order of their places. */
+export const followPlaces = (follows: readonly FollowTarget[], target: FollowTarget): FollowPlace[] =>
+  follows.flatMap((follow, index) => (sameFollow(follow, target) ? [{ follow, index }] : []));
+
+/** Unfollows somebody. What it returns takes that back: every name of them is where it was. */
+export function unfollow(store: UserStore, target: FollowTarget): () => void {
+  const places = followPlaces(store.getState().follows, target);
+  store.setFollowing(target, false);
+  // From the first place to the last, so that each name finds those before it back already.
+  return () => places.forEach(({ follow, index }) => store.restoreFollow(follow, index));
+}
+
 export const getProgress = (state: UserState, ref: PlayableRef): Progress | null =>
   state.progress[playableKey(ref)] ?? null;
 

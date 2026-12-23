@@ -4,21 +4,20 @@ import { EmptyState } from '../../components/EmptyState';
 import { MenuButton } from '../../components/Menu';
 import { Skeleton } from '../../components/Skeleton';
 import { Tabs } from '../../components/Tabs';
-import { useToast } from '../../components/Toast';
 import { Token } from '../../components/Token';
+import { useSetFollowing } from '../../components/useSetFollowing';
 import { useApi, useWatched } from '../../data/ApiContext';
 import type { ContentKind, FilterToken, SearchFacets, TitleSearchResult } from '../../data/types';
 import { Icon } from '../../design/icons';
 import { t, tKind } from '../../i18n';
-import { followLabel } from '../../i18n/content';
-import { describeToken, formatCount } from '../../i18n/format';
+import { countText, describeToken, followText } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { useAsync, useStable, type AsyncState } from '../../lib/hooks';
 import { useKept } from '../../lib/kept';
 import { navigate, useRoute } from '../../lib/navigation';
 import { useCapabilities, useContentKind } from '../../shell/CatalogContext';
 import { Page } from '../../shell/Page';
-import { useUserState, useUserStore } from '../../state/UserStoreContext';
+import { useUserState } from '../../state/UserStoreContext';
 import { isFollowing } from '../../state/userStore';
 import styles from './FindScreen.module.css';
 import { FilterBar } from './FilterBar';
@@ -33,6 +32,7 @@ import {
   kindInEffect,
   mentionsSubtitleConditions,
   mentionsSubtitles,
+  namesIn,
   offeredTokens,
   readRequest,
   requestHref,
@@ -114,9 +114,8 @@ function handOverFocus(next: () => Element | null | undefined) {
  */
 export default function FindScreen() {
   const api = useApi();
-  const userStore = useUserStore();
   const userState = useUserState();
-  const toast = useToast();
+  const setFollowing = useSetFollowing();
   const { query } = useRoute();
   const { kind, kinds } = useContentKind();
   /*
@@ -153,6 +152,8 @@ export default function FindScreen() {
   // The same list until what it says changes: switching tabs or the order does not search again.
   const tokens = useStable(request.tokens && offeredTokens(request.tokens, kinds, kindWord, library));
   const known = tokens ?? [];
+  // What the searches ask with: another once more is known about a name in it, and then they ask again.
+  const asked = useStable({ tokens, names: namesIn(known) });
   const wording = kindInEffect(known, kind);
   const facets = useAsync(
     async () => (api.getSearchFacets ? api.getSearchFacets(wording) : EMPTY_FACETS),
@@ -168,9 +169,10 @@ export default function FindScreen() {
   const [pages, setPages] = useKept(`find.pages.${searchKey}`, () => 1);
   const [titlesLeft, keepTitles] = useKept<TitleSearchResult | null>(`find.titles.${searchKey}`, () => null);
   const titleSearch = useAsync(async () => {
+    const { tokens } = asked;
     if (tokens === null) return null;
     return { of: searchKey, result: await api.searchTitles({ tokens, kind, sort, limit: pages * PAGE_SIZE }) };
-  }, [api, tokens, kind, sort, pages, searchKey]);
+  }, [api, asked, kind, sort, pages, searchKey]);
   const found = titleSearch.data;
   useEffect(() => {
     if (found?.of === searchKey && found.result.titles.length > 0) keepTitles(found.result);
@@ -190,10 +192,11 @@ export default function FindScreen() {
 
   /* Lines of dialogue that contain its words, in the titles the rest of it allows. */
   const lineSearch = useAsync<Lines | null | undefined>(async () => {
+    const { tokens } = asked;
     if (tokens === null) return undefined;
     if (!library) return null;
     return searchLines(api, { keywords: keywordsOf(tokens), scope: scopeOf(tokens), kind: wording });
-  }, [api, tokens, wording, library]);
+  }, [api, asked, wording, library]);
   const lines = settled(lineSearch);
 
   const titleTotal = titles.status === 'ready' ? titles.data.total : null;
@@ -213,18 +216,16 @@ export default function FindScreen() {
       : null;
 
   /* Nothing matches all of them: how many titles match all but one, for each one. */
-  const stuck = tokens !== null && tokens.length > 1 && titleTotal === 0 && !titles.refreshing;
+  const stuck = known.length > 1 && found?.of === searchKey && found.result.total === 0;
   const without = useAsync(async () => {
+    const { tokens } = asked;
     if (!stuck || tokens === null) return undefined;
     const answers = await Promise.all(
       tokens.map((_, index) => api.searchTitles({ tokens: withoutToken(tokens, index), kind, limit: 1 })),
     );
-    return answers.map((result) => result.total);
-  }, [api, tokens, kind, stuck]);
-  const drop =
-    stuck && without.status === 'ready' && without.data && !without.refreshing
-      ? suggestDrop(known, without.data)
-      : undefined;
+    return { of: tokens, totals: answers.map((result) => result.total) };
+  }, [api, asked, kind, stuck]);
+  const drop = stuck && without.data?.of === tokens ? suggestDrop(known, without.data.totals) : undefined;
 
   // Edited tokens rewrite the text too: the search field shows it, and sending it again must not bring one back.
   const go = (next: { tokens?: readonly FilterToken[]; tab?: FindTab | null; sort?: FindSort | null }) => {
@@ -268,7 +269,7 @@ export default function FindScreen() {
     go({ tokens: withOnlySubtitled(known) });
   };
 
-  /** The words of the request a token was read from, when they are not already in its label (剧情片 for 类型：剧情). */
+  /** The words of the request a token was read from, when they are not already in its label (剧情片 for 题材：剧情). */
   const sourceOf = (token: FilterToken, label: string): string | undefined => {
     const index = answer ? answer.tokens.findIndex((read) => tokenKey(read) === tokenKey(token)) : -1;
     return index >= 0 ? sourceBeside(text.slice(...answer!.spans[index]!), label) : undefined;
@@ -402,21 +403,24 @@ export default function FindScreen() {
         {(showSubtitles || shortcuts.length > 0 || followableTokens.length > 0) && (
           <div className={styles.quick} role="group" aria-label={t('find.filter.quick')}>
             {followableTokens.map((token) => {
-              const following = isFollowing(userState, { kind: token.type, name: token.value });
-              const display = followLabel(token.type, token.value);
+              const target = { kind: token.type, name: token.value, contentKind: wording };
+              const following = isFollowing(userState, target);
               return (
                 <button
                   key={`follow:${token.type}:${token.value}`}
                   type="button"
                   aria-pressed={following}
                   className={cx(styles.followChip, following && styles.followActive)}
-                  onClick={() => {
-                    userStore.setFollowing({ kind: token.type, name: token.value, contentKind: wording }, !following);
-                    toast(t(following ? 'find.unfollowed' : 'find.followed', { name: display }));
-                  }}
+                  onClick={() =>
+                    setFollowing(
+                      target,
+                      !following,
+                      followText(following ? 'find.unfollowed' : 'find.followed', target),
+                    )
+                  }
                 >
                   <Icon name={following ? 'check' : 'plus'} size={12} />
-                  <span>{t(following ? 'find.following' : 'find.follow', { name: display })}</span>
+                  <span>{followText(following ? 'find.following' : 'find.follow', target)}</span>
                 </button>
               );
             })}
@@ -441,9 +445,7 @@ export default function FindScreen() {
           </div>
         )}
         {tab === 'lines' && lines.status === 'ready' && lines.data && lines.data.groups.length > 0 && (
-          <p className={cx(styles.summary, 'num')}>
-            {t('find.lines.summary', { n: formatCount(lines.data.groups.length) })}
-          </p>
+          <p className={cx(styles.summary, 'num')}>{countText('find.lines.summary', lines.data.groups.length)}</p>
         )}
       </div>
 

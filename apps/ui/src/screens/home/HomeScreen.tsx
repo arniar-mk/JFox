@@ -550,7 +550,9 @@ export default function HomeScreen() {
                     to={href.find('', encodeTokens([{ type: 'studio', value: studio }]))}
                     className={styles.studioTile}
                   >
-                    <span className={styles.studioName}>{followLabel('studio', studio)}</span>
+                    <span className={styles.studioName} title={followLabel('studio', studio)}>
+                      {followLabel('studio', studio)}
+                    </span>
                     <Icon name="chevronRight" size={15} className={styles.studioArrow} />
                   </Link>
                 ))}

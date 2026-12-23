@@ -25,10 +25,10 @@ import type { InnerCall, InnerResponse, ShellHooks } from '../shell-hooks.js';
 import { body, inBatches, list, nothingSucceeded, params, query, record, searchCall, segment, sourceCall, textParam, until } from './calls.js';
 import { pageOf, type EntityKind, type EntityStore } from './entities.js';
 import { badRequest, outcomeOf, upstreamFailure, type Outcome } from './errors.js';
-import { cleanName, foldName, genreConcept, genreLabel, nameParts, parseCode, shownName, type NameKind } from './libs.js';
+import { cleanName, foldName, foldTyped, genreConcept, genreLabel, nameParts, parseCode, shownName, type NameKind } from './libs.js';
 import { isName, liveSubjects, MAX_LIVE_WORDS, nameKey, readQuery, searchIndex, type Indexed, type KeyOf, type LiveSubject, type SearchRanking } from './search.js';
 import { contentKey } from './sessions.js';
-import { CURSOR_TTL_MS, WORD_TTL_MS, type ActressCursorSource, type CachedHomeShelf, type HomeCursorSource, type HomeShelvesCacheEntry, type Jfox, type ListedPerson, type LiveCategoryTarget, type PersonRow, type ScopeCursors, type SimilarCursorEntry, type SimilarTask, type WordEntry } from './service.js';
+import { CURSOR_TTL_MS, WORD_TTL_MS, type ActressCursorSource, type CachedHomeShelf, type HomeCursorSource, type HomeShelvesCacheEntry, type Jfox, type ListedPerson, type LiveCategoryTarget, type PersonRow, type PersonRows, type ScopeCursors, type SimilarCursorEntry, type SimilarTask, type WordEntry } from './service.js';
 import type { Row } from './store.js';
 import { KNOWN_STUDIOS, studioSearchPrefixes } from './studios.js';
 import type { ActressEntry, ActressListPage, ActressSort, CatalogResponse, CategoryOption, ContentKind, FacetSearchResponse, FacetsResponse, FeaturesResponse, HomeFeedChannel, HomeResponse, HomeShelfSection, HomeShelvesResponse, MoreSimilarResponse, NamesResponse, SimilarMatchHint, SimilarWireItem, SummariesResponse, TitleQuery, TitleResponse, TitleSummary, VocabularyResponse } from './types.js';
@@ -108,15 +108,11 @@ function eachOnce(jfox: Jfox, kind: EntityKind, names: Iterable<string>, languag
 /** Tells whether a person or studio has the typed text in any of its names. */
 function hasInName(jfox: Jfox, kind: EntityKind, typed: string): (name: string) => boolean {
   const text = typed.toLowerCase();
-  const folded = foldName(kind, typed);
-  return (name) => jfox.entities.namesOf(kind, name).some((known) => known.toLowerCase().includes(text) || (folded !== '' && foldName(kind, known).includes(folded)));
+  const folded = foldTyped(kind, typed);
+  return (name) => jfox.entities.namesOf(kind, name).some((known) => known.toLowerCase().includes(text) || (folded !== '' && foldTyped(kind, known).includes(folded)));
 }
 
-/**
- * Whether a genre label can be shown in this language. In Spanish every one can: one
- * Spanish word may stand for several genres, and the label comes back as the value of a
- * filter, so the UI translates it.
- */
+/** Whether a genre label can be shown in this language. In Spanish every one can: the UI has the words for them. */
 const genreReads = (label: string, language: string) =>
   language === 'en' ? !CJK_RE.test(label) : !language.startsWith('zh') || (CJK_RE.test(label) && !KANA_RE.test(label));
 
@@ -160,6 +156,47 @@ function popularStudios(jfox: Jfox, kind: ContentKind, sources: readonly SourceI
     .map((entry) => entry.label);
 }
 
+/**
+ * Who a name stands for. A source may have a page for each of two people whose names come
+ * out the same in Latin letters (山田花子 and 山田華子: `Hanako Yamada`). Such a name is
+ * nobody's and opens the films of both, so they go by what else their pages are called,
+ * in every language, as far as that is known.
+ */
+function namesakes(entities: Pick<EntityStore, 'knownNames' | 'namesOf' | 'resolveTargets'>, sources: readonly SourceInfo[]) {
+  /** The page an address is of; none when it does not tell. */
+  const pageAt = (source: string, address: string) => {
+    const page = pageOf('person', address);
+    return page.includes('/') ? [source + '\0' + page] : [];
+  };
+  const pagesOf = (name: string) => entities.resolveTargets('person', name, sources).flatMap(({ source, category }) => pageAt(source.key, category));
+  const isShared = (name: string) => {
+    if (entities.namesOf('person', name).length > 1) return false;
+    const at = pagesOf(name).map((page) => page.slice(0, page.indexOf('\0')));
+    return new Set(at).size < at.length;
+  };
+  let ownNames: Map<string, string[]> | undefined;
+  /** What only the person of a page is called: in characters before Latin letters, and in full. */
+  const nameAt = (page: string) => {
+    if (!ownNames) {
+      ownNames = new Map();
+      for (const name of entities.knownNames('person')) {
+        if (!isShared(name)) for (const at of pagesOf(name)) ownNames.set(at, [...(ownNames.get(at) ?? []), name]);
+      }
+    }
+    return ownNames.get(page)?.sort((a, b) => Number(CJK_RE.test(b)) - Number(CJK_RE.test(a)) || b.length - a.length)[0];
+  };
+  return {
+    isShared,
+    /** The name of the person a row is of. */
+    nameOf({ source, name, path }: PersonRow): string {
+      const [page] = pageAt(source, path);
+      return page === undefined || (!isShared(name) && pagesOf(name).includes(page)) ? name : (nameAt(page) ?? name);
+    },
+    /** The people with this name, each by their own. */
+    behind: (name: string): string[] => (isShared(name) ? pagesOf(name).map((page) => nameAt(page) ?? name) : [name]),
+  };
+}
+
 /** The people of the index and of the directories read so far, each with the number of titles they are in, under whichever name. */
 function localPeople(jfox: Jfox, typed: string, sort: ActressSort, language: string): Array<{ readonly key: string; readonly name: string; readonly titles: number }> {
   const people = new Map<string, { readonly name: string; readonly titles: number }>();
@@ -172,9 +209,10 @@ function localPeople(jfox: Jfox, typed: string, sort: ActressSort, language: str
   for (const row of jfox.titles.pool('live-action')) count(jfox.titles.features(row).cast, 1);
   count(jfox.entities.knownNames('person'), 0);
   const wanted = hasInName(jfox, 'person', typed);
-  return [...people]
-    .filter(([, { name }]) => !typed || wanted(name))
-    .map(([key, { name, titles }]) => ({ key, name: jfox.entities.shown('person', mainName('person', name), language), titles }))
+  const { behind } = namesakes(jfox.entities, [...jfox.sources().values()]);
+  const found = [...people.values()].flatMap(({ name }) => (!typed || wanted(name) ? behind(mainName('person', name)) : []));
+  return [...new Map(found.map((name) => [jfox.entities.keyOf('person', name), name]))]
+    .map(([key, name]) => ({ key, name: jfox.entities.shown('person', name, language), titles: people.get(key)?.titles ?? 0 }))
     .sort((a, b) => (sort === 'count' ? b.titles - a.titles : 0) || a.name.localeCompare(b.name));
 }
 
@@ -249,23 +287,29 @@ function readPersonRow(raw: unknown, source: string, rank: number): PersonRow | 
  * `Sato Hanako`) are a hint only: it puts two people of this list on one card unless a
  * source has a page for each, says nothing about the names, and is not recorded. Where
  * such pages come up later, who had no card gets one then.
+ *
+ * What the lists said before of the people on the cards comes from `seen`, which gets
+ * these rows too.
  */
 export function mergeActressRankingAnswers(
   answers: ReadonlyArray<{ readonly sourceKey: string; readonly items: readonly unknown[] } | null>,
-  entities: Pick<EntityStore, 'recordTaxonomyBatch' | 'keyOf' | 'namesOf' | 'resolveTargets'>,
+  entities: Pick<EntityStore, 'recordTaxonomyBatch' | 'keyOf' | 'knownNames' | 'namesOf' | 'resolveTargets'>,
   sources: readonly SourceInfo[],
   reqLang: string,
   sort: ActressSort,
   listed: readonly ListedPerson[] = [],
+  seen: PersonRows = new Map(),
 ): { items: ActressEntry[]; listed: ListedPerson[] } {
-  const rows = answers.flatMap((answer, turn) =>
+  const written = answers.flatMap((answer, turn) =>
     (answer?.items ?? []).flatMap((raw, index) => readPersonRow(raw, answer!.sourceKey, index * answers.length + turn) ?? []),
   );
   try {
-    entities.recordTaxonomyBatch(rows.filter(({ path }) => path !== '/').map(({ label, source, path }) => ({ kind: 'person', label, source, category: path })));
+    entities.recordTaxonomyBatch(written.filter(({ path }) => path !== '/').map(({ label, source, path }) => ({ kind: 'person', label, source, category: path })));
   } catch {
     // Not saved, but known to this process.
   }
+  const { isShared, nameOf } = namesakes(entities, sources);
+  const rows = written.map((row): PersonRow => ({ ...row, name: nameOf(row) }));
 
   /** The page an address is of. One that is not told to be somebody's may be the list itself: there the name says who is meant. */
   const pageAt = (name: string, path: string) => {
@@ -274,8 +318,9 @@ export function mergeActressRankingAnswers(
   };
   /** What a row has in common with every other row of the same person. */
   const marksOf = ({ source, name, path }: PersonRow) => [source + '\0' + pageAt(name, path), '\0' + entities.keyOf('person', name)];
-  // From here on somebody goes by their place in this list.
-  const people = listed.map((person): ListedPerson => ({ ...person }));
+  for (const row of rows) seen.set(marksOf(row)[0]!, row);
+  // From here on somebody goes by their place in this list. The pictures of earlier pages may have expired: `seen` knows.
+  const people = listed.map((person): ListedPerson => ({ ...person, rows: person.rows.map((row) => ({ ...row, avatarUrl: null })) }));
   const known = new Map<string, number>();
   const markAs = (place: number, row: PersonRow) => {
     for (const mark of marksOf(row)) if (!known.has(mark)) known.set(mark, place);
@@ -318,7 +363,7 @@ export function mergeActressRankingAnswers(
   const waiting = new Set([...apart, ...added]);
 
   const hintsOf = (place: number) =>
-    new Set(people[place]!.rows.flatMap((row) => [...entities.namesOf('person', row.name), slugOf(row.path)].flatMap((name) => romanizedKey(name) ?? [])));
+    new Set(people[place]!.rows.flatMap((row) => [mainName('person', row.label), ...entities.namesOf('person', row.name), slugOf(row.path)].flatMap((name) => romanizedKey(name) ?? [])));
   /** How a name comes out in Latin letters → the cards of those who have one like it. */
   const alike = new Map<string, Set<number>>();
   const remember = (place: number) => {
@@ -334,20 +379,29 @@ export function mergeActressRankingAnswers(
     remember(place);
   }
 
-  const cards = shown.map((place) => {
-    const all = [...people[place]!.rows, ...rowsOn(place, place)];
-    return { all, workCount: Math.max(...all.map((row) => row.workCount ?? -1)) };
-  });
-  if (sort === 'count') cards.sort((a, b) => b.workCount - a.workCount);
-  return {
-    items: cards.map(({ all, workCount }) => ({
-      name: shownName('person', all.flatMap(({ name }) => entities.namesOf('person', name)), reqLang),
-      avatarUrl: all.find((row) => row.avatarUrl)?.avatarUrl ?? null,
-      ...(workCount >= 0 ? { workCount } : {}),
-      ...(all[0]!.source ? { source: all[0]!.source } : {}),
-    })),
-    listed: people,
+  /** All that the lists said of somebody, first in these rows. */
+  const saidOf = (own: readonly PersonRow[]) => {
+    const pages = pagesOf(own.filter(({ name }) => !isShared(name)));
+    return [...own, ...[...pages].flatMap(([source, at]) => [...at].flatMap((page) => seen.get(source + '\0' + page) ?? []))];
   };
+  const cards = shown.map((place) => {
+    const sharing = [place, ...[...people.keys()].filter((other) => other !== place && cardOf(other) === place)].map((one) => people[one]!.rows);
+    const names = sharing.map((own) => own.flatMap(({ name }) => (isShared(name) ? [] : entities.namesOf('person', name))));
+    const name = shownName('person', names.flat(), reqLang) || sharing[0]![0]!.name;
+    // They may be two people after all. The card speaks of the one it names; the others only add what is not known of that one.
+    const named = sharing[names.findIndex((own) => own.includes(name))] ?? sharing[0]!;
+    const said = [named, ...sharing.filter((own) => own !== named)].map(saidOf);
+    const workCount = said.map((all) => Math.max(...all.map((row) => row.workCount ?? -1))).find((count) => count >= 0);
+    const source = said.flat().find((row) => row.source)?.source;
+    return {
+      name,
+      avatarUrl: said.flat().find((row) => row.avatarUrl)?.avatarUrl ?? null,
+      ...(workCount === undefined ? {} : { workCount }),
+      ...(source ? { source } : {}),
+    };
+  });
+  if (sort === 'count') cards.sort((a, b) => (b.workCount ?? -1) - (a.workCount ?? -1));
+  return { items: cards, listed: people };
 }
 
 /** Every maker or performer the sources list (or find by `keyword`), as they write them; what each links to is kept. */
@@ -1313,8 +1367,9 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     const activeSources = cursorSources.filter((src) => !src.done);
     const outcomes: Outcome[] = [];
     const installed = [...jfox.sources().values()];
+    const seen = jfox.personRowsOf(session);
     const merge = (answers: Parameters<typeof mergeActressRankingAnswers>[0], before = listed) =>
-      mergeActressRankingAnswers(answers, jfox.entities, installed, reqLang, sort, before);
+      mergeActressRankingAnswers(answers, jfox.entities, installed, reqLang, sort, before, seen);
     const answers = await Promise.all(
       activeSources.map(async (srcState) => {
         const source = jfox.sources().get(srcState.source);

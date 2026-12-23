@@ -6,7 +6,7 @@ import { MoreButton } from '../../components/More';
 import { SearchField } from '../../components/SearchField';
 import { Segmented } from '../../components/Segmented';
 import { Skeleton } from '../../components/Skeleton';
-import { useToast } from '../../components/Toast';
+import { useSetFollowing } from '../../components/useSetFollowing';
 import { useApi, useWatched } from '../../data/ApiContext';
 import { encodeTokens } from '../../data/filters';
 import { nameKey } from '../../data/names';
@@ -14,7 +14,7 @@ import type { ActressEntry, ActressSort } from '../../data/types';
 import { Icon } from '../../design/icons';
 import { t } from '../../i18n';
 import { followLabel } from '../../i18n/content';
-import { formatTitleCount } from '../../i18n/format';
+import { formatTitleCount, nameInText } from '../../i18n/format';
 import { needsVerification } from '../../lib/apiErrors';
 import { nextBatch } from '../../lib/batch';
 import { useKept } from '../../lib/kept';
@@ -23,7 +23,7 @@ import { href } from '../../lib/routes';
 import { firstOfEach } from '../../lib/unique';
 import { useContentKind } from '../../shell/CatalogContext';
 import { Page } from '../../shell/Page';
-import { useUserState, useUserStore } from '../../state/UserStoreContext';
+import { useUserState } from '../../state/UserStoreContext';
 import { isFollowing } from '../../state/userStore';
 import styles from './ActressesScreen.module.css';
 
@@ -77,14 +77,18 @@ function ActressCard({
           type="button"
           className={styles.followBtn}
           aria-pressed={followed}
-          aria-label={t(followed ? 'actresses.unfollow' : 'actresses.follow', { name: displayName })}
+          aria-label={t(followed ? 'actresses.unfollow' : 'actresses.follow', {
+            name: nameInText('person', entry.name),
+          }).trim()}
           onClick={(event) => onToggleFollow(entry, event)}
         >
           <Icon name={followed ? 'check' : 'plus'} size={15} />
         </button>
       </div>
       <div className={styles.meta}>
-        <span className={styles.name}>{displayName}</span>
+        <span className={styles.name} title={displayName}>
+          {displayName}
+        </span>
         {entry.workCount !== undefined && entry.workCount > 0 && (
           <span className={`${styles.count} num`}>{formatTitleCount(entry.workCount)}</span>
         )}
@@ -96,8 +100,7 @@ function ActressCard({
 /** Dedicated AV actress directory (#/actresses?q=&sort=). */
 export default function ActressesScreen() {
   const api = useApi();
-  const toast = useToast();
-  const store = useUserStore();
+  const setFollowing = useSetFollowing();
   const userState = useUserState();
   const { kind } = useContentKind();
   const { query } = useRoute();
@@ -168,11 +171,12 @@ export default function ActressesScreen() {
     event.preventDefault();
     event.stopPropagation();
     const target = { kind: 'person' as const, name: entry.name, contentKind: kind };
-    const next = !isFollowing(userState, target);
-    store.setFollowing(target, next);
-    toast({
-      message: t(next ? 'actresses.followed' : 'actresses.unfollowed', { name: followLabel('person', entry.name) }),
-    });
+    const following = isFollowing(userState, target);
+    setFollowing(
+      target,
+      !following,
+      t(following ? 'actresses.unfollowed' : 'actresses.followed', { name: nameInText('person', entry.name) }).trim(),
+    );
   };
 
   return (

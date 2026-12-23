@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button } from './components/Button';
 import { EmptyState } from './components/EmptyState';
 import { ToastProvider } from './components/Toast';
-import { ApiProvider, useWatched } from './data/ApiContext';
+import { ApiProvider, useApi, useWatched } from './data/ApiContext';
 import type { Api } from './data/api';
-import { setNames } from './data/names';
+import { keepNames } from './data/names';
 import { useNames } from './data/useNames';
 import type { ApiMode } from './lib/apiMode';
 import { getLocale, getNameOrder, setLocale, setNameOrder, subscribeLocale, t } from './i18n';
@@ -33,9 +33,10 @@ export function App({ api, mode, store }: AppProps) {
       <UserStoreProvider store={store}>
         <ToastProvider>
           <LockGate>
-            <KnownNames />
             <CatalogProvider>
-              <Routes />
+              <KnownNames>
+                <Routes />
+              </KnownNames>
             </CatalogProvider>
           </LockGate>
         </ToastProvider>
@@ -72,15 +73,17 @@ function LockGate({ children }: { children: ReactNode }) {
 }
 
 /**
- * Keeps what is known about names up to date (data/names.ts). Until it has
- * been read, and where it cannot be, a name is known by its spelling alone.
+ * Keeps what is known about names up to date (data/names.ts), and shows
+ * nothing before it has been read: until then somebody followed under two
+ * names is two people, and a screen would load once for each answer. That is
+ * a moment; where it takes long or cannot be read, the app goes on, and a name
+ * is known by its spelling alone.
  */
-function KnownNames() {
-  const { data } = useWatched('names', async (api) => (api.getNames ? api.getNames() : null), []);
-  useEffect(() => {
-    if (data) setNames(data.groups);
-  }, [data]);
-  return null;
+export function KnownNames({ children }: { children: ReactNode }) {
+  const api = useApi();
+  const [ready, setReady] = useState(!api.getNames);
+  useEffect(() => keepNames(api, () => setReady(true)), [api]);
+  return ready ? children : null;
 }
 
 /**

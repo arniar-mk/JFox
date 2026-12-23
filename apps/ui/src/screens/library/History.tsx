@@ -9,7 +9,7 @@ import { TitleList, TitleRow } from '../../components/TitleRow';
 import { useToast } from '../../components/Toast';
 import { playableKey, type TitleSummary } from '../../data/types';
 import { t } from '../../i18n';
-import { formatClock, formatCount, formatEpisode, formatMoment, titleName } from '../../i18n/format';
+import { countText, formatClock, formatEpisode, formatMoment, titleName } from '../../i18n/format';
 import { navigate } from '../../lib/navigation';
 import { href } from '../../lib/routes';
 import { useContentKind } from '../../shell/CatalogContext';
@@ -129,7 +129,7 @@ export function History({ history, titles, id, incognito }: HistoryProps) {
           </>
         }
       >
-        <p>{t('library.history.clear.detail', { n: formatCount(history.length) })}</p>
+        <p>{countText('library.history.clear.detail', history.length)}</p>
       </Dialog>
     </section>
   );

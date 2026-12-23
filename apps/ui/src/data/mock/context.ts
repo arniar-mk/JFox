@@ -49,7 +49,7 @@ export interface MockApiOptions {
   readonly latencyMs?: number;
   /**
    * Content calls never answer, so a screen stays in its loading state (for
-   * screenshots). The shell's own calls (catalogue, app lock) still answer.
+   * screenshots). The shell's own calls (catalogue, names, app lock) still answer.
    */
   readonly hold?: boolean;
   /** Content kinds on offer. Default: live action only. */
@@ -165,7 +165,7 @@ export interface MockContext {
   readonly state: MockState;
   /** Answers a content call: after the latency, or never while `hold` is on. */
   reply<T>(value: T): Promise<T>;
-  /** Answers a call the shell needs to show anything (catalogue, app lock): never held. */
+  /** Answers a call the shell needs to show anything (catalogue, names, app lock): never held. */
   replyNow<T>(value: T): Promise<T>;
   wait(ms: number): Promise<void>;
   fail(code: ApiErrorCode, options?: { retryAfterMs?: number }): Promise<never>;

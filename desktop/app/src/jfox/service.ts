@@ -20,7 +20,7 @@ import { EventBus, KEEP_ALIVE_MS } from './events.js';
 import { HealthStore } from './health.js';
 import { LockStore } from './lock.js';
 import { sourceInfo, type SourceInfo } from './permissions.js';
-import { Sessions } from './sessions.js';
+import { BoundedMap, IMAGES_TTL_MS, Sessions } from './sessions.js';
 import { Store } from './store.js';
 import { SubtitleStore } from './subtitles.js';
 import { TitleStore } from './titles.js';
@@ -148,6 +148,12 @@ export interface PersonRow {
   readonly rank: number;
 }
 
+/** What the lists of performers last said of somebody, by their page (`source\0page`). */
+export interface PersonRows {
+  get(page: string): PersonRow | undefined;
+  set(page: string, row: PersonRow): void;
+}
+
 /** Somebody the directory of performers has come to; the rows of later pages are compared with theirs. */
 export interface ListedPerson {
   rows: readonly PersonRow[];
@@ -215,6 +221,8 @@ export const WORD_TTL_MS = 10 * 60 * 1000;
  * last ten minutes; a lost one is read again from the first page.
  */
 export const CURSOR_TTL_MS = 6 * 60 * 60 * 1000;
+/** Rows of the lists of performers that are kept (personRowsOf). */
+const MAX_PERSON_ROWS = 4096;
 /** How long no name must have been learnt before the UI hears of it: one answer often teaches many. */
 export const NAMES_QUIET_MS = 300;
 
@@ -282,6 +290,8 @@ export class Jfox {
   actorFacetCache: DirectoryCacheEntry | null = null;
   /** Paginated actress directory cursors. */
   readonly actressCursors = new Map<string, ActressCursorEntry>();
+  /** `source\0page\0session` → the last row of somebody, and since when it has had its picture (personRowsOf). */
+  private readonly personRows = new BoundedMap<string, { readonly row: PersonRow; readonly since: number }>(MAX_PERSON_ROWS);
   /** Curated Home shelves cache keyed by content kind and optional source scope. */
   readonly homeShelvesCache = new Map<string, HomeShelvesCacheEntry>();
   /** Cross-source code lookup timestamps for R8 streams. */
@@ -427,15 +437,13 @@ export class Jfox {
           // Locale sync must never block catalogue requests; leave unsynced so the next request retries.
         }
       }
+      // The cursors stay, here and whenever a source changes: without its cursor a list that is being read would just end.
       if (changed) {
         this.homeShelvesCache.clear();
-        this.homeCursors.clear();
         this.categoryCache = null;
         this.makerCache = null;
         this.actorFacetCache = null;
-        this.actressCursors.clear();
         this.words.clear();
-        this.similarCursors.clear();
         this.hotBySource.clear();
         this.hotWarmedAt = 0;
         this.entityProbeAt.clear();
@@ -484,15 +492,13 @@ export class Jfox {
     const stamp = this.stamp(source);
     this.stamps.set(source, { ...stamp, invalidated: stamp.invalidated + 1 });
     this.sessions.dropSource(source, this.titlesOf(source));
+    for (const [key] of this.personRows) if (key.startsWith(source + '\0')) this.personRows.delete(key);
     this.dropWords(source);
-    this.homeCursors.clear();
     this.categoryCache = null;
     this.makerCache = null;
     this.actorFacetCache = null;
-    this.actressCursors.clear();
     this.homeShelvesCache.clear();
     this.streamLookupCache.clear();
-    this.similarCursors.clear();
     for (const key of this.hotBySource.keys()) {
       if (key.startsWith(source + ':')) this.hotBySource.delete(key);
     }
@@ -514,7 +520,6 @@ export class Jfox {
     this.categoryCache = null;
     this.makerCache = null;
     this.actorFacetCache = null;
-    this.actressCursors.clear();
     this.homeShelvesCache.clear();
     this.streamLookupCache.clear();
     for (const key of this.hotBySource.keys()) {
@@ -616,6 +621,26 @@ export class Jfox {
     const token = randomUUID();
     this.actressCursors.set(token, entry);
     return token;
+  }
+
+  /**
+   * What the lists of performers last said, for one session: a source finds people by its own
+   * names only, and who is found by another one has the picture and the number from here.
+   * The address of a picture works for the session it was made for, and for half an hour at
+   * least; upstream gives the same one out again, so its age counts from the first time.
+   */
+  personRowsOf(session: string): PersonRows {
+    return {
+      get: (page) => {
+        const kept = this.personRows.get(page + '\0' + session);
+        return kept && this.now() - kept.since >= IMAGES_TTL_MS ? { ...kept.row, avatarUrl: null } : kept?.row;
+      },
+      set: (page, row) => {
+        const key = page + '\0' + session;
+        const kept = this.personRows.get(key);
+        this.personRows.set(key, { row, since: kept && kept.row.avatarUrl === row.avatarUrl ? kept.since : this.now() });
+      },
+    };
   }
 
   private titlesOf(source: string): Set<string> {

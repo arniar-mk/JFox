@@ -187,19 +187,25 @@ describe('a recommender over titles that name one person in several ways', () =>
     expect(items[0]!.reason).toEqual({ kind: 'followedPerson', name: 'Hanako Yamada' });
   });
 
-  it('keeps two genres apart that are one word in a language', () => {
-    setNames([
-      { kind: 'genre', names: ['企划', 'Series Project'] },
-      { kind: 'genre', names: ['特别篇', 'Special'] },
-    ]);
-    setLocale('es');
-    const genres = ['企划', 'Series Project', '特别篇', 'Special'].map((genre) => ({ id: genre, genres: [genre] }));
+  it('finds one director’s titles alike, whichever name they give', () => {
+    setNames([{ kind: 'director', names: ['导演乙', 'Taro Yamada'] }]);
+    const directed = ['导演乙', 'Taro Yamada', '导演甲'].map((director) => ({ id: director, director }));
+    const similar = recommenderCache()('live-action', () => directed).similarTo('导演乙');
+    expect(similar.map(({ id }) => id)).toEqual(['Taro Yamada']);
+  });
+
+  it('finds titles of one genre alike in every language, whether the table knows it or a source told', () => {
+    setNames([{ kind: 'genre', names: ['红帽子', 'Red Hats'] }]);
+    const genres = ['红帽子', 'Red Hats', '水着', 'Swimsuit'].map((genre) => ({ id: genre, genres: [genre] }));
     const like = (id: string) =>
       recommenderCache()('live-action', () => genres)
         .similarTo(id)
         .map((similar) => similar.id);
-    expect(like('企划')).toEqual(['Series Project']);
-    expect(like('Special')).toEqual(['特别篇']);
+    for (const locale of ['zh-CN', 'en', 'es'] as const) {
+      setLocale(locale);
+      expect(like('红帽子')).toEqual(['Red Hats']);
+      expect(like('Swimsuit')).toEqual(['水着']);
+    }
   });
 
   it('is not the one built before a name became known', () => {

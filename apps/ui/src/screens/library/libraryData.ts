@@ -1,6 +1,5 @@
 import type { Api } from '../../data/api';
 import { encodeTokens } from '../../data/filters';
-import { sameFollow } from '../../data/names';
 import {
   isEpisodic,
   playableKey,
@@ -108,21 +107,6 @@ export function followHref(follow: Pick<FollowTarget, 'kind' | 'name'>): string 
   return href.find(undefined, encodeTokens([{ type: follow.kind, value: follow.name }]));
 }
 
-/** A name somebody was followed under and the place it had in the store's `follows`, for "undo". */
-export interface FollowPlace {
-  readonly follow: FollowTarget;
-  readonly index: number;
-}
-
-/**
- * Every name a follow is saved under and where it sits in the store's
- * `follows`, in the order of those places. Put back one by one in this order
- * with `restoreFollow(follow, index)`, each lands where it was.
- */
-export function followPlaces(follows: readonly FollowTarget[], target: FollowTarget): FollowPlace[] {
-  return follows.flatMap((follow, index) => (sameFollow(follow, target) ? [{ follow, index }] : []));
-}
-
 /** `values` plus whatever of `more` is not in it yet; the same array when nothing is new. */
 export function union(values: readonly string[], more: readonly string[]): readonly string[] {
   const known = new Set(values);
@@ -198,30 +182,37 @@ export function hasCoverArt(title: TitleSummary): boolean {
   return title.cover.palette !== null || title.cover.imageUrl !== null;
 }
 
+/** A follow, with every way to write its name: with more of them there may be more titles of it. */
+export type NamedFollow = FollowTarget & { readonly names: readonly string[] };
+
 /**
- * How many titles there are of each follow, and the newest with a cover. One
- * that cannot be read is left out: the line then shows the name and its
- * monogram alone.
+ * Reads how many titles there are of each follow, and the newest with a
+ * cover. Asked once more, it reads only the follows that are new to it or
+ * have another name since. One that cannot be read is left out: the line then
+ * shows the name and its monogram alone.
  */
-export async function loadFollowFacts(
+export function followFactsReader(
   api: Api,
-  follows: readonly FollowTarget[],
   kind: ContentKind,
-): Promise<readonly FollowFacts[]> {
-  const read = await Promise.all(
-    follows.map(async (follow): Promise<FollowFacts | null> => {
-      try {
-        const found = await api.searchTitles({
-          tokens: [{ type: follow.kind, value: follow.name }],
-          kind: follow.contentKind ?? kind,
-          sort: 'newest',
-          limit: FACE_CANDIDATES,
-        });
-        return { follow, count: found.total, face: found.titles.find(hasCoverArt) ?? null };
-      } catch {
-        return null;
-      }
-    }),
-  );
-  return read.filter((entry) => entry !== null);
+): (follows: readonly NamedFollow[]) => Promise<readonly FollowFacts[]> {
+  const known = new Map<string, Promise<FollowFacts>>();
+  const read = async (follow: NamedFollow): Promise<FollowFacts> => {
+    const found = await api.searchTitles({
+      tokens: [{ type: follow.kind, value: follow.name }],
+      kind: follow.contentKind ?? kind,
+      sort: 'newest',
+      limit: FACE_CANDIDATES,
+    });
+    return { follow, count: found.total, face: found.titles.find(hasCoverArt) ?? null };
+  };
+  const factsOf = (follow: NamedFollow): Promise<FollowFacts | null> => {
+    const key = JSON.stringify(follow);
+    const facts = known.get(key) ?? read(follow);
+    known.set(key, facts);
+    return facts.catch(() => {
+      known.delete(key);
+      return null;
+    });
+  };
+  return async (follows) => (await Promise.all(follows.map(factsOf))).filter((facts) => facts !== null);
 }

@@ -6,7 +6,7 @@ import { Progress } from '../../components/Progress';
 import { Skeleton } from '../../components/Skeleton';
 import { StatusDot, type StatusTone } from '../../components/StatusDot';
 import { t } from '../../i18n';
-import { formatBytes, formatCount, formatMoment, spaceBefore } from '../../i18n/format';
+import { countText, formatBytes, formatCount, formatMoment, spaceBefore } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { syncLine, syncPhase, type SyncLine } from './library';
 import styles from './SyncStatus.module.css';
@@ -162,9 +162,9 @@ function describe(line: SyncLine): { tone: StatusTone; text: string; detail?: st
         added > 0 && updated > 0
           ? t('subtitles.done.both', { added: formatCount(added), updated: formatCount(updated) })
           : added > 0
-            ? t('subtitles.done.added', { n: formatCount(added) })
+            ? countText('subtitles.done.added', added)
             : updated > 0
-              ? t('subtitles.done.updated', { n: formatCount(updated) })
+              ? countText('subtitles.done.updated', updated)
               : t('subtitles.done.unchanged');
       return { tone: 'ok', text };
     }

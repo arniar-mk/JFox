@@ -24,6 +24,7 @@ index.shown('person', 'Hanako Yamada', 'zh-CN'); // '山田花子'
   several forms (`src/variants.ts`). A studio is compared by its letters and
   digits, a genre by its words. For people some of these characters stay apart:
   Simplified Chinese writes 怜 for 憐 too, but in Japan 山田怜 and 山田憐 are two.
+  Whoever types one of them is shown both (`foldTyped`).
 - **Different names of one person** cannot be told from the names. The backend
   learns them from the sources (`desktop/app/src/jfox/entities.ts`): two names
   on one page of one source are one person. It hands them on as groups, and

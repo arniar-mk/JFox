@@ -110,7 +110,9 @@ export function Sidebar({ current }: { current: RouteName | null }) {
                     to={href.find(undefined, encodeTokens([{ type: follow.kind, value: follow.name }]))}
                     className={styles.item}
                   >
-                    <span className={styles.itemLabel}>{followLabel(follow.kind, follow.name)}</span>
+                    <span className={styles.itemLabel} title={followLabel(follow.kind, follow.name)}>
+                      {followLabel(follow.kind, follow.name)}
+                    </span>
                     <span className={styles.followRole}>{followRole(follow, kind)}</span>
                   </Link>
                 </li>

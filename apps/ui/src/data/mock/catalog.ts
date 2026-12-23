@@ -1,10 +1,9 @@
 import type { Api } from '../api';
 import { canonicalCode } from '../codes';
-import { rankForUser, similarTitles, toRecommendations } from '../feed';
-import { toSummary, type TitleRecord } from '../fixtures/catalog';
+import { followedReleases, rankForUser, similarTitles, toRecommendations } from '../feed';
+import { getFixtureCatalog, toSummary, type TitleRecord } from '../fixtures/catalog';
 import { FEEDS } from '../fixtures/feed';
 import { buildInstalledStream, buildStreams, DEMO_SOURCE_IDS, UNSTREAMED_TITLE_IDS } from '../fixtures/system';
-import { sameFollow } from '../names';
 import { recommenderCache, SIMILAR_LIMIT } from '../recommend';
 import {
   playableKey,
@@ -22,6 +21,9 @@ import { markChallenged } from './system';
 const LATEST_LIMIT = 8;
 /** Titles of a Home shelf, and of each further page of one. */
 const PAGE_LIMIT = 12;
+/** The follow shelf: at most 20, as with the backend, and however old (`FeedFixture.releases` says what is new). */
+const FOLLOW_LIMIT = 20;
+const FOLLOW_DAYS = 100 * 365;
 
 export function createCatalogMock(
   ctx: MockContext,
@@ -119,12 +121,20 @@ export function createCatalogMock(
         chart.map((entry) => entry.title.id),
       );
       const recommendations = toRecommendations(ranked, ctx.summary);
-      const fromFollows = feed.fromFollows.flatMap((entry) => {
-        const title = ctx.summary(entry.id);
-        const follow = signals.follows.find((f) => sameFollow(f, entry.follow));
-        return title && follow ? [{ title, follow }] : [];
+      const hidden = signals.hidden ?? [];
+      // As the source announced them: a catalogue the mock has altered may not name their cast.
+      const releases = feed.releases.flatMap((id) => getFixtureCatalog().records.get(id) ?? []);
+      const fromFollows = followedReleases(releases, signals.follows, {
+        kind,
+        now: ctx.now(),
+        days: FOLLOW_DAYS,
+        hidden,
+        limit: FOLLOW_LIMIT,
+      }).flatMap(({ id, follow }) => {
+        const title = ctx.summary(id);
+        return title ? [{ title, follow }] : [];
       });
-      const latest = latestOf(kind, signals.hidden ?? [], category);
+      const latest = latestOf(kind, hidden, category);
       const nextCursor = paged && latest.length > 0 ? `${LATEST_LIMIT}:${category ?? ''}` : undefined;
       return ctx.reply({ recommendations, fromFollows, chart, latest, ...(nextCursor ? { nextCursor } : {}) });
     },
@@ -194,9 +204,10 @@ export function createCatalogMock(
       });
     },
 
+    // The shell waits for it: never held.
     getNames() {
       ctx.shareNames();
-      return ctx.reply(ctx.state.names);
+      return ctx.replyNow(ctx.state.names);
     },
 
     getTitles: (ids) =>

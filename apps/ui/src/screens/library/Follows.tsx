@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Cover } from '../../components/Cover';
@@ -6,22 +6,21 @@ import { EmptyState } from '../../components/EmptyState';
 import { IconButton } from '../../components/IconButton';
 import { SectionHeader } from '../../components/SectionHeader';
 import { Skeleton } from '../../components/Skeleton';
-import { useToast } from '../../components/Toast';
+import { useSetFollowing } from '../../components/useSetFollowing';
 import { useApi } from '../../data/ApiContext';
 import { namesOf } from '../../data/names';
 import type { ContentKind, FollowKind, FollowTarget } from '../../data/types';
 import { t, tKind } from '../../i18n';
 import { followLabel } from '../../i18n/content';
-import { formatTitleCount } from '../../i18n/format';
+import { followText, formatTitleCount } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { useAsync, useMediaQuery, useStable } from '../../lib/hooks';
 import { Link } from '../../lib/navigation';
 import { href } from '../../lib/routes';
-import { useUserStore } from '../../state/UserStoreContext';
 import { followKey } from '../../state/userStore';
 import { useControlSize } from './controlSize';
 import { keepFocusNear } from './focus';
-import { followHref, followPlaces, loadFollowFacts, type FollowFacts } from './libraryData';
+import { followFactsReader, followHref, type FollowFacts } from './libraryData';
 import styles from './LibraryScreen.module.css';
 
 /** Show two rows of four or three rows of two before "全部". */
@@ -61,17 +60,17 @@ export interface FollowsProps {
  */
 export function Follows({ follows, kind, id }: FollowsProps) {
   const api = useApi();
-  const store = useUserStore();
-  const toast = useToast();
+  const setFollowing = useSetFollowing();
   const compact = useMediaQuery('(max-width: 680px)');
   const size = useControlSize();
   const [all, setAll] = useState(false);
   const [selectedKind, setSelectedKind] = useState<FollowKind | 'all'>('all');
   const headingId = `${id}-title`;
 
-  // Read again only when the list itself changes, or the names known for somebody in it.
-  const counted = useStable(follows.map((follow) => ({ ...follow, names: namesOf(follow.kind, follow.name) })));
-  const facts = useAsync(() => loadFollowFacts(api, counted, kind), [api, counted, kind]);
+  // Read again only for somebody new in the list, or with another name since.
+  const named = useStable(follows.map((follow) => ({ ...follow, names: namesOf(follow.kind, follow.name) })));
+  const readFacts = useMemo(() => followFactsReader(api, kind), [api, kind]);
+  const facts = useAsync(() => readFacts(named), [readFacts, named]);
   const factsOf = new Map(facts.data?.map((entry) => [followKey(entry.follow), entry]));
 
   const countsByKind = new Map<FollowKind, number>();
@@ -86,18 +85,8 @@ export function Follows({ follows, kind, id }: FollowsProps) {
   const shown = all ? filtered : filtered.slice(0, limit);
 
   const unfollow = (follow: FollowTarget, item: Element | null) => {
-    // The places among all the follows (of every kind), so that "undo" puts every name back there.
-    const places = followPlaces(store.getState().follows, follow);
-    if (places.length === 0) return;
     keepFocusNear(item, () => document.getElementById(id)?.querySelector<HTMLElement>('a[href], button'));
-    store.setFollowing(follow, false);
-    toast({
-      message: t('library.follows.removed', { name: followLabel(follow.kind, follow.name) }),
-      action: {
-        label: t('action.undo'),
-        onAction: () => places.forEach((place) => store.restoreFollow(place.follow, place.index)),
-      },
-    });
+    setFollowing(follow, false, followText('library.follows.removed', follow));
   };
 
   return (
@@ -155,7 +144,9 @@ export function Follows({ follows, kind, id }: FollowsProps) {
                 <Link to={followHref(follow)} className={styles.followLink}>
                   <FollowFace follow={follow} facts={known} loading={facts.status === 'loading'} />
                   <span className={styles.followText}>
-                    <span className={styles.followName}>{label}</span>
+                    <span className={styles.followName} title={label}>
+                      {label}
+                    </span>
                     <span className={styles.followDetail}>
                       {roleOf(follow, kind)}
                       {count !== undefined && (
@@ -174,7 +165,7 @@ export function Follows({ follows, kind, id }: FollowsProps) {
                     variant="plain"
                     size={size}
                     icon="close"
-                    label={t('library.unfollow', { name: label })}
+                    label={followText('library.unfollow', follow)}
                     onClick={(event) => unfollow(follow, event.currentTarget.closest('li'))}
                   />
                 </span>

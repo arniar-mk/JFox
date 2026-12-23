@@ -6,12 +6,13 @@ import type {
   Episode,
   FilterToken,
   FollowKind,
+  FollowTarget,
   LocalizedText,
   RecommendationReason,
   TitleRef,
   TitleSummary,
 } from '../data/types';
-import { getLocale, getNameOrder, t, tKind } from './index';
+import { getLocale, getNameOrder, t, tKind, type MessageKey } from './index';
 import { followLabel, isJapaneseTitle, isLikelyChineseText, localizeContentText, toSimplified } from './content';
 
 type AskReason = 'weak-peak' | 'poor-fit' | 'little-speech' | 'one-stretch' | 'many-splits' | 'ambiguous';
@@ -40,9 +41,7 @@ export function formatList(items: readonly string[]): string {
 
 /** The names in a list, everybody (and every genre) once, as they are shown. */
 export function formatNames(kind: FollowKind, names: readonly string[]): string {
-  const labels = uniqueNames(kind, names).map((name) => followLabel(kind, name));
-  // Two genres may be one word in a language.
-  return formatList([...new Set(labels)]);
+  return formatList(uniqueNames(kind, names).map((name) => followLabel(kind, name)));
 }
 
 function parseIsoDate(iso: string): { y: number; m: number; d: number } | null {
@@ -123,10 +122,16 @@ export function formatCount(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }
 
-/** `3 部`, `1 title`, `1,024 titles` */
-export function formatTitleCount(n: number): string {
-  return n === 1 ? t('unit.titles.one') : t('unit.titles', { n: formatCount(n) });
+/** A message with `{n}` that has another wording for one: `x.one` beside `x`. */
+type CountKey = { [K in MessageKey]: `${K}.one` extends MessageKey ? K : never }[MessageKey];
+
+/** So many of something: `1 option`, `1,024 options`. */
+export function countText(key: CountKey, n: number): string {
+  return n === 1 ? t(`${key}.one`) : t(key, { n: formatCount(n) });
 }
+
+/** `3 部`, `1 title`, `1,024 titles` */
+export const formatTitleCount = (n: number): string => countText('unit.titles', n);
 
 /** `46 MB` */
 export function formatBytes(bytes: number): string {
@@ -229,6 +234,22 @@ export function formatEpisode(episode: Pick<Episode, 'season' | 'number' | 'labe
   return t('unit.episode', { n: episode.number });
 }
 
+/** A name inside a Chinese sentence: one in Latin letters is set off by spaces. Trim the sentence, which may end with it. */
+const apart = (name: string): string =>
+  getLocale() === 'zh-CN' ? spaceBefore(name.replace(/^(?=[0-9A-Za-z])/, ' ')) : name;
+
+/** Somebody or something by the name shown, for a sentence: `已关注山田花子`, `已关注 Hanako Yamada`. Trim it. */
+export const nameInText = (kind: FollowKind, name: string): string => apart(followLabel(kind, name));
+
+/** A message about following that may word a series, a studio or a genre differently: `x.thing` beside `x`. */
+type FollowTextKey = { [K in MessageKey]: `${K}.thing` extends MessageKey ? K : never }[MessageKey];
+
+/** What is said of following somebody or something: `Siguiendo a Hanako Yamada`, but `Siguiendo Studio One`. */
+export function followText(key: FollowTextKey, { kind, name }: Pick<FollowTarget, 'kind' | 'name'>): string {
+  const somebody = kind === 'person' || kind === 'director';
+  return t(somebody ? key : `${key}.thing`, { name: nameInText(kind, name) }).trim();
+}
+
 /**
  * Another title named inside a sentence: its code set off by spaces
  * (` JFX-188 `), or, for a work without a code, its name in title marks
@@ -246,51 +267,51 @@ const COMMON: Readonly<Record<'sameCast' | 'sameDirector' | 'sameStudio', Follow
 };
 
 /** One line explaining a recommendation. */
-export function describeReason(reason: RecommendationReason): string {
+export const describeReason = (reason: RecommendationReason): string => reasonText(reason).trim();
+
+function reasonText(reason: RecommendationReason): string {
   switch (reason.kind) {
     case 'followedPerson':
-      return t('reason.followedPerson', { name: followLabel('person', reason.name) });
+      return t('reason.followedPerson', { name: nameInText('person', reason.name) });
     case 'followedSeries':
-      return t('reason.followedSeries', { name: followLabel('series', reason.name) });
+      return t('reason.followedSeries', { name: nameInText('series', reason.name) });
     case 'sameSeriesAsFavourite':
       return t('reason.sameSeriesAsFavourite', {
         title: formatTitleRef(reason.ref),
-        series: followLabel('series', reason.series),
-      }).trim();
+        series: nameInText('series', reason.series),
+      });
     case 'sameSeriesAndDirectorAsWatched':
-      return t('reason.sameSeriesAndDirectorAsWatched', { title: formatTitleRef(reason.ref) }).trim();
+      return t('reason.sameSeriesAndDirectorAsWatched', { title: formatTitleRef(reason.ref) });
     case 'sharedGenres':
       return t('reason.sharedGenres', {
         title: formatTitleRef(reason.ref),
-        genres: formatNames('genre', reason.genres),
-      }).trim();
+        genres: apart(formatNames('genre', reason.genres)),
+      });
     case 'sameSeries': {
       const { source } = reason;
-      const series = followLabel('series', reason.series);
+      const series = nameInText('series', reason.series);
       if (!source) return t('reason.sameSeries', { series });
       const title = formatTitleRef(source.ref);
-      return (
-        source.signal === 'favourite'
-          ? t('reason.sameSeriesAsFavourite', { title, series })
-          : t('reason.sameSeries.finished', { title, series })
-      ).trim();
+      return source.signal === 'favourite'
+        ? t('reason.sameSeriesAsFavourite', { title, series })
+        : t('reason.sameSeries.finished', { title, series });
     }
     case 'sameCast':
     case 'sameDirector':
     case 'sameStudio': {
       const { source } = reason;
-      const name = followLabel(COMMON[reason.kind], reason.name);
+      const name = nameInText(COMMON[reason.kind], reason.name);
       if (!source) return t(`reason.${reason.kind}`, { name });
-      return t(`reason.${reason.kind}.${source.signal}`, { title: formatTitleRef(source.ref), name }).trim();
+      return t(`reason.${reason.kind}.${source.signal}`, { title: formatTitleRef(source.ref), name });
     }
     case 'sameGenres':
-      return t('reason.sameGenres', { genres: formatNames('genre', reason.genres) });
+      return t('reason.sameGenres', { genres: apart(formatNames('genre', reason.genres)) });
     case 'followedStudio':
-      return t('reason.followedStudio', { name: followLabel('studio', reason.name) });
+      return t('reason.followedStudio', { name: nameInText('studio', reason.name) });
     case 'followedDirector':
-      return t('reason.followedDirector', { name: followLabel('director', reason.name) });
+      return t('reason.followedDirector', { name: nameInText('director', reason.name) });
     case 'followedGenre':
-      return t('reason.followedGenre', { name: followLabel('genre', reason.name) });
+      return t('reason.followedGenre', { name: nameInText('genre', reason.name) });
     case 'popular':
       return t('reason.popular', { rank: reason.rank });
     case 'related':

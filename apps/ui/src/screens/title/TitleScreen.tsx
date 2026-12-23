@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { coverRatioFor } from '../../components/Cover';
 import { EmptyState } from '../../components/EmptyState';
@@ -24,7 +24,7 @@ import { sourceGap } from '../../lib/sourceState';
 import { Page } from '../../shell/Page';
 import { useCanonicalTitle, useUserState } from '../../state/UserStoreContext';
 import { getProgress } from '../../state/userStore';
-import { pickStream, pickTarget, SHELF_FROM } from './model';
+import { creditNames, pickStream, pickTarget, SHELF_FROM } from './model';
 import { Stills } from './Stills';
 import { StreamPicker } from './StreamPicker';
 import { SubtitleInfo } from './SubtitleInfo';
@@ -62,6 +62,13 @@ export default function TitleScreen() {
   useCanonicalTitle(id, title.status === 'ready' ? (title.data?.id ?? null) : null);
   // An import or a sync changes what the library holds for this title.
   useEffect(() => api.watch('subtitle-library', reload), [api, reload]);
+  // The similar titles are those for the names known when they were read: with more of them they are read again.
+  const names = useStable(title.data ? creditNames(title.data) : null);
+  const read = useRef({ data: title.data, names });
+  useEffect(() => {
+    if (title.data && read.current.data === title.data && read.current.names !== names) reload();
+    read.current = { data: title.data, names };
+  }, [title.data, names, reload]);
 
   // Opened from a card: its cover and name stand from the start, and the cover comes in from the card.
   const [known] = useState(() => handedOverTitle(id));

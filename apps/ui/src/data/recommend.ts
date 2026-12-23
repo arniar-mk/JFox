@@ -7,7 +7,7 @@ import {
   type TitleFeatures,
 } from '@jfox/recommend';
 import { getLocale } from '../i18n';
-import { nameKey, nameOf, namesOf, namesVersion } from './names';
+import { nameKey, nameOf, namesVersion } from './names';
 import type { FollowKind, RecommendationReason, TitleRef, UserSignals } from './types';
 
 /*
@@ -82,8 +82,7 @@ export function similarityReason(feature: SharedFeature): RecommendationReason {
 /**
  * One way to write each person (series, director, studio, genre), whichever of
  * their names is given, and never the same for two: the name in the interface's
- * language where several are known, else the first one given. Two genres may be
- * one word in a language; the one it does not stand for keeps the name given.
+ * language, or of several spellings the first one given.
  */
 function writer(kind: FollowKind): (name: string) => string {
   const byKey = new Map<string, string>();
@@ -94,11 +93,7 @@ function writer(kind: FollowKind): (name: string) => string {
     if (written === undefined) {
       const key = nameKey(kind, name);
       written = byKey.get(key);
-      if (written === undefined) {
-        const shown = nameOf(kind, name);
-        written = namesOf(kind, name).length > 1 && nameKey(kind, shown) === key ? shown : name;
-        byKey.set(key, written);
-      }
+      if (written === undefined) byKey.set(key, (written = nameOf(kind, name)));
       byName.set(name, written);
     }
     return written;

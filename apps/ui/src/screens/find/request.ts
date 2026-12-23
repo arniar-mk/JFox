@@ -1,5 +1,5 @@
 import { decodeTokens, encodeTokens } from '../../data/filters';
-import { nameKey, nameOf, sameName } from '../../data/names';
+import { nameKey, nameOf, namesOf, sameName } from '../../data/names';
 import type { ContentKind, FilterToken, FollowKind, FollowTarget, TitleQuery } from '../../data/types';
 import { t, tKind } from '../../i18n';
 import { languageName, similarKind } from '../../i18n/format';
@@ -223,16 +223,6 @@ const PHRASE_LANGUAGES: Readonly<Partial<Record<string, `find.phrase.language.${
 const VARIANT_SUFFIXES: Readonly<Record<string, string>> = { sub: '-C', uncut: '-U', 'uncut+sub': '-UC' };
 
 /**
- * A name as a request has it: in the interface's language where the sources
- * have one, which the interpreter knows as well. The word for a genre may
- * stand for another one first; that genre keeps the name the token has.
- */
-function written(kind: FollowKind, name: string): string {
-  const known = nameOf(kind, name);
-  return sameName(kind, known, name) ? known : name;
-}
-
-/**
  * The words a request uses for one token, chosen so that the interpreter
  * reads them back as that token: `2024 年以后`, `演员甲`, `有中文字幕`,
  * `和夜话系列类似`, `不要演员甲`. A word is in quotes (`“最早”`), so that it
@@ -271,7 +261,7 @@ export function phraseOf(token: FilterToken): string {
     case 'director':
     case 'studio':
     case 'genre':
-      return written(token.type, token.value);
+      return nameOf(token.type, token.value);
     case 'kind':
       return tKind('find.phrase.kind', token.value);
     case 'releasedFrom':
@@ -292,7 +282,7 @@ export function phraseOf(token: FilterToken): string {
       return t(token.level === 'high' ? 'find.phrase.dialogue.high' : 'find.phrase.dialogue.low');
     case 'similarTo': {
       const kind = similarKind(token.value);
-      return t('find.phrase.similarTo', { value: kind ? written(kind, token.value) : token.value });
+      return t('find.phrase.similarTo', { value: kind ? nameOf(kind, token.value) : token.value });
     }
   }
 }
@@ -348,6 +338,15 @@ export const isNameToken = (token: FilterToken): token is NameToken => NAME_TYPE
 /** The same for two tokens that ask for the same thing, though they name it differently. */
 export const tokenKey = (token: FilterToken): string =>
   encodeTokens([isNameToken(token) ? { ...token, value: nameKey(token.type, token.value) } : token]);
+
+/** Every known way to write the names in a request. With more of them the same request finds more. */
+export const namesIn = (tokens: readonly FilterToken[]): (readonly string[])[] =>
+  tokens.flatMap((token) => {
+    if (isNameToken(token)) return [namesOf(token.type, token.value)];
+    if (token.type !== 'similarTo') return [];
+    const kind = similarKind(token.value);
+    return kind ? [namesOf(kind, token.value)] : [];
+  });
 
 /** Conditions only the subtitle library can answer: which subtitles a title has, how much is said in it. */
 const SUBTITLE_CONDITIONS: ReadonlySet<FilterToken['type']> = new Set(['hasSubtitles', 'subtitleLanguage', 'dialogue']);
@@ -460,7 +459,7 @@ const NOT_WORDS = /[\s“”‘’"'「」『』]/gu;
 
 /**
  * The words of the request a token was read from, when they add something to
- * its label: 剧情片 for 类型：剧情, 两小时以内 for 时长：120 分钟以内. Not
+ * its label: 剧情片 for 题材：剧情, 两小时以内 for 时长：120 分钟以内. Not
  * when the label says them already, in its own order (有字幕 for 字幕：有,
  * “好久不见” for 关键词：好久不见).
  */

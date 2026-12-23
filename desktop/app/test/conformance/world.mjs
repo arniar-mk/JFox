@@ -13,6 +13,8 @@
 //   the site answer its human check, and lets the user through again, as a site would.
 // Only JFox's own routes and the mock's control port are called; nothing here touches a page.
 
+/** The mock site's titles are dated from January 2026 on: on this day those of its first page are new releases. */
+const TODAY = Date.UTC(2026, 2, 31);
 const MEDIA_PREFIX = '/api/v1/media/';
 const HLS = 'application/vnd.apple.mpegurl';
 
@@ -158,7 +160,7 @@ export function playbackProbe(origin, fetchWithJar) {
 export function httpWorld({ origin, gate, mock }, HttpApi) {
   const fetchWithJar = cookieFetch(origin, gate);
   const events = fetchEventStreams(fetchWithJar);
-  const api = new HttpApi({ fetch: fetchWithJar, events: events.factory, base: origin });
+  const api = new HttpApi({ fetch: fetchWithJar, events: events.factory, base: origin, now: () => TODAY });
   return {
     name: 'http',
     api,

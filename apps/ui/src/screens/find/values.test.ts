@@ -45,6 +45,13 @@ describe('what a filter offers', () => {
     }
   });
 
+  it('has whoever is written with another character than the one typed, who may still be somebody else', () => {
+    expect(valueChoices('person', { options: ['佐藤', '山田憐'] }, '山田怜')).toEqual([
+      { value: '山田憐', label: '山田憐', chosen: false },
+      { value: '山田怜', label: '山田怜', chosen: false },
+    ]);
+  });
+
   it('includes whatever the sources found, by a name of theirs that is not known here', () => {
     const lists = { options: ['佐藤', '山田花子'], found: ['Studio One', '佐藤'] };
     expect(labels(valueChoices('studio', lists, 'first'))).toEqual(['佐藤', '片商一', 'first']);
@@ -63,6 +70,27 @@ describe('what a filter offers', () => {
   });
 });
 
+describe('a list of thousands', () => {
+  it('is read once, not at every key, and again for another language or more names', () => {
+    let reads = 0;
+    const options = new Proxy(['佐藤', '山田花子'], {
+      get: (list, key) => {
+        if (key === '0') reads += 1;
+        return Reflect.get(list, key);
+      },
+    });
+    const first = (typed: string) => labels(valueChoices('person', { options }, typed))[0];
+    expect(['', 'h', 'ha', 'hanako'].map(first)).toEqual(['佐藤', '山田花子', '山田花子', '山田花子']);
+    expect(reads).toBe(1);
+    setLocale('en');
+    expect(['ha', 'hanako'].map(first)).toEqual(['Hanako Yamada', 'Hanako Yamada']);
+    expect(reads).toBe(2);
+    setNames([{ kind: 'person', names: ['佐藤', 'Sakura Sato'] }]);
+    expect(['sak', 'sakura'].map(first)).toEqual(['Sakura Sato', 'Sakura Sato']);
+    expect(reads).toBe(3);
+  });
+});
+
 describe('the genres on offer', () => {
   it('are found in any language, and never made up', () => {
     const options = ['劇情', 'Mature', '自定'];
@@ -72,13 +100,12 @@ describe('the genres on offer', () => {
     expect(valueChoices('genre', { options }, '没有')).toEqual([]);
   });
 
-  it('are one for a word that stands for two, unless the other is chosen', () => {
+  it('have a word of their own in every language, however alike they are', () => {
     setLocale('es');
     const options = ['老师', '女教师'];
-    expect(labels(valueChoices('genre', { options }))).toEqual(['Profesora']);
-    expect(valueChoices('genre', { options, selected: ['老师', '女教师'] })).toEqual([
-      { value: '老师', label: 'Profesora', chosen: true },
+    expect(valueChoices('genre', { options, selected: ['女教师'] })).toEqual([
       { value: '女教师', label: 'Profesora', chosen: true },
+      { value: '老师', label: 'Docente', chosen: false },
     ]);
   });
 });

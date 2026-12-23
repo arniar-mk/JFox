@@ -1,4 +1,4 @@
-export { cleanName, foldName } from './fold';
+export { cleanName, foldName, foldTyped } from './fold';
 export { genreConcept, genreLabel, genreRows, genreWords, type GenreLanguage } from './genres';
 export { createNameIndex, groupKey, type NameIndex } from './groups';
 export { isNobody } from './nobody';

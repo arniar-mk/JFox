@@ -7,7 +7,7 @@ import { Grid } from '../../components/Shelf';
 import { TitleCard, TitleCardSkeleton } from '../../components/TitleCard';
 import type { FilterToken, TitleSearchResult, TitleSummary } from '../../data/types';
 import { t } from '../../i18n';
-import { formatCount } from '../../i18n/format';
+import { countText, formatCount } from '../../i18n/format';
 import { needsVerification } from '../../lib/apiErrors';
 import type { AsyncState } from '../../lib/hooks';
 import { href } from '../../lib/routes';
@@ -125,7 +125,7 @@ function NoTitles({ tokens, drop, lineCount, onRemove, onClear, onShowLines, wit
       <EmptyState
         icon="find"
         title={title}
-        detail={<span className="num">{t('find.none.inLines', { n: formatCount(lineCount) })}</span>}
+        detail={<span className="num">{countText('find.none.inLines', lineCount)}</span>}
         action={
           <Button variant="primary" onClick={onShowLines}>
             {t('find.none.showLines')}

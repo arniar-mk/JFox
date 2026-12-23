@@ -5,12 +5,13 @@ import { IconButton } from '../../components/IconButton';
 import { MetaLine } from '../../components/MetaLine';
 import { Skeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
+import { useSetFollowing } from '../../components/useSetFollowing';
 import { encodeTokens } from '../../data/filters';
 import { uniqueNames } from '../../data/names';
 import type { FilterToken, FollowKind, TitleDetail, TitleSummary } from '../../data/types';
 import { t, tKind } from '../../i18n';
 import { followLabel } from '../../i18n/content';
-import { formatDate, formatEpisode, formatRuntime, titleDisplayLang, titleName } from '../../i18n/format';
+import { followText, formatDate, formatEpisode, formatRuntime, titleDisplayLang, titleName } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { useCompact } from '../../lib/hooks';
 import { Link, goBack } from '../../lib/navigation';
@@ -315,29 +316,30 @@ function Followable({
   /** False: the name alone. */
   followable?: boolean;
 }) {
-  const label = followLabel(kind, name);
-  const store = useUserStore();
   const state = useUserState();
-  const toast = useToast();
+  const setFollowing = useSetFollowing();
   // Beside a name on a phone, a small round button is too easy to miss with a finger.
   const compact = useCompact();
   const following = isFollowing(state, { kind, name });
   return (
     <span className={cx(styles.followable, className)}>
-      <FindLink token={{ type: kind, value: name }}>{label}</FindLink>
+      <FindLink token={{ type: kind, value: name }}>{followLabel(kind, name)}</FindLink>
       {followable && (
         <IconButton
           variant="plain"
           size={compact ? 'md' : 'sm'}
           className={cx(styles.followBtn, following && styles.followBtnActive)}
           icon={following ? 'check' : 'plus'}
-          label={t(following ? 'title.unfollow' : 'title.follow', { name: label })}
+          label={followText(following ? 'title.unfollow' : 'title.follow', { kind, name })}
           pressed={following}
           pressedLook="glyph"
-          onClick={() => {
-            store.setFollowing({ kind, name, contentKind: title.kind }, !following);
-            toast(t(following ? 'title.unfollowed' : 'title.followed', { name: label }));
-          }}
+          onClick={() =>
+            setFollowing(
+              { kind, name, contentKind: title.kind },
+              !following,
+              followText(following ? 'title.unfollowed' : 'title.followed', { kind, name }),
+            )
+          }
         />
       )}
     </span>

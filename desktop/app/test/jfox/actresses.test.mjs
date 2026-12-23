@@ -94,7 +94,8 @@ describe('EntityStore directory helpers', () => {
         merged.items.map((item) => ({ name: item.name, workCount: item.workCount })),
         [
           { name: '佐藤花', workCount: 5750 },
-          { name: '大野花', workCount: 3634 },
+          // The name both have: one shows it, the other has it in the address of the page.
+          { name: '大野はなこ', workCount: 3634 },
           // Another page of the same source: the spelling in Latin letters does not say that it is the same person.
           { name: 'Hanako Ono', workCount: 120 },
         ],
@@ -128,8 +129,9 @@ describe('EntityStore directory helpers', () => {
 
 describe('who is one person in the directory of performers', () => {
   const SOURCES = [{ key: 'one' }, { key: 'two' }, { key: 'three' }];
+  const picture = (name) => '/api/v1/media/direct/' + name;
   /** A row as the ranking of a source gives it. */
-  const row = (title, path, count) => ({ title, url: 'https://site.example' + path, ...(count ? { subtitle: count } : {}) });
+  const row = (title, path, count, directUrl) => ({ title, url: 'https://site.example' + path, ...(count ? { subtitle: count } : {}), ...(directUrl ? { coverAuthorization: { directUrl } } : {}) });
   const names = (page) => page.items.map((item) => item.name);
   let dir;
   let store;
@@ -138,8 +140,16 @@ describe('who is one person in the directory of performers', () => {
     store = new EntityStore(join(dir, 'entities.json'));
   });
   afterEach(() => removeFolder(dir));
-  const merge = (rows, { language = 'zh-CN', sort = 'popular', listed } = {}) =>
-    mergeActressRankingAnswers(Object.entries(rows).map(([sourceKey, items]) => ({ sourceKey, items })), store, SOURCES, language, sort, listed);
+  const merge = (rows, { language = 'zh-CN', sort = 'popular', listed, seen, entities = store } = {}) =>
+    mergeActressRankingAnswers(Object.entries(rows).map(([sourceKey, items]) => ({ sourceKey, items })), entities, SOURCES, language, sort, listed, seen);
+  /** Knows these pages of source `one`, and of no two names that they are one person's. */
+  const apart = (pages) => ({
+    recordTaxonomyBatch: () => false,
+    keyOf: foldName,
+    namesOf: (_kind, name) => [name],
+    knownNames: () => Object.keys(pages),
+    resolveTargets: (_kind, name) => (pages[name] ?? []).map((category) => ({ source: SOURCES[0], category })),
+  });
   const pagesOf = (name) => store.resolveTargets('person', name, SOURCES).map((target) => target.source.key);
 
   test('one page of a source is one person whatever name it shows, by the name for the language', () => {
@@ -168,12 +178,75 @@ describe('who is one person in the directory of performers', () => {
 
   test('the same name in Latin letters joins rows of two sources in the list, and nothing of it is recorded', () => {
     const rows = { one: [row('山田花子', '/actresses/hanako-yamada', '300')], two: [row('Yamada Hanako', '/models/17', '900')] };
-    const page = merge(rows);
-    assert.deepEqual(page.items, [{ name: '山田花子', avatarUrl: null, workCount: 900, source: 'one' }]);
+    assert.deepEqual(names(merge(rows)), ['山田花子']);
     assert.deepEqual(names(merge(rows, { language: 'en' })), ['Yamada Hanako']);
     assert.notEqual(store.keyOf('person', '山田花子'), store.keyOf('person', 'Yamada Hanako'));
     assert.deepEqual(pagesOf('山田花子'), ['one']);
     assert.deepEqual(pagesOf('Yamada Hanako'), ['two']);
+  });
+
+  test('a card for two who may be one speaks of the one it names; the other adds only what is not known of that one', () => {
+    const rows = { one: [row('山田花子', '/actresses/hanako-yamada', '300', picture('a'))], two: [row('Yamada Hanako', '/models/17', '900', picture('b'))] };
+    assert.deepEqual(merge(rows).items, [{ name: '山田花子', avatarUrl: picture('a'), workCount: 300, source: 'one' }]);
+    assert.deepEqual(merge(rows, { language: 'en' }).items, [{ name: 'Yamada Hanako', avatarUrl: picture('b'), workCount: 900, source: 'two' }]);
+    const less = { ...rows, two: [row('Yamada Hanako', '/models/17')] };
+    assert.deepEqual(merge(less, { language: 'en' }).items, [{ name: 'Yamada Hanako', avatarUrl: picture('a'), workCount: 300, source: 'two' }]);
+  });
+
+  test('two people of one source whose names come out the same have a card each, by a name only they have', () => {
+    const rows = { one: [row('Hanako Yamada', '/actresses/1', '40', picture('a')), row('Hanako Yamada', '/actresses/2', '30', picture('b'))] };
+    const inEnglish = (more) => merge({ ...rows, ...more }, { language: 'en' });
+    assert.deepEqual(names(inEnglish()), ['Hanako Yamada'], 'nothing else is known of either: one card, for the films of both');
+    merge({ one: [row('山田花子', '/actresses/1'), row('山田華子', '/actresses/2')] });
+    const [first, second] = [
+      { name: '山田花子', avatarUrl: picture('a'), workCount: 40, source: 'one' },
+      { name: '山田華子', avatarUrl: picture('b'), workCount: 30, source: 'one' },
+    ];
+    assert.deepEqual(inEnglish().items, [first, second]);
+    for (const [name, page] of [['山田花子', '/actresses/1'], ['山田華子', '/actresses/2']]) assert.deepEqual(store.resolveTargets('person', name, SOURCES).map((target) => target.category), [page]);
+    // Another source has one of them, and does not say which.
+    assert.deepEqual(inEnglish({ two: [row('Hanako Yamada', '/models/17', '900')] }).items, [first, second]);
+    // On a card of its own such a row has nothing of theirs.
+    const seen = new Map();
+    merge(rows, { seen });
+    assert.deepEqual(merge({ two: [row('Hanako Yamada', '/models/17')] }, { seen }).items, [{ name: 'Hanako Yamada', avatarUrl: null, source: 'two' }]);
+  });
+
+  test('of the names only one page has, the one that says most is shown', () => {
+    const [a, b] = ['/actresses/1', '/actresses/2'];
+    const entities = apart({ 'H. Yamada': [a], 'Hanako Yamada': [a, b], 花: [a], 山田花子: [a], 'Hanako X. Yamada': [b], 'X. Yamada': [b] });
+    assert.deepEqual(names(merge({ one: [row('Hanako Yamada', a), row('Hanako Yamada', b)] }, { entities })), ['山田花子', 'Hanako X. Yamada']);
+  });
+
+  test('what the lists said before is not lost when somebody is found by another name, or at one source only', () => {
+    store.recordTaxonomyBatch(['山田花子', '山田はな', 'Yamada Hanako'].map((label) => ({ kind: 'person', label, source: 'two', category: '/models/17' })));
+    const seen = new Map();
+    const card = { name: '山田花子', avatarUrl: picture('a'), workCount: 40, source: 'one' };
+    const list = { one: [row('山田花子', '/actresses/1', '40', picture('a')), row('佐藤', '/actresses/2', '80', picture('c'))], two: [row('Yamada Hanako', '/models/17', '30', picture('b'))] };
+    assert.deepEqual(merge(list, { seen }).items[0], card);
+    assert.deepEqual(merge({ '': [{ name: '山田はな' }] }, { seen }).items, [card]);
+    assert.deepEqual(merge({ two: list.two }, { seen }).items, [{ ...card, avatarUrl: picture('b'), source: 'two' }], 'the number is that of the list');
+    // What the source says last counts.
+    merge({ one: [row('山田花子', '/actresses/1', '41')] }, { seen });
+    assert.deepEqual(merge({ '': [{ name: '山田はな' }] }, { seen }).items, [{ ...card, avatarUrl: picture('b'), workCount: 41 }]);
+  });
+
+  test('a picture is an address of this app, from whichever source has one, and of an earlier page only while it works', () => {
+    const elsewhere = { two: [row('佐藤', '/models/18', '1', 'https://pictures.example/a.jpg')] };
+    assert.equal(merge(elsewhere).items[0].avatarUrl, null);
+    assert.equal(merge({ ...elsewhere, one: [row('佐藤', '/actresses/2')], three: [row('佐藤', '/a/3', '1', picture('c'))] }).items[0].avatarUrl, picture('c'));
+    // Two share a card until a later page tells them apart. The address the second came with may have expired by then: `seen` knows.
+    const seen = new Map();
+    const { listed } = merge({ three: [row('Hanako Satou', '/actresses/x')], two: [row('Hanako Sato', '/models/1', '40', picture('d'))] }, { seen });
+    const later = (known) => merge({ two: [row('Hanako Satou', '/models/2')] }, { listed, seen: known }).items;
+    assert.deepEqual(later(seen), [{ name: 'Hanako Sato', avatarUrl: picture('d'), workCount: 40, source: 'two' }]);
+    assert.equal(later()[0].avatarUrl, null);
+  });
+
+  test('one page is one person also where nothing is known of the names being one', () => {
+    const entities = apart({});
+    const { listed } = merge({ one: [row('山田はな', '/ja/actresses/1', '40')] }, { entities });
+    assert.deepEqual(names(merge({ one: [row('Hana', '/en/actresses/1'), row('佐藤', '/en/actresses/2')] }, { entities, listed })), ['佐藤']);
   });
 
   test('two rows of one source are two people, however alike their names are in Latin letters', () => {
@@ -236,7 +309,7 @@ describe('who is one person in the directory of performers', () => {
   });
 
   test('a second name that two people are said to have joins neither, nor is either shown by it', () => {
-    store.recordTaxonomyBatch(['鈴木花', 'Hana Suzuki'].map((label) => ({ kind: 'person', label, source: 'one', category: '/actresses/' + encodeURIComponent('鈴木花') })));
+    store.recordTaxonomyBatch(['鈴木花', 'Hana Suzuki'].map((label) => ({ kind: 'person', label, source: 'one', category: '/actresses/a4' })));
     const rows = { one: [row('佐藤 (はな)', '/actresses/a1'), row('高橋 (はな)', '/actresses/a2'), row('山田 (鈴木花)', '/actresses/a3')] };
     assert.deepEqual(names(merge(rows)), ['佐藤', '高橋', '山田']);
     assert.deepEqual(names(merge(rows, { language: 'en' })), ['佐藤', '高橋', '山田']);

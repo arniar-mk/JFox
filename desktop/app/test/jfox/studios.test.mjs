@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { Store } from '../../dist/jfox/store.js';
-import { inferStudioFromCode, KNOWN_STUDIOS, studioSearchPrefixes } from '../../dist/jfox/studios.js';
+import { inferStudioFromCode, knownStudio, KNOWN_STUDIOS, studioSearchPrefixes } from '../../dist/jfox/studios.js';
 import { TitleStore } from '../../dist/jfox/titles.js';
 
 describe('studio inference from real JAV prefixes', () => {
@@ -20,14 +20,16 @@ describe('studio inference from real JAV prefixes', () => {
     assert.equal(studioSearchPrefixes('Unknown Studio'), null);
   });
 
-  test('finds the prefixes of a studio by any spelling of its name', () => {
+  test('finds a studio and its prefixes by any spelling of its name', () => {
     for (const studio of KNOWN_STUDIOS) {
       const prefixes = studioSearchPrefixes(studio);
       assert.ok(prefixes.length > 0, studio);
       for (const spelled of [studio.toLowerCase(), studio.toUpperCase(), studio.replace(/[ -]/g, ''), ' ' + studio.replace(/-/g, ' ') + ' ']) {
+        assert.equal(knownStudio(spelled), studio, spelled);
         assert.deepEqual(studioSearchPrefixes(spelled), prefixes, spelled);
       }
     }
+    assert.equal(knownStudio('片商一'), null);
   });
 
   test('explicit work studio wins over inferred studio and backfillStudios populates missing rows', () => {

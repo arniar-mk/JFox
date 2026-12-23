@@ -177,12 +177,39 @@ describe('one name of each in the lists of the backend', () => {
       es: ['Studio One', KNOWN_STUDIOS[0], '片商二'],
     });
   });
+
+  test('R3: names on file that turn out to belong together are news as well', async () => {
+    jfox.entities.recordTaxonomyBatch([{ kind: 'genre', label: 'Prueba', source: 'jfoxmock-two', category: '/tags/9' }]);
+    const before = await get('/catalog/vocabulary?kind=live-action');
+    assert.ok(!before.genres.includes('Prueba'), 'no title has it');
+    jfox.entities.recordTaxonomyBatch(onePage('genre', '/genres/g1', 'Prueba'));
+    const now = await get('/catalog/vocabulary?kind=live-action&since=' + before.revision);
+    assert.ok(now.genres?.includes('Prueba'), 'it is what the titles call 测试分类');
+  });
+
+  test('R3 has each of the names in a label with brackets, not the label', async () => {
+    jfox.titles.absorb([work('n9', 'JFX-209', { actors: ['鈴木一 (鈴木はな)'] })], 2);
+    const { people } = await get('/catalog/vocabulary?kind=live-action');
+    assert.deepEqual(people.filter((name) => name.startsWith('鈴木')), ['鈴木はな', '鈴木一']);
+  });
+
+  test('R3c: sixty of those found, at most', async () => {
+    jfox.entities.recordTaxonomyBatch(Array.from({ length: 70 }, (_, index) => onePage('person', '/cn/actresses/many-' + index, '演员' + index)).flat());
+    assert.equal((await get('/catalog/facets/search?kind=live-action&facet=person&q=' + encodeURIComponent('演员'))).items.length, 60);
+  });
+
+  test('R3c: a character of Japan is found by the one a reader of Simplified Chinese types for it', async () => {
+    jfox.entities.recordTaxonomyBatch(onePage('person', '/cn/actresses/ren', '高橋憐'));
+    assert.deepEqual((await get('/catalog/facets/search?kind=live-action&facet=person&q=' + encodeURIComponent('桥怜'))).items, ['高橋憐']);
+  });
 });
 
 describe('the lists of the sources, joined to what is known', () => {
   /** What the two sources answer; a test fills in what it is about. */
   let site;
   let t, api, jfox, language;
+  /** How far the clock of the app is ahead. */
+  let later = 0;
 
   const get = async (path, asked = 'zh-CN') => {
     language = asked;
@@ -191,8 +218,11 @@ describe('the lists of the sources, joined to what is known', () => {
     return answer.json;
   };
 
+  /** The names on one page of the directory. */
+  const names = (page) => page.items.map((item) => item.name);
+
   before(async () => {
-    t = await startTestBackend();
+    t = await startTestBackend({ jfox: { now: () => Date.now() + later } });
     jfox = t.backend.jfox;
     api = jfoxClient(t.origin, t.gate);
     await installFromMock(api, t.mock, ['jfoxmock']);
@@ -202,7 +232,7 @@ describe('the lists of the sources, joined to what is known', () => {
     jfox.sources = () => {
       const mock = installed.call(jfox).get('jfoxmock');
       const feeds = [...site.feeds.map((key) => ({ key })), { key: 'tags', options: [{ key: 'tag', dynamic: true }] }, { key: 'topics', options: [{ key: 'topic', dynamic: true }] }];
-      const manifest = { ...mock.manifest, feeds, searchFilters: ['maker', 'actor'].map((key) => ({ key, dynamic: true })), rankings: [{ key: 'people', kind: 'actress' }] };
+      const manifest = { ...mock.manifest, feeds, settings: site.settings, searchFilters: ['maker', 'actor'].map((key) => ({ key, dynamic: true })), rankings: [{ key: 'people', kind: 'actress' }] };
       const capabilities = new Set([...mock.capabilities, 'rankings']);
       return new Map(['jfoxmock', 'jfoxmock-two'].map((key, order) => [key, { ...mock, key, order, manifest, capabilities, feeds: feeds.map((feed) => feed.key) }]));
     };
@@ -211,12 +241,15 @@ describe('the lists of the sources, joined to what is known', () => {
         .map(([value, ...labels]) => ({ value, label: labels[LANGUAGES.indexOf(language)] ?? labels[0] }))
         .filter(({ label }) => label.toLowerCase().includes(keyword.toLowerCase())),
     });
+    const refusal = (statusCode, code) => Object.assign(new Error(code), { statusCode, code, publicError: true });
     core.catalog.rankings = async ({ source, options, cursor, limit }) => {
+      if (site.failing.has(source)) throw refusal(502, 'NETWORK');
+      if (cursor !== undefined && site.lost.delete(source)) throw refusal(400, 'BAD_REQUEST');
       const pages = site.people[source] ?? [[]];
       const at = Number(cursor ?? 0);
       const rows = pages[at].filter(([title]) => title.toLowerCase().includes((options.q ?? '').toLowerCase()));
       return {
-        items: rows.map(([title, path]) => ({ source, title, kind: 'actress', url: 'https://site.jfox-mock.test' + path })),
+        items: rows.map(([title, path, more]) => ({ source, title, kind: 'actress', url: 'https://site.jfox-mock.test' + path, ...more })),
         page: { limit, nextCursor: at + 1 < pages.length ? String(at + 1) : null },
       };
     };
@@ -230,7 +263,8 @@ describe('the lists of the sources, joined to what is known', () => {
   });
   after(() => t?.stop());
   beforeEach(() => {
-    site = { feeds: [], people: {}, asked: [], shows: {} };
+    site = { feeds: [], people: {}, asked: [], shows: {}, failing: new Set(), lost: new Set() };
+    later = 0;
   });
   afterEach(() => jfox.invalidate('jfoxmock'));
 
@@ -261,6 +295,19 @@ describe('the lists of the sources, joined to what is known', () => {
       { label: 'First Here', source: 'jfoxmock', value: '/genres/first-here' },
       { label: 'Only Here', source: 'jfoxmock-two', value: 'only-here' },
     ]);
+  });
+
+  test('R3b: a category goes by a label that reads in the language, as its source writes it', async () => {
+    jfox.entities.recordTaxonomyBatch(onePage('genre', '/genres/g5', '试验分类', 'しけん'));
+    site.tag = {
+      jfoxmock: [['/genres/g5', 'しけん'], ['/genres/subbed', 'Chinese Subtitle']],
+      'jfoxmock-two': [['/tags/g5', '试验分类']],
+    };
+    assert.deepEqual((await get('/catalog/facets?kind=live-action')).categories, [
+      { label: '试验分类', source: 'jfoxmock-two', value: '/tags/g5' },
+      { label: '中文字幕', source: 'jfoxmock', value: '/genres/subbed' },
+    ]);
+    assert.deepEqual((await get('/catalog/facets?kind=live-action', 'en')).categories, [{ label: 'Chinese Subtitle', source: 'jfoxmock', value: '/genres/subbed' }]);
   });
 
   test('a number names a category in its own list only', async () => {
@@ -330,6 +377,79 @@ describe('the lists of the sources, joined to what is known', () => {
     assert.deepEqual([second.items, second.hasMore], [[{ name: '高桥二', avatarUrl: null }], false]);
     // The source knows nobody by this one.
     assert.deepEqual((await search('takahashi')).items.length, 1);
+  });
+
+  test('R3d: somebody the sources do not find by the name typed has what their lists said before, the picture for as long as it works', async () => {
+    jfox.entities.recordTaxonomyBatch(onePage('person', '/actresses/k', '小林一', 'Ichi Kobayashi'));
+    site.people = { jfoxmock: [[['小林一', '/actresses/k', { subtitle: '12', cover: 'https://img.jfox-mock.test/k.jpg' }]]] };
+    const typed = async (from = api) => (await from.get('/api/v1/jfox/actresses?q=kobayashi', { 'x-jfox-locale': 'zh-CN' })).json.items;
+    const unknown = { name: '小林一', avatarUrl: null };
+    assert.deepEqual(await typed(), [unknown], 'no list was read');
+    const [card] = (await get('/actresses')).items;
+    assert.match(card.avatarUrl, /^\/api\/v1\/media\/direct\/./);
+    assert.deepEqual(card, { ...unknown, avatarUrl: card.avatarUrl, workCount: 12, source: 'jfoxmock' });
+    assert.deepEqual(await typed(), [card]);
+    assert.deepEqual(await typed(jfoxClient(t.origin, t.gate)), [unknown], 'the address is of this session only');
+
+    later = 19 * 60_000;
+    // The same address comes again, no younger for that.
+    assert.deepEqual((await get('/actresses')).items, [card]);
+    assert.deepEqual(await typed(), [card]);
+    later = 21 * 60_000;
+    assert.deepEqual(await typed(), [{ ...card, avatarUrl: null }]);
+    jfox.invalidate('jfoxmock');
+    assert.deepEqual(await typed(), [unknown], 'the source was changed');
+  });
+
+  test('R3d: a spelling two people share finds both, each by the name only they have', async () => {
+    jfox.entities.recordTaxonomyBatch([...onePage('person', '/actresses/h1', '佐藤一', 'Hajime Sato'), ...onePage('person', '/actresses/h2', '佐藤肇', 'Hajime Sato')]);
+    for (const asked of LANGUAGES) assert.deepEqual(names(await get('/actresses?q=hajime', asked)).toSorted(), ['佐藤一', '佐藤肇'], asked);
+  });
+
+  /** Pages of a list with one person each. */
+  const pagesOf = (path, ...people) => people.map((name) => [[name, path + name]]);
+
+  test('R3d: a list that is being read goes on after a change of language, here or at a second device', async () => {
+    site.people = { jfoxmock: pagesOf('/actresses/', '演员甲', '演员乙') };
+    site.settings = [{ key: 'language' }];
+    const { host } = jfox.core;
+    const { getSettings, updateSettings } = host;
+    const written = [];
+    host.getSettings = async () => ({ version: 1, settings: { language: written.at(-1) } });
+    host.updateSettings = async (_source, { language: to }) => written.push(to);
+    try {
+      const { nextCursor } = await get('/actresses');
+      // Home and similar titles keep theirs in the same way.
+      const others = [[jfox.homeCursors, jfox.rememberHomeCursor({ expiresAt: Infinity })], [jfox.similarCursors, jfox.rememberSimilarCursor({ expiresAt: Infinity })]];
+      await get('/actresses', 'en');
+      assert.deepEqual([...new Set(written)], ['cn', 'en']);
+      assert.deepEqual(names(await get('/actresses?cursor=' + nextCursor)), ['演员乙']);
+      for (const [cursors, cursor] of others) assert.ok(cursors.has(cursor));
+    } finally {
+      Object.assign(host, { getSettings, updateSettings });
+    }
+  });
+
+  test('R3d: a page that could not be read can be asked for again, and one asked for twice is the same', async () => {
+    site.people = { jfoxmock: pagesOf('/actresses/', '演员甲', '演员乙', '演员丙') };
+    const { nextCursor } = await get('/actresses');
+    site.failing.add('jfoxmock').add('jfoxmock-two');
+    const answer = await api.get('/api/v1/jfox/actresses?cursor=' + nextCursor);
+    assert.ok(answer.status >= 500, answer.text);
+    site.failing.clear();
+    for (const time of ['the first answer of a source that is well again', 'the second']) assert.deepEqual(names(await get('/actresses?cursor=' + nextCursor)), ['演员乙'], time);
+  });
+
+  test('R3d: a source that fails once goes on where it was; one that has lost its place is read again, past those shown', async () => {
+    site.people = { jfoxmock: pagesOf('/actresses/', '演员甲', '演员乙', '演员丙'), 'jfoxmock-two': pagesOf('/models/', '演员丁', '演员戊') };
+    let page = await get('/actresses');
+    const next = async () => names((page = await get('/actresses?cursor=' + page.nextCursor)));
+    site.failing.add('jfoxmock-two');
+    assert.deepEqual(await next(), ['演员乙']);
+    site.failing.clear();
+    site.lost.add('jfoxmock-two');
+    assert.deepEqual((await next()).toSorted(), ['演员丙', '演员戊']);
+    assert.equal(page.hasMore, false);
   });
 
   test('R4: a category in one language opens the pages the sources have for it in another', async () => {

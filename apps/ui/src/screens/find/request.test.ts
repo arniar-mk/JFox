@@ -17,6 +17,7 @@ import {
   kindInEffect,
   mentionsSubtitles,
   mentionsSubtitleConditions,
+  namesIn,
   offeredTokens,
   phraseFor,
   phraseOf,
@@ -366,7 +367,7 @@ describe('which token to give up', () => {
 
 describe('the words a token was read from', () => {
   it('are shown when they say more than the label', () => {
-    expect(sourceBeside('剧情片', '类型：剧情')).toBe('剧情片');
+    expect(sourceBeside('剧情片', '题材：剧情')).toBe('剧情片');
     expect(sourceBeside(' 两小时以内', '时长：120 分钟以内')).toBe('两小时以内');
   });
 
@@ -520,6 +521,20 @@ describe('somebody with several names', () => {
     expect([genre, person, word, released].map(isNameToken)).toEqual([true, true, false, false]);
   });
 
+  it('has every name known for it, and what a title is to be similar to too', () => {
+    const similar: FilterToken = { type: 'similarTo', value: '夜话系列' };
+    const request = [named('Hanako Yamada'), similar, word, released];
+    expect(namesIn(request)).toEqual([expect.arrayContaining(['Hanako Yamada', '山田華子'])]);
+    setNames([
+      { kind: 'person', names: ['山田華子', 'Hanako Yamada', '山田はな'] },
+      { kind: 'series', names: ['夜话系列', 'Night Talk'] },
+    ]);
+    expect(namesIn(request)).toEqual([
+      ['山田華子', 'Hanako Yamada', '山田はな'],
+      ['夜话系列', 'Night Talk'],
+    ]);
+  });
+
   it('is written in an edited request as the language has them, and read back as the same', async () => {
     setNames([
       { kind: 'person', names: ['演员甲', 'Hanako Yamada'] },
@@ -542,9 +557,8 @@ describe('somebody with several names', () => {
       expect(phraseFor(tokens)).toBe(text);
       expect((await api.interpretRequest(text)).tokens).toEqual(tokens);
     }
-    // One word for two genres in Spanish is read as the first of them.
-    expect(phraseOf({ type: 'genre', value: '老师' })).toBe('Profesora');
-    expect(phraseOf({ type: 'genre', value: '女教师' })).toBe('女教师');
+    expect(phraseOf({ type: 'genre', value: '老师' })).toBe('Docente');
+    expect(phraseOf({ type: 'genre', value: '女教师' })).toBe('Profesora');
   });
 
   it('is shown in an example as everywhere, and asked for by a name the sources have', () => {

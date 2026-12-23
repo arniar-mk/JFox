@@ -93,6 +93,8 @@ export interface HttpApiOptions {
 const LONG_MS = 60_000;
 const INSTALL_MS = 120_000;
 const VERIFY_MS = 16 * 60_000;
+/** What can do without the names (R3e) waits this long for them, counted from the request. */
+const NAMES_WAIT_MS = 2000;
 /*
  * What the routes take (spec M8 §2.3). A request over one of these limits is
  * refused whole, and a retry could never pass; so nothing over them is sent.
@@ -295,6 +297,8 @@ export class HttpApi implements Api {
   readonly #vocabulary = new VocabularyCache();
   /** Which names belong together, as R3e last gave them; `null` before it has. */
   #known: KnownNames | null = null;
+  /** Resolves `NAMES_WAIT_MS` after the last request for them began, however many wait for it, and since when. */
+  #namesWaited: Promise<void> = Promise.resolve();
   /** One request at a time for the names, and per kind for the pool and the vocabulary; callers in between share it. */
   readonly #syncing = new Map<string, Promise<void>>();
   readonly #relatedByTitle = new Map<string, readonly TitleSummary[]>();
@@ -349,19 +353,23 @@ export class HttpApi implements Api {
   /**
    * Brings which names belong together up to the backend's revision (R3e),
    * for what is worked out here and for the screens alike (`data/names.ts`).
+   * The answer counts whatever its revision: with one request at a time it is
+   * the latest, and a lower one is of a backend that has started over.
    */
   #syncNames(): Promise<void> {
     return this.#once('names', async () => {
+      this.#namesWaited = new Promise((resolve) => setTimeout(resolve, NAMES_WAIT_MS));
       const answer = asNames(await this.#get('/catalog/names', { since: this.#known?.revision }));
-      if (answer.unchanged || (this.#known && answer.revision < this.#known.revision)) return;
+      if (answer.unchanged) return;
       this.#known = { revision: answer.revision, groups: answer.groups };
       setNames(answer.groups);
     });
   }
 
-  /** The same for something that can do without: names it could not ask about are compared by their spelling. */
+  /** The same for something that can do without: it goes on with what is known when they cannot be had, or not soon. */
   #tryNames(): Promise<void> {
-    return this.#syncNames().catch(() => undefined);
+    const asked = this.#syncNames().catch(() => undefined);
+    return Promise.race([asked, this.#namesWaited]);
   }
 
   /** The kinds on offer, read once: they do not change while the backend runs. */
@@ -641,6 +649,8 @@ export class HttpApi implements Api {
   }
 
   async getNames(): Promise<KnownNames> {
+    // An answer that is on its way may be from before the change that made the caller ask.
+    await this.#syncing.get('names')?.catch(() => undefined);
     try {
       await this.#syncNames();
     } catch (error) {

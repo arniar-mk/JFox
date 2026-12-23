@@ -1,4 +1,3 @@
-import { nameParts } from '@jfox/names';
 import type { Reason, Recommender } from '@jfox/recommend';
 import { nameKey } from './names';
 import { SIMILAR_LIMIT, similarityReason, tasteReason, toSignals } from './recommend';
@@ -103,27 +102,16 @@ export interface FollowedTitle {
   readonly follow: FollowTarget;
 }
 
-/** What a follow can name of a title. */
-type Followable = Omit<ReleaseFeatures, 'id' | 'releaseDate'>;
-
 const keyOf = (kind: FollowKind, name: string) => `${kind}\0${nameKey(kind, name)}`;
 
-/** The keys of somebody a title lists, who may have another name in brackets (`山田花子 (山田はな)`): a search finds it by either. */
-const keysIn = (kind: 'person' | 'director', label: string) =>
-  (/[(（]/.test(label) ? [label, ...nameParts(kind, label)] : [label]).map((name) => keyOf(kind, name));
-
 /** The keys of everything a follow can name of a title. Its director is a person too. */
-function keysOf({ cast, series, studio, director, genres = [] }: Followable): string[] {
-  const keys = cast.flatMap((name) => keysIn('person', name));
-  if (director !== null) keys.push(...keysIn('person', director), ...keysIn('director', director));
+function keysOf({ cast, series, studio, director, genres = [] }: ReleaseFeatures): string[] {
+  const keys = cast.map((name) => keyOf('person', name));
+  if (director !== null) keys.push(keyOf('person', director), keyOf('director', director));
   if (series !== null) keys.push(keyOf('series', series));
   if (studio !== null) keys.push(keyOf('studio', studio));
   return keys.concat(genres.map((name) => keyOf('genre', name)));
 }
-
-/** Whether a title has what a follow names, under any of its names. */
-export const hasFollow = (title: Followable, follow: Pick<FollowTarget, 'kind' | 'name'>): boolean =>
-  keysOf(title).includes(keyOf(follow.kind, follow.name));
 
 const DAY_MS = 86_400_000;
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);

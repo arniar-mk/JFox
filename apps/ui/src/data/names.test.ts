@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../i18n';
+import type { Api } from './api';
 import {
+  keepNames,
   nameKey,
   nameOf,
   namesOf,
@@ -11,7 +13,7 @@ import {
   subscribeNames,
   uniqueNames,
 } from './names';
-import type { NameGroup } from './types';
+import type { KnownNames, NameGroup } from './types';
 
 const groups: readonly NameGroup[] = [
   { kind: 'person', names: ['山田花子', 'Hanako Yamada', '山田はな'] },
@@ -102,13 +104,60 @@ describe('news about names', () => {
     expect(namesVersion()).toBe(version);
     expect(heard).toHaveBeenCalledTimes(1);
 
-    // Another order may show another name.
-    setNames([{ kind: 'person', names: ['Hanako Yamada', '山田花子', '山田はな'] }, groups[1]!]);
-    expect(namesVersion()).not.toBe(version);
+    // One name more, after those that were known.
+    setNames([{ kind: 'person', names: ['山田花子', 'Hanako Yamada', '山田はな', '佐藤'] }, groups[1]!]);
+    expect(sameName('person', '佐藤', '山田花子')).toBe(true);
     expect(heard).toHaveBeenCalledTimes(2);
+
+    // Another order may show another name.
+    setNames([{ kind: 'person', names: ['Hanako Yamada', '山田花子', '山田はな', '佐藤'] }, groups[1]!]);
+    expect(namesVersion()).not.toBe(version);
+    expect(heard).toHaveBeenCalledTimes(3);
 
     stop();
     setNames([]);
-    expect(heard).toHaveBeenCalledTimes(2);
+    expect(heard).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('keeping them up to date', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** Keeps them with an Api that answers like this. */
+  function keep(answer: () => Promise<KnownNames>) {
+    const listeners = new Set<() => void>();
+    const api: Partial<Api> = {
+      getNames: vi.fn(answer),
+      watch(topic, listener) {
+        if (topic === 'names') listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    const ready = vi.fn();
+    const stop = keepNames(api as Api, ready);
+    return { getNames: api.getNames, ready, stop, change: () => listeners.forEach((listener) => listener()) };
+  }
+
+  it.each([
+    ['the first answer', () => Promise.resolve({ revision: 0, groups: [] }), 0],
+    ['an answer that fails', () => Promise.reject(new Error('unavailable')), 0],
+    ['a second without an answer', () => new Promise<never>(() => undefined), 1000],
+  ])('is ready after %s', async (_, answer, ms) => {
+    const { ready } = keep(answer);
+    vi.advanceTimersByTime(Math.max(0, ms - 1));
+    expect(ready).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ready).toHaveBeenCalled();
+  });
+
+  it('asks again whenever they change, until it is stopped', () => {
+    const { getNames, change, stop } = keep(() => Promise.resolve({ revision: 0, groups: [] }));
+    expect(getNames).toHaveBeenCalledTimes(1);
+    change();
+    expect(getNames).toHaveBeenCalledTimes(2);
+    stop();
+    change();
+    expect(getNames).toHaveBeenCalledTimes(2);
   });
 });

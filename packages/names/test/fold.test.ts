@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanName, foldName } from '../src';
+import { cleanName, foldName, foldTyped } from '../src';
 
 const KINDS = ['person', 'director', 'series', 'studio', 'genre'] as const;
 const person = (name: string) => foldName('person', name);
@@ -45,6 +45,13 @@ describe('foldName', () => {
           kind !== 'person' && kind !== 'director',
         );
     }
+  });
+
+  it('is found by what somebody types on a Chinese keyboard all the same', () => {
+    for (const kind of KINDS) expect(foldTyped(kind, '山田憐'), kind).toContain(foldTyped(kind, '田怜'));
+    expect(foldTyped('studio', 'Name!')).toBe(foldName('studio', 'Name!'));
+    expect(foldTyped('genre', 'big-hats')).toBe(foldName('genre', 'Big Hats'));
+    expect(foldTyped('director', '山田 花子')).toBe(foldName('director', '山田花子'));
   });
 
   it('reads the surnames of a Chinese page as those of Japan', () => {

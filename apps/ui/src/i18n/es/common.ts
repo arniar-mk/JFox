@@ -146,7 +146,7 @@ export const common: Readonly<Record<keyof typeof zh, string>> = {
   'reason.sameStudio.favourite': 'De {name}, como {title}, que guardaste',
   'reason.sameStudio.finished': 'De {name}, como {title}, que terminaste',
   'reason.sameGenres': 'También {genres}',
-  'reason.followedStudio': 'Sigues a {name}',
+  'reason.followedStudio': 'Sigues {name}',
   'reason.followedDirector': 'Sigues a {name}',
   'reason.followedGenre': 'Sigues {name}',
   'reason.popular': 'N.º {rank} esta semana',

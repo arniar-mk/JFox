@@ -14,7 +14,9 @@ export const zhCN = {
   'library.follows.all': '全部 {n} 个',
   'library.follows.fewer': '收起',
   'library.unfollow': '取消关注{name}',
+  'library.unfollow.thing': '取消关注{name}',
   'library.follows.removed': '已取消关注{name}',
+  'library.follows.removed.thing': '已取消关注{name}',
 
   'library.favourites': '收藏',
   'library.unfavourite': '取消收藏《{name}》',
@@ -30,6 +32,7 @@ export const zhCN = {
   'library.history.clear.label': '清除观看记录',
   'library.history.clear.title': '清除观看记录？',
   'library.history.clear.detail': '{n} 部作品的观看记录和进度会被清除。收藏和关注不受影响。',
+  'library.history.clear.detail.one': '1 部作品的观看记录和进度会被清除。收藏和关注不受影响。',
   'library.history.cleared': '已清除观看记录',
 
   'library.incognito.off': '关闭',
@@ -52,7 +55,9 @@ export const en: ScreenMessages<typeof zhCN> = {
   'library.follows.all': 'All {n}',
   'library.follows.fewer': 'Show fewer',
   'library.unfollow': 'Unfollow {name}',
+  'library.unfollow.thing': 'Unfollow {name}',
   'library.follows.removed': 'Unfollowed {name}',
+  'library.follows.removed.thing': 'Unfollowed {name}',
 
   'library.favourites': 'Saved',
   'library.unfavourite': 'Remove “{name}” from saved',
@@ -68,6 +73,8 @@ export const en: ScreenMessages<typeof zhCN> = {
   'library.history.clear.title': 'Clear watch history?',
   'library.history.clear.detail':
     'The watch history and progress of {n} titles will be cleared. Saved titles and follows stay.',
+  'library.history.clear.detail.one':
+    'The watch history and progress of 1 title will be cleared. Saved titles and follows stay.',
   'library.history.cleared': 'Watch history cleared',
 
   'library.incognito.off': 'Turn off',
@@ -89,7 +96,9 @@ export const es: ScreenMessages<typeof zhCN> = {
   'library.follows.all': 'Todos ({n})',
   'library.follows.fewer': 'Mostrar menos',
   'library.unfollow': 'Dejar de seguir a {name}',
+  'library.unfollow.thing': 'Dejar de seguir {name}',
   'library.follows.removed': 'Dejaste de seguir a {name}',
+  'library.follows.removed.thing': 'Dejaste de seguir {name}',
 
   'library.favourites': 'Guardados',
   'library.unfavourite': 'Quitar «{name}» de guardados',
@@ -105,6 +114,8 @@ export const es: ScreenMessages<typeof zhCN> = {
   'library.history.clear.title': '¿Borrar el historial de reproducción?',
   'library.history.clear.detail':
     'Se borrarán el historial y el progreso de {n} títulos. Tus guardados y seguidos se conservan.',
+  'library.history.clear.detail.one':
+    'Se borrarán el historial y el progreso de 1 título. Tus guardados y seguidos se conservan.',
   'library.history.cleared': 'Historial de reproducción borrado',
 
   'library.incognito.off': 'Desactivar',

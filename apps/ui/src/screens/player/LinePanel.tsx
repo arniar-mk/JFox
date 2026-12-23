@@ -25,7 +25,7 @@ import { LineList, LineRow } from '../../components/LineRow';
 import { SearchField } from '../../components/SearchField';
 import { Skeleton } from '../../components/Skeleton';
 import { t } from '../../i18n';
-import { formatCount } from '../../i18n/format';
+import { countText } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import type { MediaClock } from '../../state/mediaClock';
 import { useClockValue } from './hooks';
@@ -173,7 +173,7 @@ export const LinePanel = memo(function LinePanel({
               {t('player.lines')}
             </h2>
             {index.length > 0 && (
-              <span className={cx(styles.count, 'num')}>{t('player.lines.count', { n: formatCount(count) })}</span>
+              <span className={cx(styles.count, 'num')}>{countText('player.lines.count', count)}</span>
             )}
           </div>
           <IconButton

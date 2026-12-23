@@ -2,14 +2,14 @@ import type { ContentKind, FollowTarget } from '../types';
 
 /**
  * What a metadata source says about a content kind, beside the catalogue:
- * new releases of names people follow, and the weekly chart (most popular
- * first). Recommendations are not here: @jfox/recommend works them out from
- * the catalogue and the viewer's own signals (`data/recommend.ts`), with the
+ * which titles are new releases, and the weekly chart (most popular first).
+ * Recommendations are not here: @jfox/recommend works them out from the
+ * catalogue and the viewer's own signals (`data/recommend.ts`), with the
  * chart as its popularity ranking.
  */
 export interface FeedFixture {
-  /** New releases from follows. */
-  readonly fromFollows: ReadonlyArray<{ readonly id: string; readonly follow: FollowTarget }>;
+  /** New whatever the clock says: the fixtures' dates stand still. */
+  readonly releases: readonly string[];
   readonly chart: readonly string[];
 }
 
@@ -33,14 +33,11 @@ export const ANIMATION_FOLLOWS: readonly FollowTarget[] = [
 export const FEEDS: Readonly<Record<ContentKind, FeedFixture>> = {
   'live-action': {
     // Neither has subtitles yet.
-    fromFollows: [
-      { id: 'JFX-251', follow: person('演员戊', 'live-action') },
-      { id: 'JFX-240', follow: person('演员戊', 'live-action') },
-    ],
+    releases: ['JFX-251', 'JFX-240'],
     chart: ['JFX-209', 'JFX-117', 'JFX-188', 'JFX-231', 'JFX-143'],
   },
   animation: {
-    fromFollows: [{ id: 'ani-tsuki-no-yubin', follow: person('声优甲', 'animation') }],
+    releases: ['ani-tsuki-no-yubin'],
     chart: ['ani-natsu-no-oto', 'ani-yoru-no-eki', 'ani-machikado', 'ani-kaze-no-machi', 'ani-hoshikuzu'],
   },
 };

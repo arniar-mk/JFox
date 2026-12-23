@@ -1,4 +1,5 @@
-import type { Capabilities } from '../types';
+import type { Capabilities, NameGroup } from '../types';
+import { NAME_GROUPS } from '../fixtures/names';
 import { SAMPLE_REPOSITORIES } from '../fixtures/system';
 import { MockApi, type MockApiOptions } from '../mockApi';
 import type { ConformanceWorld } from './suite';
@@ -16,8 +17,12 @@ const every = (value: boolean): Capabilities => ({
   phoneAccess: value,
 });
 
+/** The demo's groups name nobody with a new release: with one for somebody who has. */
+const NAMES: readonly NameGroup[] = [...NAME_GROUPS, { kind: 'person', names: ['演员戊', '佐藤'] }];
+
 function mockWorld(name: string, options: MockApiOptions): ConformanceWorld {
   const api = new MockApi({ now: () => NOW, syncMs: 0, sources: 'none', ...options });
+  if (options.names) api.learnNames(NAMES);
   return {
     name,
     api,
@@ -25,6 +30,7 @@ function mockWorld(name: string, options: MockApiOptions): ConformanceWorld {
     unreachableRepository: SAMPLE_REPOSITORIES.offline,
     playable: { code: 'JFX-204', typed: 'jfx00204' },
     chart: options.chart !== false,
+    names: options.names === true,
     // The demo's stand-in for the site's human check.
     verification: {
       require: async () => api.setChallenge(true),

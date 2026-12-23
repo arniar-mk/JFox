@@ -1,8 +1,8 @@
 import { createRecommender, type TitleFeatures } from '@jfox/recommend';
 import { afterEach, describe, expect, it } from 'vitest';
+import { EMPTY_USER_STATE, isFollowing } from '../state/userStore';
 import {
   followedReleases,
-  hasFollow,
   rankForUser,
   similarTitles,
   subtitledFirst,
@@ -12,6 +12,7 @@ import {
 } from './feed';
 import { fixtureSummary } from './fixtures/catalog';
 import { setNames } from './names';
+import { recommenderCache } from './recommend';
 import type { FollowTarget, TitleSummary, UserSignals } from './types';
 
 const NOW = Date.UTC(2026, 11, 14, 12);
@@ -87,6 +88,9 @@ describe('releases of what the user follows', () => {
     ...(contentKind ? { contentKind } : {}),
   });
   const options = { kind: 'live-action', now: NOW, days: 90, hidden: [], limit: 20 } as const;
+  /** Whether a title, new as it is, is a release of what is followed. */
+  const isReleaseOf = (title: ReleaseFeatures, follow: FollowTarget) =>
+    followedReleases([title], [follow], options).length === 1;
 
   it('matches a person in the cast or as director, a series, a studio, a director and a genre', () => {
     const title = release('X', '2026-12-01', {
@@ -96,15 +100,15 @@ describe('releases of what the user follows', () => {
       studio: '片商一',
       genres: ['剧情'],
     });
-    expect(hasFollow(title, { kind: 'person', name: '甲' })).toBe(true);
-    expect(hasFollow(title, { kind: 'person', name: '导演一' })).toBe(true);
-    expect(hasFollow(title, { kind: 'series', name: '夜话' })).toBe(true);
-    expect(hasFollow(title, { kind: 'studio', name: '片商一' })).toBe(true);
-    expect(hasFollow(title, { kind: 'director', name: '导演一' })).toBe(true);
-    expect(hasFollow(title, { kind: 'genre', name: '剧情' })).toBe(true);
-    expect(hasFollow(title, { kind: 'series', name: '甲' })).toBe(false);
-    expect(hasFollow(title, { kind: 'studio', name: '导演一' })).toBe(false);
-    expect(hasFollow(title, { kind: 'genre', name: '甲' })).toBe(false);
+    expect(isReleaseOf(title, { kind: 'person', name: '甲' })).toBe(true);
+    expect(isReleaseOf(title, { kind: 'person', name: '导演一' })).toBe(true);
+    expect(isReleaseOf(title, { kind: 'series', name: '夜话' })).toBe(true);
+    expect(isReleaseOf(title, { kind: 'studio', name: '片商一' })).toBe(true);
+    expect(isReleaseOf(title, { kind: 'director', name: '导演一' })).toBe(true);
+    expect(isReleaseOf(title, { kind: 'genre', name: '剧情' })).toBe(true);
+    expect(isReleaseOf(title, { kind: 'series', name: '甲' })).toBe(false);
+    expect(isReleaseOf(title, { kind: 'studio', name: '导演一' })).toBe(false);
+    expect(isReleaseOf(title, { kind: 'genre', name: '甲' })).toBe(false);
   });
 
   it('lists releases of the last 90 days up to today, newest first, each once with its first follow', () => {
@@ -148,21 +152,32 @@ describe('releases of what the user follows', () => {
 
     it('matches any name of what is followed, of its own kind', () => {
       const title = release('X', '2026-12-01', { cast: ['Hanako Yamada'], studio: 'Studio One', genres: ['剧情'] });
-      expect(hasFollow(title, person('山田花子'))).toBe(false);
+      expect(isReleaseOf(title, person('山田花子'))).toBe(false);
       setNames(groups);
-      expect(hasFollow(title, person('山田花子'))).toBe(true);
-      expect(hasFollow(title, person('佐藤'))).toBe(false);
-      expect(hasFollow(title, { kind: 'studio', name: '片商一' })).toBe(true);
-      expect(hasFollow(title, { kind: 'genre', name: 'Drama' })).toBe(true);
-      expect(hasFollow(title, { kind: 'director', name: '山田花子' })).toBe(false);
+      expect(isReleaseOf(title, person('山田花子'))).toBe(true);
+      expect(isReleaseOf(title, person('佐藤'))).toBe(false);
+      expect(isReleaseOf(title, { kind: 'studio', name: '片商一' })).toBe(true);
+      expect(isReleaseOf(title, { kind: 'genre', name: 'Drama' })).toBe(true);
+      expect(isReleaseOf(title, { kind: 'director', name: '山田花子' })).toBe(false);
     });
 
-    it('finds somebody by the name a source has in brackets, though no page says that it is theirs', () => {
-      const title = release('X', '2026-12-01', { cast: ['山田花子（山田はな）'], director: '佐藤 (佐藤一)' });
-      expect(hasFollow(title, person('山田花子'))).toBe(true);
-      expect(hasFollow(title, person('山田はな'))).toBe(true);
-      expect(hasFollow(title, { kind: 'director', name: '佐藤一' })).toBe(true);
-      expect(hasFollow(title, person('Hanako Yamada'))).toBe(false);
+    it('goes by the name before the brackets, as recommendations and the follow button do', () => {
+      const label = '山田花子（山田はな）';
+      const title = release('X', '2026-12-01', { cast: [label] });
+      const counts = (name: string) => [
+        isReleaseOf(title, person(name)),
+        rankForUser(
+          recommenderCache()('live-action', () => [title]),
+          { ...nobody, follows: [person(name)] },
+          [],
+        ).length === 1,
+        isFollowing({ ...EMPTY_USER_STATE, follows: [person(name)] }, person(label)),
+      ];
+      expect(counts('山田花子')).toEqual([true, true, true]);
+      // The name in them may be somebody else's: whose it is, the backend says.
+      expect(counts('山田はな')).toEqual([false, false, false]);
+      setNames([{ kind: 'person', names: ['山田花子', '山田はな'] }]);
+      expect(counts('山田はな')).toEqual([true, true, true]);
     });
 
     it('lists a release once for two follows of one person, under the first', () => {

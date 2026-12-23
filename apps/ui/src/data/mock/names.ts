@@ -1,4 +1,4 @@
-import { foldName } from '@jfox/names';
+import { foldTyped } from '@jfox/names';
 import { getLocale } from '../../i18n';
 import type { TitleRecord } from '../fixtures/catalog';
 import type { FollowKind } from '../types';
@@ -50,10 +50,12 @@ export function namesOfAll(ctx: MockContext, records: readonly TitleRecord[], ki
 /** Tells whether somebody or something has the typed text in any of its names. */
 export function named(ctx: MockContext, kind: FollowKind, typed: string): (name: string) => boolean {
   const text = typed.trim().toLowerCase();
-  const folded = foldName(kind, typed);
+  const folded = foldTyped(kind, typed);
   return (name) =>
     ctx
       .names()
       .names(kind, name)
-      .some((known) => known.toLowerCase().includes(text) || (folded !== '' && foldName(kind, known).includes(folded)));
+      .some(
+        (known) => known.toLowerCase().includes(text) || (folded !== '' && foldTyped(kind, known).includes(folded)),
+      );
 }

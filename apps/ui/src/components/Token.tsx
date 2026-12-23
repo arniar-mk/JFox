@@ -15,7 +15,7 @@ export interface TokenProps {
   /** Accessible hint for the include/exclude button. */
   toggleTitle?: string;
   /**
-   * The words of the request the token was read from (`剧情片` for 类型：剧情),
+   * The words of the request the token was read from (`剧情片` for 题材：剧情),
    * shown on hover and keyboard focus. Leave it out when the label says them already.
    */
   source?: string;

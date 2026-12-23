@@ -6,7 +6,7 @@ import { sameName } from '../../data/names';
 import type { ContentKind, FilterToken, FollowKind, SearchFacets } from '../../data/types';
 import { Icon } from '../../design/icons';
 import { t, tKind } from '../../i18n';
-import { formatNames } from '../../i18n/format';
+import { countText, formatNames } from '../../i18n/format';
 import { useCompact } from '../../lib/hooks';
 import styles from './FilterBar.module.css';
 import { setDurationRange, setYearRange, toggleValueToken } from './request';
@@ -125,7 +125,7 @@ function Values({ kind, label, type, options, tokens, loading, onChange }: Value
       />
       {(choices.length > 0 || remoteBusy) && (
         <div className={styles.meta}>
-          <span>{remoteBusy ? t('find.filter.searching') : t('find.filter.totalCount', { n: choices.length })}</span>
+          <span>{remoteBusy ? t('find.filter.searching') : countText('find.filter.totalCount', choices.length)}</span>
         </div>
       )}
       <div className={styles.choices}>

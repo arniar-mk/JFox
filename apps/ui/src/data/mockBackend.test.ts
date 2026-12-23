@@ -273,6 +273,7 @@ describe('app lock and loading', () => {
     const api = make({ hold: true });
     expect((await api.getCatalog()).kinds).toEqual(['live-action']);
     expect((await api.getAppLock()).locked).toBe(false);
+    expect((await api.getNames!()).groups).toEqual([]);
     const answer = await Promise.race([api.getTitle('JFX-204'), new Promise((r) => setTimeout(() => r('held'), 20))]);
     expect(answer).toBe('held');
   });
@@ -499,6 +500,10 @@ describe('home the M8 way', () => {
     expect(length(long[0]!)).toBeGreaterThan(40);
     expect(length(long[1]!)).toBeGreaterThan(400);
     expect(long.some((t) => t.cast.length === 0 && t.runtimeMinutes === null)).toBe(true);
+    // New releases stay on the follow shelf, whatever is known of them.
+    const signals = { ...nobody, follows: [{ kind: 'person', name: '演员戊' }] } as const;
+    const { fromFollows } = await make({ catalogue: 'long' }).getHomeFeed({ kind: 'live-action', signals });
+    expect(fromFollows.map((entry) => entry.title.id)).toEqual(['JFX-251', 'JFX-240']);
   });
 
   it('can refuse each further page once', async () => {

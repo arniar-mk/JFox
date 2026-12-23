@@ -1,4 +1,5 @@
 import { dialogueShare } from '@jfox/subtitle-core';
+import { namesOf } from '../../data/names';
 import type { Episode, PlayableRef, Stream, SubtitleSummary, TitleDetail, TitleSummary } from '../../data/types';
 import { RESUME_MIN_MS, getProgress, type Progress, type UserState } from '../../state/userStore';
 import { chooseUnit } from '../player/logic';
@@ -128,6 +129,18 @@ export function hasCredits(title: TitleDetail): boolean {
     title.director !== null ||
     title.genres.length > 0
   );
+}
+
+/** Every known way to write the names in a title's credits. With more of them other titles are similar. */
+export function creditNames(title: TitleDetail): (readonly string[])[] {
+  return [
+    ...title.cast.map((name) => namesOf('person', name)),
+    ...title.genres.map((name) => namesOf('genre', name)),
+    ...(['series', 'studio', 'director'] as const).flatMap((kind) => {
+      const name = title[kind];
+      return name === null ? [] : [namesOf(kind, name)];
+    }),
+  ];
 }
 
 /** Whether a title has anything in its facts list at all (the sparse title has none). */

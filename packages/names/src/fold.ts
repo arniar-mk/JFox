@@ -37,6 +37,13 @@ export function foldName(kind: NameKind, name: string): string {
   return writeOut(read.replace(separators, '')).normalize('NFC');
 }
 
+/**
+ * The form of what somebody typed and of the names it is looked for in: that of
+ * `foldName`, but 山田怜 is found as 山田憐 too. Who types Simplified Chinese
+ * has one character for both.
+ */
+export const foldTyped = (kind: NameKind, text: string): string => foldName(isPerson(kind) ? 'series' : kind, text);
+
 /** A name as a source gives it, ready to show: usual widths, single spaces, no reading in angle brackets (`Baltan<ﾊﾞﾙﾀﾝ>`). */
 export function cleanName(raw: string): string {
   const cleaned = raw

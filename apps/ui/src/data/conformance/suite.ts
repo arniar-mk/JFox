@@ -1,5 +1,4 @@
 import { ApiError, type Api, type ApiErrorCode } from '../api';
-import { sameName } from '../names';
 import type {
   ApiTopic,
   Catalog,
@@ -13,6 +12,7 @@ import type {
   SourcePermission,
   Stream,
   TitleDetail,
+  TitleSummary,
   UserSignals,
 } from '../types';
 
@@ -53,6 +53,8 @@ export interface ConformanceWorld {
   readonly playable: { readonly code: string; readonly typed: string };
   /** Whether the world has a weekly chart (the demo's); the M8 backend has none. */
   readonly chart: boolean;
+  /** Whether the sources have another name for the first person in the playable title and in the newest one. */
+  readonly names: boolean;
   /** HTTP world only: follows a stream's play address and checks what answers (status, type, a range). */
   readonly probePlayback?: (stream: Stream) => Promise<PlaybackProbe>;
   /** Makes the sites refuse with their check, and lets the user through again. */
@@ -113,21 +115,18 @@ const ANNOUNCE_MS = 5000;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * Whether a title has what a follow names, under any of its names (a person
- * in its cast or as its director, its series, its studio). The suite's own,
- * not `data/feed.ts`'s: the check does not lean on the code it checks.
+ * Every name the sources have for a person, the given one among them. Read
+ * from `getNames` alone, not by `data/names.ts`: the suite does not lean on
+ * the code it checks.
  */
-function hasFollow(title: TitleDetail, { kind, name }: FollowTarget): boolean {
-  const { cast, series, studio, director, genres } = title;
-  const named = {
-    person: [...cast, director],
-    series: [series],
-    studio: [studio],
-    director: [director],
-    genre: genres,
-  };
-  return named[kind].some((other) => other !== null && sameName(kind, other, name));
+async function namesFor(api: Api, person: string): Promise<readonly string[]> {
+  const groups = (await api.getNames?.())?.groups ?? [];
+  return groups.find(({ kind, names }) => kind === 'person' && names.includes(person))?.names ?? [person];
 }
+
+/** The titles' own pages, which name the cast; a source's list may not. */
+const pagesOf = async (api: Api, titles: readonly TitleSummary[]): Promise<TitleDetail[]> =>
+  (await Promise.all(titles.map((title) => api.getTitle(title.id)))).filter((page) => page !== null);
 
 /** What the cases learn and hand on to the next ones: they run in order on one world. */
 interface Shared {
@@ -357,6 +356,9 @@ export function conformanceCases(): readonly ConformanceCase[] {
       name: 'search newest first; a person from the cast',
       async run({ api }, check: Check) {
         const title = need(check, shared.title, 'the playable title');
+        // The sources' first page brings in more titles than the playable one.
+        const { latest } = await api.getHomeFeed({ kind: kind(check), signals: EMPTY_SIGNALS });
+        const pages = await pagesOf(api, latest);
         const newest = await api.searchTitles({ tokens: [], kind: kind(check), sort: 'newest' });
         const dates = newest.titles.map((t) => t.releaseDate);
         const unknownFrom = dates.indexOf(null);
@@ -368,16 +370,20 @@ export function conformanceCases(): readonly ConformanceCase[] {
         check.equal(known, [...known].sort().reverse(), 'release dates do not increase');
         const person = title.cast[0];
         check.ok(person, 'the playable title names its cast');
-        const cast = await api.searchTitles({ tokens: [{ type: 'person', value: person }], kind: kind(check) });
+        const names = await namesFor(api, person);
+        const has = (t: TitleSummary) => t.cast.some((name) => names.includes(name));
+        const theirs = pages.filter(has);
+        check.ok(theirs.length >= 2, `several titles with ${person}`);
         check.ok(
-          cast.titles.some((t) => t.id === title.id),
-          'the title itself has that person',
+          pages.some((t) => t.cast.length > 0 && !has(t)),
+          `a title without ${person}`,
         );
+        const cast = await api.searchTitles({ tokens: [{ type: 'person', value: person }], kind: kind(check) });
+        const found = new Set(cast.titles.map((t) => t.id));
+        check.ok(found.has(title.id), 'the title itself has that person');
+        for (const t of theirs) check.ok(found.has(t.id), `${t.id} is found by ${person}`);
         for (const t of cast.titles) {
-          check.ok(
-            t.cast.length === 0 || t.cast.some((name) => sameName('person', name, person)),
-            `${t.id} has ${person}`,
-          );
+          check.ok(t.cast.length === 0 || has(t), `${t.id} has ${person}`);
         }
       },
     },
@@ -508,7 +514,7 @@ export function conformanceCases(): readonly ConformanceCase[] {
     {
       id: 'C15',
       name: 'home: latest without signals; with signals, nothing the user has, known reasons, true follows',
-      async run({ api }, check: Check) {
+      async run({ api, names }, check: Check) {
         const title = need(check, shared.title, 'the playable title');
         const empty = await api.getHomeFeed({ kind: kind(check), signals: EMPTY_SIGNALS });
         check.ok(Array.isArray(empty.chart) && Array.isArray(empty.fromFollows), 'lists');
@@ -519,11 +525,24 @@ export function conformanceCases(): readonly ConformanceCase[] {
           'latest of the kind',
         );
         const others = empty.latest.map((t) => t.id).filter((id) => id !== title.id);
-        const person = title.cast[0];
-        check.ok(person, 'the playable title names its cast');
+        // The first of the latest is new. Somebody in it is followed under their other name, if there is one,
+        // and somebody who is not in it is followed before them.
+        const pages = await pagesOf(api, empty.latest);
+        const [release] = pages;
+        const person = release?.cast[0];
+        check.ok(release && person, 'the first of the latest names its cast');
+        const stranger = pages.flatMap((t) => t.cast).find((name) => !release.cast.includes(name));
+        check.ok(stranger, 'somebody who is not in it');
+        const otherName = (await namesFor(api, person)).find((name) => name !== person);
+        check.equal(otherName !== undefined, names, `${person} has another name`);
+        const follows = [stranger, otherName ?? person].map((name): FollowTarget => ({
+          kind: 'person',
+          name,
+          contentKind: kind(check),
+        }));
         const signals: UserSignals = {
           favourites: [title.id],
-          follows: [{ kind: 'person', name: person, contentKind: kind(check) }],
+          follows,
           watched: [],
           inProgress: others.slice(0, 1),
           hidden: others.slice(1, 2),
@@ -535,9 +554,18 @@ export function conformanceCases(): readonly ConformanceCase[] {
           check.ok(REASONS.has(entry.reason.kind), `reason ${entry.reason.kind}`);
         }
         check.ok(!feed.latest.some((t) => signals.hidden?.includes(t.id)), 'no hidden title among the latest');
-        for (const release of feed.fromFollows) {
-          const detail = await api.getTitle(release.title.id);
-          check.ok(detail && hasFollow(detail, release.follow), `${release.title.id} has ${release.follow.name}`);
+        check.equal(
+          feed.fromFollows.find((entry) => entry.title.id === release.id)?.follow,
+          follows[1],
+          `${release.id} is a release of ${follows[1]!.name}`,
+        );
+        for (const { title: listed, follow } of feed.fromFollows) {
+          const page = await api.getTitle(listed.id);
+          const called = await namesFor(api, follow.name);
+          check.ok(
+            page && [...page.cast, page.director].some((name) => name !== null && called.includes(name)),
+            `${listed.id} has ${follow.name}`,
+          );
         }
       },
     },
@@ -561,8 +589,11 @@ export function conformanceCases(): readonly ConformanceCase[] {
     {
       id: 'C25',
       name: 'names that belong together: groups of different names, a revision that does not fall, the same titles',
-      async run({ api }, check: Check) {
-        if (!api.getNames) return;
+      async run({ api, names: several }, check: Check) {
+        if (!api.getNames) {
+          check.ok(!several, 'the names the sources have');
+          return;
+        }
         const { revision, groups } = await api.getNames();
         check.ok(Number.isInteger(revision) && revision >= 0, `revision ${revision}`);
         const seen = new Set<string>();
@@ -576,24 +607,21 @@ export function conformanceCases(): readonly ConformanceCase[] {
           }
         }
         check.ok((await api.getNames()).revision >= revision, 'the revision does not fall');
-        // Somebody in the playable title, if there is another name for any of them.
         const title = need(check, shared.title, 'the playable title');
-        const people = groups.filter((group) => group.kind === 'person');
-        const inTitle = people.find(({ names }) => title.cast.some((name) => sameName('person', name, names[0]!)));
-        const person = inTitle ?? people[0];
-        if (!person) return;
-        const [one, other] = person.names as [string, string];
+        const person = title.cast[0];
+        check.ok(person, 'the playable title names its cast');
+        const [one, other] = await namesFor(api, person);
+        check.equal(other !== undefined, several, `${person} has another name`);
+        if (!one || !other) return;
         const find = (value: string) => api.searchTitles({ tokens: [{ type: 'person', value }], kind: kind(check) });
         // Asking the sources may bring in titles the index did not have: counted once both were asked for.
         await find(one);
         const byOther = await find(other);
         check.equal(byOther.total, (await find(one)).total, `as many titles of ${other} as of ${one}`);
-        if (inTitle) {
-          check.ok(
-            byOther.titles.some((t) => t.id === title.id),
-            `${title.id} is found by ${other}`,
-          );
-        }
+        check.ok(
+          byOther.titles.some((t) => t.id === title.id),
+          `${title.id} is found by ${other}`,
+        );
       },
     },
     {

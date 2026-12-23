@@ -174,7 +174,7 @@ export const common = {
   'token.director.animation': '监督：{value}',
   'token.studio.live-action': '片商：{value}',
   'token.studio.animation': '制作：{value}',
-  'token.genre': '类型：{value}',
+  'token.genre': '题材：{value}',
   'token.releasedFrom': '发行：{year} 年以后',
   'token.releasedUntil': '发行：{year} 年以前',
   'token.maxRuntime': '时长：{n} 分钟以内',

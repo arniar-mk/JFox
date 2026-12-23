@@ -830,8 +830,8 @@ describe('names that belong together (R3e)', () => {
       groups(4, HANAKO),
       json({ revision: 4, unchanged: true }),
       groups(6, HANAKO, STUDIO),
-      // Older than what is held.
-      groups(5),
+      // The backend has started over.
+      groups(1, STUDIO),
     ];
     const { api, seen } = make({ 'GET /catalog/names': () => answers.shift()! });
     expect(await api.getNames()).toEqual({ revision: 4, groups: [HANAKO] });
@@ -839,8 +839,8 @@ describe('names that belong together (R3e)', () => {
     expect(await api.getNames()).toEqual({ revision: 4, groups: [HANAKO] });
     expect(await api.getNames()).toEqual({ revision: 6, groups: [HANAKO, STUDIO] });
     expect(sameName('studio', '片商一', 'Studio One')).toBe(true);
-    expect(await api.getNames()).toEqual({ revision: 6, groups: [HANAKO, STUDIO] });
-    expect(sameName('studio', '片商一', 'Studio One')).toBe(true);
+    expect(await api.getNames()).toEqual({ revision: 1, groups: [STUDIO] });
+    expect(sameName('person', '山田花子', 'Hanako Yamada')).toBe(false);
     expect(seen.map((r) => r.query.get('since'))).toEqual([null, '4', '4', '6']);
   });
 
@@ -891,13 +891,63 @@ describe('names that belong together (R3e)', () => {
       Object.entries(routes).map(([route, handler]) => [route, (r: Seen) => open.then(() => handler(r))]),
     );
     const { api, seen } = make(held);
-    const both = Promise.all([api.getHomeFeed({ kind: 'live-action', signals: nobody }), api.getNames()]);
+    const both = Promise.all([api.getNames(), api.getHomeFeed({ kind: 'live-action', signals: nobody })]);
     await vi.waitFor(() => expect(seen.length).toBeGreaterThanOrEqual(3));
     // Nothing has answered: no request waits for another one.
     expect(seen.map((r) => r.path).sort()).toEqual(['/catalog/features', '/catalog/names', '/home']);
     answer();
     await both;
     expect(seen.filter((r) => r.path === '/catalog/names')).toHaveLength(1);
+  });
+
+  it('asks once more after an answer that was on its way when somebody asked because of a change', async () => {
+    const answers: Array<(answer: Response) => void> = [];
+    const { api, seen, events } = make({
+      'GET /catalog/names': () => new Promise<Response>((resolve) => answers.push(resolve)),
+    });
+    const heard: Array<Promise<unknown>> = [];
+    api.watch('names', () => heard.push(api.getNames()));
+    const change = () => events.streams[0]!.handlers.onMessage('{"topic":"names"}');
+    change();
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    // Two more changes while the first answer is on its way: one more request tells of both.
+    change();
+    change();
+    answers[0]!(groups(4, HANAKO));
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]!(groups(6, HANAKO, STUDIO));
+    await Promise.all(heard);
+    expect(sameName('studio', '片商一', 'Studio One')).toBe(true);
+    expect(seen.map((r) => r.query.get('since'))).toEqual([null, '4']);
+  });
+
+  it('is waited for two seconds, however many need it meanwhile, and used when it comes at last', async () => {
+    vi.useFakeTimers();
+    let answer: (answer: Response) => void = () => {};
+    const { api, seen } = make({
+      ...routes,
+      'GET /catalog/names': () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    const done = vi.fn();
+    const signals: UserSignals = { ...nobody, follows: [{ kind: 'person', name: '山田花子' }] };
+    const home = api.getHomeFeed({ kind: 'live-action', signals });
+    void home.then(done);
+    await vi.advanceTimersByTimeAsync(1500);
+    // Asked for half a second before the first has waited long enough: that half second is left to wait.
+    void api.interpretRequest('山田花子').then(done);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(done).toHaveBeenCalledTimes(2);
+    expect((await home).fromFollows.map((entry) => entry.title.id)).toEqual(['A']);
+    // The request is still under way: nobody waits for it again.
+    void api.getTitle('A').then(done);
+    void api.getMoreSimilar({ id: 'A', kind: 'live-action', exclude: [] }).then(done);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toHaveBeenCalledTimes(4);
+    expect(seen.filter((r) => r.path === '/catalog/names')).toHaveLength(1);
+    answer(groups(4, HANAKO));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sameName('person', '山田花子', 'Hanako Yamada')).toBe(true);
   });
 
   it('makes Home the same for either name, with each release once', async () => {
@@ -925,6 +975,8 @@ describe('names that belong together (R3e)', () => {
     const shared = { kind: 'sameCast', name: '山田花子' };
     const title = await api.getTitle('A');
     expect(title?.similar.map((entry) => [entry.title.id, entry.reason])).toEqual([['B', shared]]);
+    // As the first call of a page, with nothing known yet.
+    setNames([]);
     const more = await make(routes).api.getMoreSimilar({ id: 'A', kind: 'live-action', exclude: [] });
     expect(more.items.map((entry) => [entry.title.id, entry.reason])).toEqual([['B', shared]]);
   });

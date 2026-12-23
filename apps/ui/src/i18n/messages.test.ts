@@ -74,6 +74,18 @@ describe('second and third languages', () => {
     expect(Object.keys(es).sort()).toEqual(zhKeys);
   });
 
+  it('has the same words about following something as about somebody, less the Spanish “a”', () => {
+    const things = Object.keys(zhCN).filter((key) => key.endsWith('.thing'));
+    expect(things.length).toBeGreaterThan(0);
+    for (const messages of [zhCN, en, es] as Readonly<Record<string, string>>[]) {
+      for (const key of things) {
+        const somebody = messages[key.replace(/\.thing$/, '')]!;
+        expect(messages[key], key).toBe(messages === es ? somebody.replace(' a {name}', ' {name}') : somebody);
+        expect(messages[key], key).not.toContain(' a {name}');
+      }
+    }
+  });
+
   it('offers English, Chinese and Spanish, and starts a new user in English', () => {
     expect([...locales].sort()).toEqual([...offeredLocales].sort());
     expect(offeredLocales).toEqual(['en', 'zh-CN', 'es']);
