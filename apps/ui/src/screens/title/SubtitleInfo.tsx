@@ -1,4 +1,3 @@
-import { guessLanguage, parseSubtitles } from '@jfox/subtitle-core';
 import { useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { MetaLine } from '../../components/MetaLine';
@@ -14,6 +13,9 @@ import { useCapabilities, useIsComputer } from '../../shell/CatalogContext';
 import { SUBTITLE_EXTENSIONS } from '../../state/localPlayback';
 import { useUserState } from '../../state/UserStoreContext';
 import { getSubtitleOffset } from '../../state/userStore';
+import { readDraft } from '../subtitles/importDraft';
+import { aboutLanguages } from '../subtitles/text';
+import { useUndoToast } from '../subtitles/useUndoToast';
 import { alignmentOf, inPhrase, type AlignmentView, type PlayTarget } from './model';
 import { alignmentTone } from './StreamPicker';
 import styles from './SubtitleInfo.module.css';
@@ -130,25 +132,22 @@ export function SubtitleInfo({ title, target, stream }: SubtitleInfoProps) {
 function ImportButton({ target }: { target: PlayTarget }) {
   const api = useApi();
   const toast = useToast();
+  const undoToast = useUndoToast();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
   const take = async (file: File) => {
     setBusy(true);
     try {
-      const content = await readTextFile(file);
-      const parsed = parseSubtitles(content, file.name);
-      if (!parsed || parsed.cues.length === 0) {
-        toast(t('title.subtitles.importFailed'));
+      const draft = readDraft(file.name, await readTextFile(file));
+      if (typeof draft === 'string') {
+        toast(t(draft === 'tooLarge' ? 'subtitles.import.tooLarge' : 'title.subtitles.importFailed'));
         return;
       }
-      const result = await api.importSubtitles({
-        target: target.ref,
-        filename: file.name,
-        content,
-        language: guessLanguage(parsed.cues) ?? 'zh',
-      });
-      toast(t('title.subtitles.imported', { n: formatCount(result.cueCount) }));
+      const { filename, content, language } = draft;
+      const { cueCount, replaced } = await api.importSubtitles({ target: target.ref, filename, content, language });
+      if (!replaced) toast(t('title.subtitles.imported', { n: formatCount(cueCount) }));
+      else undoToast(aboutLanguages('subtitles.imported.replaced', [language]), target.ref, [replaced]);
     } catch {
       toast(t('title.subtitles.importFailed'));
     } finally {

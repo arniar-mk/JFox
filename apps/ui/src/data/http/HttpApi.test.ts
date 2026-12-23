@@ -461,7 +461,7 @@ describe('phone access (R37-R41) and what the user keeps (R42, R43)', () => {
 });
 
 describe('local subtitle library routes (M9)', () => {
-  it('calls all six /subtitles/* endpoints and maps their responses', async () => {
+  it('calls every /subtitles/* endpoint and maps its response', async () => {
     const status = {
       state: 'idle',
       progress: null,
@@ -485,11 +485,20 @@ describe('local subtitle library routes (M9)', () => {
       cues: [{ start: 1000, end: 3000, text: { zh: '下雨了' } }],
       band: [[1000, 3000]],
     };
+    const track = {
+      language: 'zh',
+      filename: 'a.srt',
+      importedAt: '2026-12-18T00:00:00.000Z',
+      replacedAt: null,
+      cues: [[1000, 3000, '下雨了']],
+    } as const;
+    const other = { ...track, language: 'ja' };
     const { api, fetch } = make({
       'GET /subtitles/library': () => json(status),
       'POST /subtitles/sync': () => json(status),
-      'POST /subtitles/import': () => json({ cueCount: 1, diagnostics: [] }),
-      'POST /subtitles/remove': () => json({ ok: true }),
+      'POST /subtitles/import': () => json({ cueCount: 1, diagnostics: [], replaced: track }),
+      'POST /subtitles/remove': () => json({ ok: true, removed: [track, other] }),
+      'POST /subtitles/restore': () => json({ ok: true }),
       'GET /subtitles/package': () => json({ package: pack }),
       'POST /subtitles/search': () => json({ hits: [], total: 0 }),
     });
@@ -499,11 +508,19 @@ describe('local subtitle library routes (M9)', () => {
     expect(await api.importSubtitles({ target, filename: 'a.srt', content: '1', language: 'zh' })).toEqual({
       cueCount: 1,
       diagnostics: [],
+      replaced: track,
     });
-    await api.removeImportedSubtitles(target);
+    expect(await api.removeImportedSubtitles(target, 'zh')).toEqual([track, other]);
     expect(await api.getSubtitlePackage(target)).toEqual(pack);
     expect(await api.searchSubtitles({ text: '雨' })).toEqual({ hits: [], total: 0 });
     expect(fetch).toHaveBeenCalledTimes(6);
+    // One language a request: the backend takes no more in one than a file of the largest size.
+    await api.restoreImportedSubtitles(target, [track, other]);
+    const sent = fetch.mock.calls.slice(6).map(([, init]) => JSON.parse(String(init?.body)) as unknown);
+    expect(sent).toEqual([
+      { target, track },
+      { target, track: other },
+    ]);
   });
 });
 

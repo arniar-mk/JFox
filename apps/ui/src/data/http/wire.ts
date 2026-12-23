@@ -16,6 +16,8 @@ import type {
   FacetSearchResult,
   HomeFeedChannel,
   HomeShelves,
+  ImportedTrack,
+  LanguageCode,
   NameGroup,
   NetworkConfig,
   PhoneAccess,
@@ -282,6 +284,7 @@ export type SaveUserStateResponse = UserStateSaved;
 
 export type { SubtitlePackage } from '@jfox/subtitle-core';
 export type {
+  ImportedTrack,
   SubtitleImportRequest,
   SubtitleImportResult,
   SubtitleLibraryStatus,
@@ -296,8 +299,19 @@ export type SubtitleImportResponse = SubtitleImportResult;
 /** R31 POST /api/v1/jfox/subtitles/remove */
 export interface SubtitleRemoveRequest {
   readonly target: PlayableRef;
+  /** Absent: every language. */
+  readonly language?: LanguageCode;
 }
 export interface SubtitleRemoveResponse {
+  readonly ok: boolean;
+  readonly removed: readonly ImportedTrack[];
+}
+/** R44 POST /api/v1/jfox/subtitles/restore: one language a request, which is no larger than the import was. */
+export interface SubtitleRestoreRequest {
+  readonly target: PlayableRef;
+  readonly track: ImportedTrack;
+}
+export interface SubtitleRestoreResponse {
   readonly ok: boolean;
 }
 /** R32 GET /api/v1/jfox/subtitles/package?titleId=&episodeId= */

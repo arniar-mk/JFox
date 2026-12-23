@@ -103,11 +103,13 @@ describe('the library the screen reads', () => {
 
   it('lists an import as local, and forgets it when it is removed', async () => {
     const api = new MockApi();
-    await api.importSubtitles({ target: { titleId: 'JFX-240' }, filename: 'a.srt', content: SRT, language: 'zh' });
+    for (const language of ['ja', 'zh'])
+      await api.importSubtitles({ target: { titleId: 'JFX-240' }, filename: 'a.srt', content: SRT, language });
     const { imported } = await api.getSubtitleLibrary();
     expect(imported.map((entry) => [entry.title.id, entry.cueCount, entry.title.subtitles?.origin])).toEqual([
       ['JFX-240', 1, 'local'],
     ]);
+    expect(imported[0]!.languages).toEqual(['zh', 'ja']);
     await api.removeImportedSubtitles({ titleId: 'JFX-240' });
     expect((await api.getSubtitleLibrary()).imported).toEqual([]);
     expect((await api.getTitles(['JFX-240']))[0]!.subtitles).toBeNull();

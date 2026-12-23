@@ -23,5 +23,6 @@ export declare function stripInlineTags(text: string): string;
 export declare function parseSrt(input: string): ParseResult;
 export declare function parseVtt(input: string): ParseResult;
 export declare function detectFormat(input: string, filename?: string): SubtitleFormat | null;
+export declare const MAX_FILE_BYTES = 850000;
 export declare function parseSubtitles(input: string, filename?: string): ParseResult | null;
 export declare function toCues(parsed: readonly ParsedCue[], language: LanguageCode): Cue[];

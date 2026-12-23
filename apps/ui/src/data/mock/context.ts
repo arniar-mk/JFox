@@ -9,6 +9,7 @@ import type {
   ApiTopic,
   Capabilities,
   ContentKind,
+  ImportedTrack,
   KnownNames,
   NameGroup,
   PairedDevice,
@@ -106,14 +107,10 @@ export interface MockApiOptions {
   readonly names?: boolean;
 }
 
-/** A subtitle file the user imported, kept so that it can be read again after a reload. */
+/** The subtitle files the user imported for one title or episode, one per language and at least one. */
 export interface ImportRecord {
   readonly target: PlayableRef;
-  readonly filename: string;
-  readonly language: string;
-  readonly content: string;
-  /** Epoch ms. */
-  readonly at: number;
+  readonly tracks: ReadonlyArray<Omit<ImportedTrack, 'replacedAt'>>;
 }
 
 /** State that changes while the mock runs. */
@@ -229,7 +226,7 @@ function readPersisted(storage: MockStorage | null, key: string): Partial<Persis
       phoneEnabled: typeof raw.phoneEnabled === 'boolean' ? raw.phoneEnabled : undefined,
       imports: Array.isArray(raw.imports)
         ? (raw.imports as ImportRecord[]).filter(
-            (i) => isRecord(i) && isRecord(i.target) && typeof i.content === 'string' && typeof i.filename === 'string',
+            (i) => isRecord(i) && isRecord(i.target) && Array.isArray(i.tracks) && i.tracks.length > 0,
           )
         : undefined,
       indexed: typeof raw.indexed === 'boolean' ? raw.indexed : undefined,

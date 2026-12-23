@@ -11,8 +11,10 @@ import type {
   HomeFeedRequest,
   HomeLatestPage,
   HomeShelves,
+  ImportedTrack,
   Interpretation,
   KnownNames,
+  LanguageCode,
   NetworkConfig,
   PhoneAccess,
   PlayableRef,
@@ -140,10 +142,23 @@ export interface Api {
   getSubtitleLibrary(): Promise<SubtitleLibraryStatus>;
   /** Starts a sync and resolves with the status once it has finished. Watch `subtitle-library` for progress. */
   syncSubtitleLibrary(): Promise<SubtitleLibraryStatus>;
-  /** Attaches a local .srt or .vtt file to a title or an episode. The file stays on this device. */
+  /**
+   * Attaches a local .srt or .vtt file to a title or an episode, which holds
+   * one per language. The file stays on this device. Rejects `invalid` when
+   * no cue of it can be used, or when it is over `MAX_FILE_BYTES`.
+   */
   importSubtitles(request: SubtitleImportRequest): Promise<SubtitleImportResult>;
-  /** Removes an import (listed in `SubtitleLibraryStatus.imported`); the library's own subtitles, if any, come back. */
-  removeImportedSubtitles(target: PlayableRef): Promise<void>;
+  /**
+   * Removes what was imported (listed in `SubtitleLibraryStatus.imported`) in
+   * one language, or in all, and resolves with it; the library's own
+   * subtitles, if any, come back.
+   */
+  removeImportedSubtitles(target: PlayableRef, language?: LanguageCode): Promise<readonly ImportedTrack[]>;
+  /**
+   * Undoes a removal or a replacement: puts back what it handed back, as it
+   * was. A language imported again since then stays as it is.
+   */
+  restoreImportedSubtitles(target: PlayableRef, tracks: readonly ImportedTrack[]): Promise<void>;
 
   /* Sources */
 

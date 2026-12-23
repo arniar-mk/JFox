@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureSummary } from '../../data/fixtures/catalog';
-import { describeChange, inSentence, rowLead } from './text';
+import { aboutLanguages, describeChange, inSentence, rowLead } from './text';
 import { setLocale } from '../../i18n';
 
 // The wording checked here is the Chinese one.
@@ -20,6 +20,14 @@ describe('describeChange', () => {
     expect(describeChange({ change: 'retranslated', language: 'zh' })).toBe('重做了中文翻译');
     expect(describeChange({ change: 'added', language: null })).toBe('新收录');
     expect(describeChange({ change: 'retimed', language: null })).toBe('修正了时间轴');
+  });
+});
+
+describe('aboutLanguages', () => {
+  it('names every language', () => {
+    expect(aboutLanguages('subtitles.imported.removed', ['zh', 'ja'])).toBe('已移除中文、日本語字幕');
+    expect(aboutLanguages('subtitles.imported.removed', ['zh', 'en'])).toBe('已移除中文、English 字幕');
+    expect(aboutLanguages('subtitles.imported.removeOne', ['en'])).toBe('移除 English 字幕');
   });
 });
 

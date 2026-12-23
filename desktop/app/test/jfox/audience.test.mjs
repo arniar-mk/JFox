@@ -11,7 +11,7 @@ describe('route audiences', () => {
   });
   after(() => t?.stop());
 
-  test("the 'computer' audience is exactly R13-R18, R21, R25-R27, R29-R31, R34-R36 and R38-R41", () => {
+  test("the 'computer' audience is exactly R13-R18, R21, R25-R27, R29-R31, R34-R36, R38-R41 and R44", () => {
     assert.deepEqual(t.backend.hooks.routesFor('computer'), [
       { method: 'POST', url: '/api/v1/jfox/sources/:id/enabled' },
       { method: 'POST', url: '/api/v1/jfox/sources/:id/check' },
@@ -22,6 +22,7 @@ describe('route audiences', () => {
       { method: 'POST', url: '/api/v1/jfox/subtitles/sync' },
       { method: 'POST', url: '/api/v1/jfox/subtitles/import' },
       { method: 'POST', url: '/api/v1/jfox/subtitles/remove' },
+      { method: 'POST', url: '/api/v1/jfox/subtitles/restore' },
       { method: 'POST', url: '/api/v1/jfox/lock/passcode' },
       { method: 'GET', url: '/api/v1/jfox/network' },
       { method: 'POST', url: '/api/v1/jfox/network' },

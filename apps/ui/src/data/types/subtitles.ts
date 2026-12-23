@@ -18,16 +18,32 @@ export interface SubtitleUpdate {
 /** Why the last sync failed. `offline`: no network. `unavailable`: the library did not answer. `rejected`: what came back failed its signature check. */
 export type SyncFailureReason = 'offline' | 'unavailable' | 'rejected';
 
-/** Subtitles the user attached from a file of their own. They stay on this device. */
+/** Subtitles the user attached from files of their own, one per language. They stay on this device. */
 export interface ImportedSubtitles {
   readonly target: PlayableRef;
   readonly title: TitleSummary;
+  /** Every language imported, in the order the player offers them. */
+  readonly languages: readonly LanguageCode[];
+  /** The language imported last. */
   readonly language: LanguageCode;
+  /** Cues of all the languages together. */
   readonly cueCount: number;
-  /** The file's name as it was imported. */
+  /** Name of the file imported last. */
+  readonly filename: string;
+  /** When it was, as an ISO timestamp. */
+  readonly importedAt: string;
+}
+
+/** One imported file, as removing or replacing it hands it back: `restoreImportedSubtitles` puts it back as it was. */
+export interface ImportedTrack {
+  readonly language: LanguageCode;
   readonly filename: string;
   /** ISO timestamp. */
   readonly importedAt: string;
+  /** `importedAt` of the file that took its place; `null` when it was removed. */
+  readonly replacedAt: string | null;
+  /** Start and end, ms, and the text of each cue. */
+  readonly cues: ReadonlyArray<readonly [start: number, end: number, text: string]>;
 }
 
 export interface SubtitleLibraryStatus {
@@ -61,4 +77,6 @@ export interface SubtitleImportRequest {
 export interface SubtitleImportResult {
   readonly cueCount: number;
   readonly diagnostics: readonly Diagnostic[];
+  /** The file imported before in the same language, whose place this one took; `null` when there was none. */
+  readonly replaced: ImportedTrack | null;
 }

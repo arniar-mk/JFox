@@ -10,6 +10,7 @@ type SubtitlesApi = Pick<
   | 'syncSubtitleLibrary'
   | 'importSubtitles'
   | 'removeImportedSubtitles'
+  | 'restoreImportedSubtitles'
 >;
 type PhoneApi = Pick<
   Api,
@@ -42,6 +43,7 @@ export function createUnavailableMock(ctx: MockContext): Partial<Api> {
       syncSubtitleLibrary: () => ctx.fail('unavailable'),
       importSubtitles: () => ctx.fail('unavailable'),
       removeImportedSubtitles: () => ctx.fail('unavailable'),
+      restoreImportedSubtitles: () => ctx.fail('unavailable'),
     } satisfies SubtitlesApi);
   }
   if (!ctx.capabilities.phoneAccess) {

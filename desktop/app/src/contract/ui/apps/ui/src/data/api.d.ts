@@ -1,5 +1,5 @@
 import type { SubtitlePackage } from '../../../../packages/subtitle-core/src/index.js';
-import type { ActressListPage, ActressListRequest, ApiTopic, AppLockStatus, AppUpdate, Catalog, ContentKind, HomeFeed, HomeFeedRequest, HomeLatestPage, HomeShelves, Interpretation, KnownNames, NetworkConfig, PhoneAccess, PlayableRef, RepositoryCheck, SearchFacets, SharedUserState, SimilarTitlesPage, Source, Stream, SubtitleImportRequest, SubtitleImportResult, SubtitleLibraryStatus, SubtitleQuery, SubtitleSearchResult, TitleDetail, TitleQuery, TitleRequest, TitleSearchResult, TitleSummary, UserStateSaved } from './types/index.js';
+import type { ActressListPage, ActressListRequest, ApiTopic, AppLockStatus, AppUpdate, Catalog, ContentKind, HomeFeed, HomeFeedRequest, HomeLatestPage, HomeShelves, ImportedTrack, Interpretation, KnownNames, LanguageCode, NetworkConfig, PhoneAccess, PlayableRef, RepositoryCheck, SearchFacets, SharedUserState, SimilarTitlesPage, Source, Stream, SubtitleImportRequest, SubtitleImportResult, SubtitleLibraryStatus, SubtitleQuery, SubtitleSearchResult, TitleDetail, TitleQuery, TitleRequest, TitleSearchResult, TitleSummary, UserStateSaved } from './types/index.js';
 export type ApiErrorCode = 'not-found' | 'invalid' | 'unavailable' | 'needs-verification' | 'throttled';
 export declare class ApiError extends Error {
     readonly code: ApiErrorCode;
@@ -39,7 +39,8 @@ export interface Api {
     getSubtitleLibrary(): Promise<SubtitleLibraryStatus>;
     syncSubtitleLibrary(): Promise<SubtitleLibraryStatus>;
     importSubtitles(request: SubtitleImportRequest): Promise<SubtitleImportResult>;
-    removeImportedSubtitles(target: PlayableRef): Promise<void>;
+    removeImportedSubtitles(target: PlayableRef, language?: LanguageCode): Promise<readonly ImportedTrack[]>;
+    restoreImportedSubtitles(target: PlayableRef, tracks: readonly ImportedTrack[]): Promise<void>;
     getSources(): Promise<Source[]>;
     setSourceEnabled(id: string, enabled: boolean): Promise<Source>;
     inspectRepository(address: string): Promise<RepositoryCheck>;

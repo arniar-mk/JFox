@@ -1,3 +1,4 @@
+import { MAX_FILE_BYTES } from '@jfox/subtitle-core';
 import { describe, expect, it } from 'vitest';
 import { fixtureSummary } from '../../data/fixtures/catalog';
 import { MockApi } from '../../data/mockApi';
@@ -7,12 +8,15 @@ import {
   codeFromFilename,
   draftBand,
   draftDuration,
+  firstLines,
   languageChoices,
   readDraft,
   replacesImport,
   runtimeFit,
+  subtitleFiles,
   summarizeProblems,
   unitTakesImport,
+  type ImportDraft,
 } from './importDraft';
 import { SAMPLE_FILENAME, SAMPLE_PROBLEMS, buildSampleSrt } from './sample';
 
@@ -24,6 +28,19 @@ const SRT = `1
 00:00:04,000 --> 00:00:06,500
 好久不见。
 `;
+
+const draftOf = (filename: string, content: string): ImportDraft => {
+  const draft = readDraft(filename, content);
+  if (typeof draft === 'string') throw new Error(draft);
+  return draft;
+};
+
+describe('subtitleFiles', () => {
+  it('takes every .srt and .vtt, in the order given', () => {
+    const files = ['b.zh.srt', 'notes.txt', 'a.JA.VTT', 'c.srt', 'a.ass'].map((name) => ({ name }));
+    expect(subtitleFiles(files).map(({ name }) => name)).toEqual(['b.zh.srt', 'a.JA.VTT', 'c.srt']);
+  });
+});
 
 describe('codeFromFilename', () => {
   it('finds a catalogue code however the file is named', () => {
@@ -43,7 +60,7 @@ describe('codeFromFilename', () => {
 
 describe('readDraft', () => {
   it('reads a clean file: cues, language, length', () => {
-    const draft = readDraft('海边旅馆.srt', SRT)!;
+    const draft = draftOf('海边旅馆.srt', SRT);
     expect(draft.format).toBe('srt');
     expect(draft.cues).toHaveLength(2);
     expect(draft.language).toBe('zh');
@@ -54,19 +71,32 @@ describe('readDraft', () => {
   });
 
   it('guesses Japanese from kana and reads WebVTT by its header', () => {
-    const draft = readDraft('a.txt', 'WEBVTT\n\n00:01.000 --> 00:02.000\nお久しぶりです。\n')!;
+    const draft = draftOf('a.txt', 'WEBVTT\n\n00:01.000 --> 00:02.000\nお久しぶりです。\n');
     expect(draft.format).toBe('vtt');
     expect(draft.language).toBe('ja');
   });
 
-  it('gives null for what is not subtitles, and for a file without one usable cue', () => {
-    expect(readDraft('notes.txt', '今天下雨了。')).toBeNull();
-    expect(readDraft('empty.srt', '')).toBeNull();
-    expect(readDraft('broken.srt', '1\n00:00:05,000 --> 00:00:02,000\n倒着的\n')).toBeNull();
+  it('says what is not subtitles, or has not one usable cue', () => {
+    expect(readDraft('notes.txt', '今天下雨了。')).toBe('unreadable');
+    expect(readDraft('empty.srt', '')).toBe('unreadable');
+    expect(readDraft('broken.srt', '1\n00:00:05,000 --> 00:00:02,000\n倒着的\n')).toBe('unreadable');
+  });
+
+  it('says what is too large for the library', () => {
+    const cue = `\n${SRT}`;
+    const most = Math.floor(MAX_FILE_BYTES / new Blob([cue]).size);
+    expect(draftOf('long.srt', cue.repeat(most)).cues).toHaveLength(most * 2);
+    expect(readDraft('long.srt', cue.repeat(most + 1))).toBe('tooLarge');
+  });
+
+  it('shows how the file starts, a line a cue', () => {
+    expect(firstLines(draftOf('a.srt', SRT))).toEqual(['请进，外面雨很大。', '好久不见。']);
+    const two = '1\n00:00:01,000 --> 00:00:03,000\n请进，\n外面雨很大。\n';
+    expect(firstLines(draftOf('a.srt', two))).toEqual(['请进， 外面雨很大。']);
   });
 
   it('reads the sample: a film of cues with the problems it was given', () => {
-    const draft = readDraft(SAMPLE_FILENAME, buildSampleSrt())!;
+    const draft = draftOf(SAMPLE_FILENAME, buildSampleSrt());
     expect(draft.cues.length).toBeGreaterThan(200);
     expect(draft.problems).toEqual(SAMPLE_PROBLEMS);
     expect(draft.diagnostics.map((d) => d.code).sort()).toEqual([
@@ -99,7 +129,7 @@ describe('summarizeProblems', () => {
 });
 
 describe('the draft against a film', () => {
-  const draft = readDraft('a.srt', SRT)!;
+  const draft = draftOf('a.srt', SRT);
 
   it('draws its band against the film when it is longer than the file', () => {
     expect(draftDuration(draft, null)).toBe(6500);
@@ -145,11 +175,13 @@ describe('which titles take a local file', () => {
     const [imported] = await api.getTitles(['JFX-240']);
     expect(imported!.subtitles).not.toBeNull();
     expect(canImportInto(imported!)).toBe(true);
-    expect(replacesImport(imported!.subtitles)).toBe(true);
-    expect(replacesImport(inLibrary.subtitles)).toBe(false);
+    expect(replacesImport(imported!.subtitles, 'zh')).toBe(true);
+    expect(replacesImport(imported!.subtitles, 'ja')).toBe(false);
+    expect(replacesImport(null, 'zh')).toBe(false);
+    expect(replacesImport(inLibrary.subtitles, 'zh')).toBe(false);
     // Where the subtitles came from decides, not their revision.
     const firstRevision = { ...inLibrary.subtitles!, revision: 0 };
-    expect(replacesImport(firstRevision)).toBe(false);
+    expect(replacesImport(firstRevision, 'zh')).toBe(false);
     expect(unitTakesImport(inLibrary.subtitles)).toBe(false);
     expect(unitTakesImport(null)).toBe(true);
   });

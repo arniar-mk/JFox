@@ -13,10 +13,18 @@ export type SyncFailureReason = 'offline' | 'unavailable' | 'rejected';
 export interface ImportedSubtitles {
     readonly target: PlayableRef;
     readonly title: TitleSummary;
+    readonly languages: readonly LanguageCode[];
     readonly language: LanguageCode;
     readonly cueCount: number;
     readonly filename: string;
     readonly importedAt: string;
+}
+export interface ImportedTrack {
+    readonly language: LanguageCode;
+    readonly filename: string;
+    readonly importedAt: string;
+    readonly replacedAt: string | null;
+    readonly cues: ReadonlyArray<readonly [start: number, end: number, text: string]>;
 }
 export interface SubtitleLibraryStatus {
     readonly state: 'idle' | 'syncing' | 'error';
@@ -45,4 +53,5 @@ export interface SubtitleImportRequest {
 export interface SubtitleImportResult {
     readonly cueCount: number;
     readonly diagnostics: readonly Diagnostic[];
+    readonly replaced: ImportedTrack | null;
 }

@@ -9,6 +9,8 @@ import { useCapabilities, useContentKind, useIsComputer } from '../../shell/Cata
 import { Page } from '../../shell/Page';
 import { setLocalSession, sortLocalFiles } from '../../state/localPlayback';
 import { ImportDrawer } from './ImportDrawer';
+import { subtitleFiles } from './importDraft';
+import { after, putFirst, type ImportQueue } from './importQueue';
 import { LocalSubtitles } from './LocalSubtitles';
 import { RecentUpdates } from './RecentUpdates';
 import styles from './SubtitlesScreen.module.css';
@@ -54,8 +56,8 @@ function Library() {
   const manage = useIsComputer();
   const { kind } = useContentKind();
   const toast = useToast();
-  // The file being imported. `turn` gives the drawer a fresh state with every file.
-  const [picked, setPicked] = useState<{ file: File | null; turn: number }>({ file: null, turn: 0 });
+  const [queue, setQueue] = useState<ImportQueue<File>>({ files: [], turn: 0 });
+  const file = queue.files[0] ?? null;
 
   const receive = useCallback(
     (files: readonly File[]) => {
@@ -66,8 +68,8 @@ function Library() {
         navigate(href.playLocal());
         return;
       }
-      const file = subtitles[0];
-      if (file) setPicked((previous) => ({ file, turn: previous.turn + 1 }));
+      const added = subtitleFiles(files);
+      if (added.length > 0) setQueue((previous) => putFirst(previous, added));
       else if (files.length > 0) toast(t('subtitles.import.rejected'));
     },
     [toast],
@@ -101,10 +103,12 @@ function Library() {
         <LocalSubtitles library={library} kind={kind} synced={synced} manage={manage} onFiles={receive} />
 
         <ImportDrawer
-          key={picked.turn}
-          file={picked.file}
+          key={queue.turn}
+          file={file}
+          waiting={Math.max(0, queue.files.length - 1)}
           kind={kind}
-          onClose={() => setPicked((previous) => ({ ...previous, file: null }))}
+          onNext={() => setQueue((previous) => after(previous, file))}
+          onClose={() => setQueue((previous) => ({ ...previous, files: [] }))}
           onAnother={receive}
         />
       </div>

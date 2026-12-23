@@ -1,4 +1,4 @@
-import type { Interval, TextRange } from '@jfox/subtitle-core';
+import { MAX_LINE_HITS, type Interval, type TextRange } from '@jfox/subtitle-core';
 import type { Api } from '../../data/api';
 import type {
   ContentKind,
@@ -24,8 +24,6 @@ import type { SubtitleMode } from '../../state/userStore';
  *  - grouping by title, and for an episodic title which episodes have a hit.
  */
 
-/** Hits asked for per word. The mock's whole library answers a common word with a few hundred. */
-export const LINE_LIMIT = 600;
 /** Words searched from one request. */
 export const MAX_KEYWORDS = 3;
 /** Titles asked for when the request limits where to look. */
@@ -151,7 +149,7 @@ export async function searchLines(api: Api, request: LineRequest): Promise<LineR
   const titleIds = scope?.titles.map((title) => title.id);
 
   const answers = await Promise.all(
-    keywords.map((text) => api.searchSubtitles({ text, kind: request.kind, titleIds, limit: LINE_LIMIT })),
+    keywords.map((text) => api.searchSubtitles({ text, kind: request.kind, titleIds, limit: MAX_LINE_HITS })),
   );
   const hits = mergeHits(answers.map((answer) => answer.hits));
   const cutOff = answers.some((answer) => answer.total > answer.hits.length);

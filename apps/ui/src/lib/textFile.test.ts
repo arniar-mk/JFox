@@ -20,6 +20,47 @@ const SJIS = bytes(0x82, 0xa8, 0x8b, 0x76, 0x82, 0xb5, 0x82, 0xd4, 0x82, 0xe8, 0
 // "好久不見" in Big5.
 const BIG5 = bytes(0xa6, 0x6e, 0xa4, 0x5b, 0xa4, 0xa3, 0xa8, 0xa3);
 
+/** Short files as their encodings write them (base64), and their lines. */
+const FILES: ReadonlyArray<readonly [name: string, encoding: string, base64: string, lines: string]> = [
+  [
+    'traditional Chinese in Big5',
+    'big5',
+    'pm6kW6SjqKOhQwqlfq2xq0Kr3KRqoUGl/bZpqNOnYaFDCqdBpEDCSbOjqFPF3KFD',
+    '好久不見。\n外面雨很大，先進來吧。\n你一點都沒變。',
+  ],
+  [
+    'simplified Chinese in GBK',
+    'gb18030',
+    'usO+w7K7vPuhowrN4sPm0+q63LTzo6zPyL34wLSwyaGjCsTj0ru147a8w7ux5KGj',
+    '好久不见。\n外面雨很大，先进来吧。\n你一点都没变。',
+  ],
+  [
+    'traditional Chinese in GBK',
+    'gb18030',
+    'usO+w7K70oqhowrN4sPm0+q63LTzo6zPyN9Nge2wyaGjCsTj0rv8Y7a8m13Xg6Gj',
+    '好久不見。\n外面雨很大，先進來吧。\n你一點都沒變。',
+  ],
+  [
+    'Chinese and Japanese in GB18030',
+    'gb18030',
+    'usO+w7K7vPuhowqkqr7DpLek1qTqpMekuaGjCsTj0ru147a8w7ux5KGjCsiryLuJ5KTvpMOkxqTKpKSkzaGj',
+    '好久不见。\nお久しぶりです。\n你一点都没变。\n全然変わってないね。',
+  ],
+  [
+    'Japanese without kana in Shift_JIS',
+    'shift_jis',
+    'i9mLfY6WkdSQ6Yy+CpOMi56Tc5PgkVOI5pLik2QKlnuT+olji8aSho5+',
+    '緊急事態宣言\n東京都内全域停電\n本日営業中止',
+  ],
+  [
+    'Spanish in Windows-1252',
+    'windows-1252',
+    'v1F16SBwYXPzIGFub2NoZT8KTWHxYW5hIHZvbHZlcukuCkVzdOEgbGxvdmllbmRvLg==',
+    '¿Qué pasó anoche?\nMañana volveré.\nEstá lloviendo.',
+  ],
+];
+const fromBase64 = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+
 describe('decodeText', () => {
   it('reads UTF-8, with or without a byte-order mark', () => {
     expect(decodeText(utf8(zh))).toEqual({ text: zh, encoding: 'utf-8' });
@@ -44,11 +85,20 @@ describe('decodeText', () => {
     expect(decodeText(SJIS)).toEqual({ text: 'お久しぶりです。', encoding: 'shift_jis' });
   });
 
-  it('loses nothing of another double-byte encoding to replacement characters', () => {
-    const decoded = decodeText(BIG5);
-    // A few Big5 characters are valid GB18030 too: which one it is read as cannot be told from so little.
-    expect(decoded.text).not.toContain('�');
-    expect(['big5', 'gb18030', 'shift_jis']).toContain(decoded.encoding);
+  it.each(FILES)('reads a few lines of %s', (_, encoding, base64, text) => {
+    expect(decodeText(fromBase64(base64))).toEqual({ text, encoding });
+  });
+
+  it('reads four characters of Big5', () => {
+    expect(decodeText(BIG5)).toEqual({ text: '好久不見', encoding: 'big5' });
+  });
+
+  it.each(FILES)('still reads %s when a byte of it is lost', (_, encoding, base64, text) => {
+    const whole = fromBase64(base64);
+    const decoded = decodeText(whole.filter((_, i) => i !== 2));
+    expect(decoded.encoding).toBe(encoding);
+    // Only the line it was in is hurt.
+    expect(decoded.text.split('\n').slice(1)).toEqual(text.split('\n').slice(1));
   });
 
   it('never throws on bytes that fit nothing', () => {

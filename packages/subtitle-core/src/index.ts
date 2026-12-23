@@ -17,9 +17,11 @@ export {
 } from './types';
 export { createCueIndex, toMediaTime, toSubtitleTime, type CueIndex } from './cueIndex';
 export {
+  MAX_LINE_HITS,
   findRanges,
   foldText,
   searchCues,
+  shareHits,
   splitByRanges,
   type CueMatch,
   type SearchOptions,
@@ -39,6 +41,7 @@ export {
 } from './band';
 export { formatSrtTime, formatTimecode, formatVttTime, parseTimecode, type TimecodeOptions } from './timecode';
 export {
+  MAX_FILE_BYTES,
   detectFormat,
   parseSrt,
   parseSubtitles,
@@ -59,6 +62,7 @@ export {
   type VttCueInput,
 } from './serialize';
 export {
+  createImportedPackage,
   createLocalPackage,
   guessLanguage,
   pairCues,

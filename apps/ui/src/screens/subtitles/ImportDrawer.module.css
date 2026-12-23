@@ -22,6 +22,18 @@
   overflow-wrap: anywhere;
 }
 
+/* How the file starts, a line a cue. */
+.start {
+  margin-top: var(--s-2h);
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+}
+.start p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .group {
   display: flex;
   flex-direction: column;
@@ -118,11 +130,14 @@
   min-width: 0;
   gap: 1px;
 }
-.choiceName {
-  font-weight: 500;
+.choiceName,
+.choiceFacts {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.choiceName {
+  font-weight: 500;
 }
 .choiceFacts {
   color: var(--fg-dim);
@@ -134,7 +149,10 @@
   color: var(--fg-ghost);
 }
 .choiceEnd {
+  display: flex;
+  align-items: center;
   flex: none;
+  gap: var(--s-2);
   color: var(--fg-dim);
   font-size: var(--text-sm);
 }

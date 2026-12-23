@@ -1,15 +1,14 @@
-import {
-  deriveBand,
-  parseSubtitles,
-  toCues,
-  type Cue,
-  type Diagnostic,
-  type SubtitlePackage,
-} from '@jfox/subtitle-core';
+import { MAX_FILE_BYTES, createImportedPackage, parseSubtitles, type SubtitlePackage } from '@jfox/subtitle-core';
 import type { Api, ApiErrorCode } from '../api';
 import { summarize, type TitleRecord } from '../fixtures/catalog';
 import { RECENT_UPDATES, SUBTITLE_LIBRARY, updateTime } from '../fixtures/system';
-import { playableKey, type ImportedSubtitles, type LanguageCode, type SubtitleLibraryStatus } from '../types';
+import {
+  playableKey,
+  type Episode,
+  type ImportedSubtitles,
+  type PlayableRef,
+  type SubtitleLibraryStatus,
+} from '../types';
 import type { ImportRecord, MockContext } from './context';
 import {
   ADDED_LANGUAGE,
@@ -26,11 +25,19 @@ import {
 
 const MINUTE = 60_000;
 
+/** The file imported last. */
+const lastOf = (tracks: ImportRecord['tracks']) => tracks.reduce((a, b) => (b.importedAt >= a.importedAt ? b : a));
+
 export function createSubtitlesMock(
   ctx: MockContext,
 ): Pick<
   Api,
-  'getSubtitlePackage' | 'getSubtitleLibrary' | 'syncSubtitleLibrary' | 'importSubtitles' | 'removeImportedSubtitles'
+  | 'getSubtitlePackage'
+  | 'getSubtitleLibrary'
+  | 'syncSubtitleLibrary'
+  | 'importSubtitles'
+  | 'removeImportedSubtitles'
+  | 'restoreImportedSubtitles'
 > {
   let running: Promise<SubtitleLibraryStatus> | null = null;
   /** The sync a `syncing` scenario starts with, which never ends: asking for another joins it. */
@@ -178,28 +185,24 @@ export function createSubtitlesMock(
             ];
           })
         : [],
-      imported: state.imports.flatMap((entry): ImportedSubtitles[] => {
-        const title = ctx.summary(entry.target.titleId);
-        const pack = ctx.packages.get(playableKey(entry.target));
-        if (!title || !pack || pack.revision !== 0 || !ctx.kinds.includes(title.kind)) return [];
-        return [
-          {
-            target: entry.target,
-            title,
-            language: entry.language as LanguageCode,
-            cueCount: pack.cues.length,
-            filename: entry.filename,
-            importedAt: new Date(entry.at).toISOString(),
-          },
-        ];
-      }),
+      imported: state.imports
+        .flatMap(({ target, tracks }): ImportedSubtitles[] => {
+          const title = ctx.summary(target.titleId);
+          const pack = ctx.packages.get(playableKey(target));
+          if (!title || !pack || pack.revision !== 0 || !ctx.kinds.includes(title.kind)) return [];
+          const { language, filename, importedAt } = lastOf(tracks);
+          return [
+            { target, title, languages: pack.languages, language, cueCount: pack.cues.length, filename, importedAt },
+          ];
+        })
+        .sort((a, b) => b.importedAt.localeCompare(a.importedAt)),
     };
   };
   /** Without a central library (`capabilities.subtitleSync` false): what was imported, and nothing to sync. */
   const importedOnly = (): SubtitleLibraryStatus => ({
     ...status(),
     titleCount: new Set(state.imports.map((entry) => entry.target.titleId)).size,
-    sizeBytes: state.imports.reduce((sum, entry) => sum + entry.content.length, 0),
+    sizeBytes: JSON.stringify(state.imports).length,
   });
   // Never rejects: a page that cannot verify reports a library that has never synced.
   let starting: Promise<{ publisher: Publisher; client: LibraryClient } | null> | null = null;
@@ -210,40 +213,42 @@ export function createSubtitlesMock(
       return value;
     }));
 
-  /** Attaches parsed subtitles to a title or an episode; an error code when the target or the file is unusable. */
-  const attach = (
-    entry: ImportRecord,
-  ): { readonly error: ApiErrorCode } | { readonly cues: Cue[]; readonly diagnostics: readonly Diagnostic[] } => {
-    const record = ctx.records.get(entry.target.titleId);
-    const episodeId = entry.target.episodeId ?? null;
-    const episode = episodeId ? record?.episodes.find((e) => e.id === episodeId) : undefined;
-    if (!record || (episodeId && !episode)) return { error: 'not-found' };
+  /** The title, and the episode if one is named, that a file can be bound to; or why there is none. */
+  const unitOf = (target: PlayableRef): ApiErrorCode | { record: TitleRecord; episode: Episode | null } => {
+    const record = ctx.records.get(target.titleId);
+    const episode = record?.episodes.find((e) => e.id === target.episodeId) ?? null;
+    if (!record || (target.episodeId && !episode)) return 'not-found';
     // A series takes subtitles per episode.
-    if (!episodeId && record.episodeCount !== null) return { error: 'invalid' };
-    const parsed = parseSubtitles(entry.content, entry.filename);
-    if (!parsed || parsed.cues.length === 0) return { error: 'invalid' };
+    if (!episode && record.episodeCount !== null) return 'invalid';
+    return { record, episode };
+  };
 
-    const key = playableKey(entry.target);
+  /** Gives a title or an episode the subtitles imported for it. */
+  const attach = ({ target, tracks }: ImportRecord) => {
+    const unit = unitOf(target);
+    if (typeof unit === 'string') return;
+    const { record, episode } = unit;
+    const key = playableKey(target);
     if (!original.has(record.id)) original.set(record.id, record);
     if (!originalPackages.has(key)) originalPackages.set(key, ctx.packages.get(key));
 
-    const cues = toCues(parsed.cues, entry.language as LanguageCode);
-    const end = cues.reduce((latest, cue) => Math.max(latest, cue.end), 0);
     const minutes = episode ? episode.runtimeMinutes : record.runtimeMinutes;
-    const durationMs = Math.max((minutes ?? 0) * 60_000, end);
-    const pack: SubtitlePackage = {
-      schema: 1,
+    const pack = createImportedPackage({
       id: `local:${key}`,
-      unit: { titleId: record.id, episodeId, ...(episode ? { episodeNumber: episode.number } : {}) },
-      revision: 0,
+      unit: {
+        titleId: record.id,
+        episodeId: episode?.id ?? null,
+        ...(episode ? { episodeNumber: episode.number } : {}),
+      },
       kind: record.kind,
-      durationMs,
-      languages: [entry.language as LanguageCode],
-      cues,
-      band: deriveBand(cues, { durationMs }),
-    };
+      durationMs: (minutes ?? 0) * 60_000,
+      tracks: tracks.map(({ language, cues }) => ({
+        language,
+        cues: cues.map(([start, end, text]) => ({ start, end, text })),
+      })),
+    });
     ctx.packages.set(key, pack);
-    const at = new Date(entry.at).toISOString();
+    const at = lastOf(tracks).importedAt;
 
     // The title (or the episode) now has subtitles everywhere it is listed.
     if (episode) {
@@ -257,7 +262,40 @@ export function createSubtitlesMock(
     } else {
       ctx.records.set(record.id, { ...record, subtitles: summarize(pack, at) });
     }
-    return { cues, diagnostics: parsed.diagnostics };
+  };
+
+  /** Puts the unit back as the library has it, keeping other imports of the same series. */
+  const detach = (target: PlayableRef) => {
+    const key = playableKey(target);
+    const pack = originalPackages.get(key);
+    if (pack) ctx.packages.set(key, pack);
+    else ctx.packages.delete(key);
+    originalPackages.delete(key);
+    const record = original.get(target.titleId);
+    if (!record) return;
+    original.delete(target.titleId);
+    ctx.records.set(record.id, record);
+    for (const other of [...state.imports].reverse()) {
+      if (other.target.titleId === target.titleId) attach(other);
+    }
+  };
+
+  const tracksOf = (target: PlayableRef) =>
+    state.imports.find((entry) => playableKey(entry.target) === playableKey(target))?.tracks ?? [];
+
+  /** What is imported for a unit from here on. */
+  const hold = ({ titleId, episodeId }: PlayableRef, tracks: ImportRecord['tracks']) => {
+    const target = { titleId, ...(episodeId ? { episodeId } : {}) };
+    const others = state.imports.filter((entry) => playableKey(entry.target) !== playableKey(target));
+    if (tracks.length > 0) {
+      state.imports = [{ target, tracks }, ...others];
+      attach({ target, tracks });
+    } else {
+      state.imports = others;
+      detach(target);
+    }
+    ctx.save();
+    ctx.emit('subtitle-library');
   };
 
   // What was imported before a reload is there again.
@@ -288,45 +326,43 @@ export function createSubtitlesMock(
       return running;
     },
 
-    importSubtitles(request) {
-      const entry: ImportRecord = {
-        target: {
-          titleId: request.target.titleId,
-          ...(request.target.episodeId ? { episodeId: request.target.episodeId } : {}),
-        },
-        filename: request.filename,
-        language: request.language,
-        content: request.content,
-        at: ctx.now(),
-      };
-      const result = attach(entry);
-      if ('error' in result) return ctx.fail(result.error);
-      const key = playableKey(entry.target);
-      state.imports = [entry, ...state.imports.filter((i) => playableKey(i.target) !== key)];
-      ctx.save();
-      ctx.emit('subtitle-library');
-      return ctx.reply({ cueCount: result.cues.length, diagnostics: result.diagnostics });
+    importSubtitles({ target, filename, content, language }) {
+      const unit = unitOf(target);
+      if (typeof unit === 'string') return ctx.fail(unit);
+      const parsed = new Blob([content]).size > MAX_FILE_BYTES ? null : parseSubtitles(content, filename);
+      if (!parsed || parsed.cues.length === 0) return ctx.fail('invalid');
+      const importedAt = new Date(ctx.now()).toISOString();
+      const cues = parsed.cues.map(({ start, end, text }) => [start, end, text] as const);
+      const before = tracksOf(target).find((track) => track.language === language);
+      const others = tracksOf(target).filter((track) => track !== before);
+      hold(target, [...others, { language, filename, importedAt, cues }]);
+      return ctx.reply({
+        cueCount: cues.length,
+        diagnostics: parsed.diagnostics,
+        replaced: before ? { ...before, replacedAt: importedAt } : null,
+      });
     },
 
-    removeImportedSubtitles(target) {
-      const key = playableKey(target);
-      if (!state.imports.some((i) => playableKey(i.target) === key)) return ctx.fail('not-found');
-      state.imports = state.imports.filter((i) => playableKey(i.target) !== key);
-      const pack = originalPackages.get(key);
-      if (pack) ctx.packages.set(key, pack);
-      else ctx.packages.delete(key);
-      originalPackages.delete(key);
-      // Put the record back as the fixtures had it, keeping other imports of the same series.
-      const record = original.get(target.titleId);
-      if (record) {
-        original.delete(target.titleId);
-        ctx.records.set(record.id, record);
-        for (const other of [...state.imports].reverse()) {
-          if (other.target.titleId === target.titleId) attach(other);
-        }
+    removeImportedSubtitles(target, language) {
+      if (!ctx.records.has(target.titleId)) return ctx.fail('not-found');
+      const tracks = tracksOf(target);
+      const removed = tracks.filter((track) => language === undefined || track.language === language);
+      if (removed.length > 0)
+        hold(
+          target,
+          tracks.filter((track) => !removed.includes(track)),
+        );
+      return ctx.reply(removed.map((track) => ({ ...track, replacedAt: null })));
+    },
+
+    restoreImportedSubtitles(target, tracks) {
+      const unit = unitOf(target);
+      if (typeof unit === 'string') return ctx.fail(unit);
+      for (const { replacedAt, ...track } of tracks) {
+        const there = tracksOf(target).find(({ language }) => language === track.language);
+        if (there && there.importedAt !== replacedAt) continue;
+        hold(target, [...tracksOf(target).filter((other) => other !== there), track]);
       }
-      ctx.save();
-      ctx.emit('subtitle-library');
       return ctx.reply(undefined);
     },
   };

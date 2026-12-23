@@ -1,6 +1,6 @@
-import type { Episode, SubtitleUpdate, TitleSummary } from '../../data/types';
+import type { Episode, LanguageCode, SubtitleUpdate, TitleSummary } from '../../data/types';
 import { getLocale, t } from '../../i18n';
-import { formatEpisode, languageName } from '../../i18n/format';
+import { formatEpisode, formatList, languageName } from '../../i18n/format';
 
 /* How the screen words what it lists. Pure. */
 
@@ -32,6 +32,14 @@ export function describeChange(update: Pick<SubtitleUpdate, 'change' | 'language
     case 'retimed':
       return t('subtitles.change.retimed');
   }
+}
+
+/** What was done, or is to be done, to the subtitles in some languages: `已移除中文、English 字幕`. */
+export function aboutLanguages(
+  key: `subtitles.imported.${'removeOne' | 'removed' | 'replaced'}` | 'subtitles.import.replaces',
+  languages: readonly LanguageCode[],
+): string {
+  return t(key, { language: inSentence(formatList(languages.map(languageName))) }).trim();
 }
 
 /**

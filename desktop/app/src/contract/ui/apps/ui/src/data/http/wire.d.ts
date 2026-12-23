@@ -1,5 +1,5 @@
 import type { SubtitlePackage } from '../../../../../packages/subtitle-core/src/index.js';
-import type { ActressListPage, ApiTopic, AppLockStatus, AppUpdate, Catalog, ChartEntry, ContentKind, FacetSearchResult, HomeFeedChannel, HomeShelves, NameGroup, NetworkConfig, PhoneAccess, PlayableRef, RepositoryCheck, SearchFacets, SharedUserState, Source, Stream, SubtitleImportResult, SubtitleLibraryStatus, SubtitleSearchResult, TitleDetail, TitleQuery, TitleSearchResult, TitleSummary, UserStateSaved } from '../types/index.js';
+import type { ActressListPage, ApiTopic, AppLockStatus, AppUpdate, Catalog, ChartEntry, ContentKind, FacetSearchResult, HomeFeedChannel, HomeShelves, ImportedTrack, LanguageCode, NameGroup, NetworkConfig, PhoneAccess, PlayableRef, RepositoryCheck, SearchFacets, SharedUserState, Source, Stream, SubtitleImportResult, SubtitleLibraryStatus, SubtitleSearchResult, TitleDetail, TitleQuery, TitleSearchResult, TitleSummary, UserStateSaved } from '../types/index.js';
 export interface ErrorEnvelope {
     readonly error: {
         readonly code: string;
@@ -173,13 +173,22 @@ export interface SaveUserStateRequest {
 }
 export type SaveUserStateResponse = UserStateSaved;
 export type { SubtitlePackage } from '../../../../../packages/subtitle-core/src/index.js';
-export type { SubtitleImportRequest, SubtitleImportResult, SubtitleLibraryStatus, SubtitleQuery, SubtitleSearchResult, } from '../types/index.js';
+export type { ImportedTrack, SubtitleImportRequest, SubtitleImportResult, SubtitleLibraryStatus, SubtitleQuery, SubtitleSearchResult, } from '../types/index.js';
 export type SubtitleLibraryResponse = SubtitleLibraryStatus;
 export type SubtitleImportResponse = SubtitleImportResult;
 export interface SubtitleRemoveRequest {
     readonly target: PlayableRef;
+    readonly language?: LanguageCode;
 }
 export interface SubtitleRemoveResponse {
+    readonly ok: boolean;
+    readonly removed: readonly ImportedTrack[];
+}
+export interface SubtitleRestoreRequest {
+    readonly target: PlayableRef;
+    readonly track: ImportedTrack;
+}
+export interface SubtitleRestoreResponse {
     readonly ok: boolean;
 }
 export interface SubtitlePackageResponse {

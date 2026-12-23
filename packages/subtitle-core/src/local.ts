@@ -65,24 +65,13 @@ function clean(cues: SubtitleTrack['cues']): Timed[] {
 
 const byTime = (a: Cue, b: Cue) => a.start - b.start || a.end - b.end;
 
-/**
- * Puts two tracks of the same film together by time. The first track sets
- * the timeline: each of its cues becomes one cue. A cue of the second track
- * gives its text to every cue of the first that it overlaps enough (see
- * `minOverlap`): two short lines under one long one are joined with a line
- * break, and one long line over two short ones is shown with both. What
- * matches nothing stays, as a cue in the second language only. Nothing is
- * shifted: tracks that are offset against each other pair badly, and the
- * summary shows it.
- */
-export function pairCues(
-  primary: SubtitleTrack,
-  secondary: SubtitleTrack,
-  options: PairingOptions = {},
-): PairingResult {
-  const share = Math.min(1, Math.max(0, options.minOverlap ?? 0.5));
-  const first = clean(primary.cues);
-  const second = clean(secondary.cues);
+const cuesOf = (track: SubtitleTrack): Cue[] =>
+  clean(track.cues).map((cue) => ({ start: cue.start, end: cue.end, text: { [track.language]: cue.text } }));
+
+/** Adds the text of one more language to cues sorted by time; see `pairCues`, which this is for two tracks. */
+function addTrack(first: readonly Cue[], track: SubtitleTrack, minOverlap = 0.5): PairingResult {
+  const share = Math.min(1, Math.max(0, minOverlap));
+  const second = clean(track.cues);
   const used = new Array<boolean>(second.length).fill(false);
   const cues: Cue[] = [];
   let paired = 0;
@@ -102,24 +91,35 @@ export function pairCues(
       }
     }
     if (lines.length > 0) paired++;
-    cues.push({
-      start: cue.start,
-      end: cue.end,
-      text:
-        lines.length > 0
-          ? { [primary.language]: cue.text, [secondary.language]: lines.join('\n') }
-          : { [primary.language]: cue.text },
-    });
+    cues.push(lines.length > 0 ? { ...cue, text: { ...cue.text, [track.language]: lines.join('\n') } } : cue);
   }
 
   let secondaryOnly = 0;
   second.forEach((cue, j) => {
     if (used[j]) return;
     secondaryOnly++;
-    cues.push({ start: cue.start, end: cue.end, text: { [secondary.language]: cue.text } });
+    cues.push({ start: cue.start, end: cue.end, text: { [track.language]: cue.text } });
   });
 
   return { cues: cues.sort(byTime), paired, primaryOnly: first.length - paired, secondaryOnly };
+}
+
+/**
+ * Puts two tracks of the same film together by time. The first track sets
+ * the timeline: each of its cues becomes one cue. A cue of the second track
+ * gives its text to every cue of the first that it overlaps enough (see
+ * `minOverlap`): two short lines under one long one are joined with a line
+ * break, and one long line over two short ones is shown with both. What
+ * matches nothing stays, as a cue in the second language only. Nothing is
+ * shifted: tracks that are offset against each other pair badly, and the
+ * summary shows it.
+ */
+export function pairCues(
+  primary: SubtitleTrack,
+  secondary: SubtitleTrack,
+  options: PairingOptions = {},
+): PairingResult {
+  return addTrack(cuesOf(primary), secondary, options.minOverlap);
 }
 
 export interface LocalPackageInput {
@@ -138,6 +138,8 @@ export interface LocalPackageInput {
   readonly primary: SubtitleTrack;
   /** A second language of the same film. Ignored when it names the language of `primary`. */
   readonly secondary?: SubtitleTrack | null;
+  /** Further languages of the same film, each its own: they join the cues of the first two by the same rule. */
+  readonly more?: readonly SubtitleTrack[];
   /** See `PairingOptions`. */
   readonly minOverlap?: number;
   /** Pauses shorter than this do not split the band, ms. Default 1000. */
@@ -171,24 +173,21 @@ export function createLocalPackage(input: LocalPackageInput): LocalPackageResult
       ? input.secondary
       : null;
 
-  let cues: Cue[];
+  const more = input.more ?? [];
+
+  let cues = cuesOf(primary);
   let pairing: PairingSummary | null = null;
   if (secondary) {
-    const result = pairCues(primary, secondary, { minOverlap: input.minOverlap });
+    const result = addTrack(cues, secondary, input.minOverlap);
     cues = result.cues;
     pairing = { paired: result.paired, primaryOnly: result.primaryOnly, secondaryOnly: result.secondaryOnly };
-  } else {
-    cues = clean(primary.cues).map((cue) => ({
-      start: cue.start,
-      end: cue.end,
-      text: { [primary.language]: cue.text },
-    }));
   }
+  for (const track of more) cues = addTrack(cues, track, input.minOverlap).cues;
 
   const lastEnd = cues.reduce((latest, cue) => Math.max(latest, cue.end), 0);
   const known = input.durationMs != null && Number.isFinite(input.durationMs) ? Math.round(input.durationMs) : 0;
   const durationMs = Math.max(known, lastEnd, 1);
-  const languages = [primary.language, ...(secondary ? [secondary.language] : [])];
+  const languages = [primary, ...(secondary ? [secondary] : []), ...more].map((track) => track.language);
 
   return {
     pack: {
@@ -204,6 +203,28 @@ export function createLocalPackage(input: LocalPackageInput): LocalPackageResult
     },
     pairing,
   };
+}
+
+const LANGUAGE_ORDER: readonly LanguageCode[] = ['zh', 'ja', 'en'];
+const rankOf = (language: LanguageCode) => {
+  const at = LANGUAGE_ORDER.indexOf(language);
+  return at < 0 ? LANGUAGE_ORDER.length : at;
+};
+
+/**
+ * The package of all the files imported for one film, one per language and
+ * at least one. Chinese sets the timeline, else Japanese, else English, else
+ * the first by its code: the same files give the same package, in whatever
+ * order they were imported.
+ */
+export function createImportedPackage(
+  input: Pick<LocalPackageInput, 'id' | 'unit' | 'kind' | 'durationMs'> & { readonly tracks: readonly SubtitleTrack[] },
+): SubtitlePackage {
+  const { tracks, ...rest } = input;
+  const [primary, secondary, ...more] = [...tracks].sort(
+    (a, b) => rankOf(a.language) - rankOf(b.language) || (a.language < b.language ? -1 : 1),
+  );
+  return createLocalPackage({ ...rest, primary: primary!, secondary, more }).pack;
 }
 
 const KANA = /[ぁ-ゖァ-ヺーｦ-ﾟ]/g;

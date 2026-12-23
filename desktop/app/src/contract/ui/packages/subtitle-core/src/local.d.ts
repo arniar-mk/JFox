@@ -26,6 +26,7 @@ export interface LocalPackageInput {
     readonly durationMs?: number | null;
     readonly primary: SubtitleTrack;
     readonly secondary?: SubtitleTrack | null;
+    readonly more?: readonly SubtitleTrack[];
     readonly minOverlap?: number;
     readonly mergeGapMs?: number;
 }
@@ -34,6 +35,9 @@ export interface LocalPackageResult {
     readonly pairing: PairingSummary | null;
 }
 export declare function createLocalPackage(input: LocalPackageInput): LocalPackageResult;
+export declare function createImportedPackage(input: Pick<LocalPackageInput, 'id' | 'unit' | 'kind' | 'durationMs'> & {
+    readonly tracks: readonly SubtitleTrack[];
+}): SubtitlePackage;
 export declare function guessLanguage(cues: ReadonlyArray<{
     readonly text: string;
 }>): LanguageCode | null;

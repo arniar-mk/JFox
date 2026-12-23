@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkPackage,
+  createImportedPackage,
   createLocalPackage,
   guessLanguage,
   pairCues,
@@ -206,6 +207,33 @@ describe('createLocalPackage', () => {
       [3400, 5000],
     ]);
     expect(pairing).toEqual({ paired: 1, primaryOnly: 1, secondaryOnly: 0 });
+  });
+});
+
+describe('createImportedPackage', () => {
+  const en: SubtitleTrack = {
+    language: 'en',
+    cues: [
+      { start: 1100, end: 3000, text: 'It has been a while.' },
+      { start: 30_000, end: 31_000, text: 'Good night.' },
+    ],
+  };
+
+  it('puts every language into the cues of the first', () => {
+    const pack = createImportedPackage({ id: 'local:three', tracks: [zh, ja, en] });
+    expect(checkPackage(pack)).toEqual([]);
+    expect(pack.languages).toEqual(['zh', 'ja', 'en']);
+    expect(pack.cues[0]!.text).toEqual({ zh: '好久不见。', ja: 'お久しぶりです。', en: 'It has been a while.' });
+    expect(pack.cues.at(-1)).toEqual({ start: 30_000, end: 31_000, text: { en: 'Good night.' } });
+    expect(pack.durationMs).toBe(31_000);
+  });
+
+  it('is the same whatever order the files came in', () => {
+    const fr: SubtitleTrack = { ...en, language: 'fr' };
+    const de: SubtitleTrack = { ...en, language: 'de' };
+    const pack = createImportedPackage({ id: 'local:x', tracks: [zh, ja, en, de, fr] });
+    expect(pack.languages).toEqual(['zh', 'ja', 'en', 'de', 'fr']);
+    expect(createImportedPackage({ id: 'local:x', tracks: [fr, en, de, ja, zh] })).toEqual(pack);
   });
 });
 

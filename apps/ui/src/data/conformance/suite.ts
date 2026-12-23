@@ -1,3 +1,5 @@
+import { MAX_FILE_BYTES, MAX_LINE_HITS } from '@jfox/subtitle-core';
+import { searchLines, type LineRequest } from '../../screens/find/lines';
 import { ApiError, type Api, type ApiErrorCode } from '../api';
 import type {
   ApiTopic,
@@ -639,6 +641,12 @@ export function conformanceCases(): readonly ConformanceCase[] {
             'unavailable',
           );
           await rejectsWith(check, api.removeImportedSubtitles(target), 'unavailable');
+          const track = { language: 'zh', filename: 'a.srt', importedAt: '2026-12-18T00:00:00.000Z', replacedAt: null };
+          await rejectsWith(
+            check,
+            api.restoreImportedSubtitles(target, [{ ...track, cues: [[0, 1000, '好久不见。']] }]),
+            'unavailable',
+          );
           check.equal(await api.getSubtitlePackage(target), null);
           // Nothing has subtitles, so nothing is found or ordered by them.
           const { titles } = await api.searchTitles({ tokens: [], kind: kind(check) });
@@ -657,10 +665,60 @@ export function conformanceCases(): readonly ConformanceCase[] {
         check.ok(Array.isArray((await api.searchSubtitles({ text: '雨' })).hits), 'line search');
         check.ok((await api.getSubtitleLibrary()).state, 'the library');
         check.ok((await api.syncSubtitleLibrary()).state, 'a sync');
-        const imported = await api.importSubtitles({ target, filename: 'a.srt', content: SRT, language: 'zh' });
-        check.equal(imported.cueCount, 1);
+
+        const said = (text: string) => SRT.replace('好久不见。', text);
+        const add = (language: string, content: string) =>
+          api.importSubtitles({ target, filename: `${language}.srt`, content, language });
+        const listed = async () => {
+          const { imported } = await api.getSubtitleLibrary();
+          return imported.find((entry) => entry.target.titleId === target.titleId)?.languages ?? [];
+        };
+
+        // One file per language.
+        const first = await add('ja', said('灯台がしゃべる'));
+        check.equal(first.cueCount, 1);
+        check.equal(first.replaced, null, 'nothing was there before');
+        check.equal((await add('zh', said('灯塔会说话'))).replaced, null, 'another language replaces nothing');
+        check.equal(await listed(), ['zh', 'ja']);
+        check.equal(
+          (await api.getTitles([target.titleId]))[0]?.subtitles?.languages,
+          ['zh', 'ja'],
+          'the title has both',
+        );
+
+        // Lines are found as Find asks for them, with its own limits.
+        const find = async (word: string, scope: LineRequest['scope'] = []) =>
+          (await searchLines(api, { keywords: [word], scope, kind: kind(check) }))?.groups.map((g) => g.title.id);
+        check.equal(await find('灯塔'), [target.titleId], 'a line is found');
+        check.equal(
+          await find('しゃべる', [{ type: 'subtitleLanguage', value: 'ja' }]),
+          [target.titleId],
+          'in a scope',
+        );
+        await rejectsWith(check, api.searchSubtitles({ text: '灯塔', limit: MAX_LINE_HITS + 1 }), 'invalid');
+
+        // What a removal or another file takes away can be put back as it was.
+        const whole = await api.getSubtitlePackage(target);
+        const one = await api.removeImportedSubtitles(target, 'zh');
+        check.equal(await listed(), ['ja'], 'only that language goes');
+        await api.restoreImportedSubtitles(target, one);
+        check.equal(await api.getSubtitlePackage(target), whole, 'the language put back');
+        const { replaced } = await add('zh', said('灯塔睡着了'));
+        check.ok(replaced, 'the same language is replaced');
+        await api.restoreImportedSubtitles(target, [replaced]);
+        check.equal(await api.getSubtitlePackage(target), whole, 'the replaced file put back');
+        const all = await api.removeImportedSubtitles(target);
+        check.equal(await listed(), [], 'every language goes');
+        await add('zh', said('灯塔睡着了'));
+        await api.restoreImportedSubtitles(target, all);
+        check.equal(await listed(), ['zh', 'ja']);
+        check.equal(await find('灯塔睡着了'), [target.titleId], 'a file imported since then stays');
         await api.removeImportedSubtitles(target);
-        await api.getSubtitlePackage(target);
+        check.equal(await api.removeImportedSubtitles(target), [], 'nothing is left to remove');
+
+        const cue = `\n${said('灯塔会说话')}`;
+        const large = cue.repeat(Math.ceil(MAX_FILE_BYTES / new Blob([cue]).size));
+        await rejectsWith(check, add('zh', large), 'invalid');
       },
     },
     {

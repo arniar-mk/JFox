@@ -5,12 +5,15 @@
 //   R28  GET  /api/v1/jfox/subtitles/library   library status and imported entries
 //   R29  POST /api/v1/jfox/subtitles/sync      rescan local subtitle folder
 //   R30  POST /api/v1/jfox/subtitles/import    import .srt / .vtt track (merges bilingual tracks)
-//   R31  POST /api/v1/jfox/subtitles/remove    remove imported subtitle unit
+//   R31  POST /api/v1/jfox/subtitles/remove    remove one language of a unit, or all of them
 //   R32  GET  /api/v1/jfox/subtitles/package   merged SubtitlePackage for a playable unit
 //   R33  POST /api/v1/jfox/subtitles/search    cue text search across stored units
+//   R44  POST /api/v1/jfox/subtitles/restore   put back a language that was removed or replaced
 //
 // Persists one atomic JSON file per playable unit under <dirname(jfoxDatabase)>/subtitles/
 // keyed by base64url(unitKey) so no user/title string ever enters a filesystem path directly.
+// Nothing of a removed or replaced file is kept: the answer hands it back, and whoever asked
+// can restore it from that, also after a restart.
 // This module does not import 'electron'.
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,41 +21,30 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ShellHooks } from '../shell-hooks.js';
 import { body, query, textParam } from './calls.js';
 import { badRequest, notFound } from './errors.js';
-import {
-  createLocalPackage,
-  deriveBand,
-  pairCues,
-  parseSubtitles,
-  searchCues,
-  toCues,
-  type Cue,
-  type LanguageCode,
-  type SubtitlePackage,
-  type SubtitleTrack,
-} from './libs.js';
+import { MAX_FILE_BYTES, MAX_LINE_HITS, createImportedPackage, parseSubtitles, searchCues, shareHits, type LanguageCode, type SubtitlePackage } from './libs.js';
 import type { Jfox } from './service.js';
-import { b64u } from './titles.js';
+import type { Row } from './store.js';
+import { b64u, type TitleStore } from './titles.js';
 import type {
   ContentKind,
   ImportedSubtitles,
+  ImportedTrack,
   SubtitleHit,
   SubtitleImportResponse,
   SubtitleLibraryResponse,
   SubtitlePackageResponse,
   SubtitleQuery,
   SubtitleRemoveResponse,
+  SubtitleRestoreResponse,
   SubtitleSearchResponse,
   SubtitleSummary,
   TitleSummary,
 } from './types.js';
 
 const MAX_FILENAME = 512;
-const MAX_CONTENT = 750_000;
 const MAX_LANGUAGE = 32;
 const MAX_SEARCH_TEXT = 256;
-const MAX_SEARCH_LIMIT = 500;
 const LANGUAGE_RE = /^[A-Za-z0-9-]+$/;
-const PREFERRED_LANG_ORDER: readonly string[] = ['zh', 'ja', 'en'];
 const KINDS: readonly ContentKind[] = ['live-action', 'animation'];
 
 interface StoredTrack {
@@ -79,127 +71,35 @@ interface CachedUnit {
   readonly mtimeMs: number;
 }
 
-export interface ImportTrackInput {
-  readonly titleId: string;
-  readonly episodeId: string | null;
+/** What a unit's package takes from its title. */
+interface TitleFacts {
   readonly kind: ContentKind;
   readonly runtimeMinutes: number | null;
+}
+
+export interface ImportTrackInput extends TitleFacts {
+  readonly titleId: string;
+  readonly episodeId: string | null;
   readonly filename: string;
   readonly content: string;
   readonly language: string;
 }
 
+const factsOf = (row: Row): TitleFacts => ({
+  kind: row.kind === 'animation' ? 'animation' : 'live-action',
+  runtimeMinutes: row.runtime_minutes === null || row.runtime_minutes === undefined ? null : Number(row.runtime_minutes),
+});
+
 const unitKeyOf = (titleId: string, episodeId: string | null) => (episodeId ? `${titleId}#${episodeId}` : titleId);
 
-function orderLanguages(languages: readonly string[]): string[] {
-  const rank = (lang: string) => {
-    const idx = PREFERRED_LANG_ORDER.indexOf(lang);
-    return idx >= 0 ? idx : PREFERRED_LANG_ORDER.length;
-  };
-  return [...languages].sort((a, b) => rank(a) - rank(b));
-}
-
-function attachExtraTrack(cues: readonly Cue[], extra: SubtitleTrack): Cue[] {
-  const used = new Array<boolean>(extra.cues.length).fill(false);
-  const out: Cue[] = cues.map((cue) => {
-    const lines: string[] = [];
-    extra.cues.forEach((other, index) => {
-      const overlap = Math.min(cue.end, other.end) - Math.max(cue.start, other.start);
-      const shorter = Math.min(cue.end - cue.start, other.end - other.start);
-      if (overlap > 0 && shorter > 0 && overlap >= 0.5 * shorter) {
-        lines.push(other.text);
-        used[index] = true;
-      }
-    });
-    if (!lines.length) return cue;
-    return {
-      ...cue,
-      text: { ...cue.text, [extra.language]: lines.join('\n') },
-    };
-  });
-  extra.cues.forEach((other, index) => {
-    if (used[index]) return;
-    const start = Math.max(0, Math.round(other.start));
-    const end = Math.round(other.end);
-    if (Number.isFinite(start) && Number.isFinite(end) && end > start && other.text !== '') {
-      out.push({ start, end, text: { [extra.language]: other.text } });
-    }
-  });
-  return out.sort((a, b) => a.start - b.start || a.end - b.end);
-}
-
-function buildMergedPackage(
-  titleId: string,
-  episodeId: string | null,
-  kind: ContentKind,
-  runtimeMinutes: number | null,
-  tracksMap: Readonly<Record<string, StoredTrack>>,
-): SubtitlePackage {
-  const unitKey = unitKeyOf(titleId, episodeId);
-  const orderedLangs = orderLanguages(Object.keys(tracksMap));
-  const tracks: SubtitleTrack[] = orderedLangs.map((lang) => ({
-    language: lang as LanguageCode,
-    cues: tracksMap[lang]!.cues,
-  }));
-  let maxEnd = 0;
-  for (const track of tracks) {
-    for (const cue of track.cues) {
-      if (cue.end > maxEnd) maxEnd = cue.end;
-    }
-  }
-  const durationMs = Math.max((runtimeMinutes ?? 0) * 60_000, Math.round(maxEnd), 1);
-
-  if (tracks.length === 1) {
-    const first = tracks[0]!;
-    const cues = toCues(
-      first.cues.map((cue, index) => ({
-        start: cue.start,
-        end: cue.end,
-        text: cue.text,
-        line: index + 1,
-      })),
-      first.language,
-    );
-    return {
-      schema: 1,
-      id: 'local:' + unitKey,
-      unit: { titleId, episodeId },
-      revision: 0,
-      kind,
-      durationMs,
-      languages: [first.language],
-      cues,
-      band: deriveBand(cues, { durationMs }),
-    };
-  }
-
-  if (tracks.length === 2) {
-    return createLocalPackage({
-      id: 'local:' + unitKey,
-      unit: { titleId, episodeId },
-      kind,
-      durationMs,
-      primary: tracks[0]!,
-      secondary: tracks[1]!,
-    }).pack;
-  }
-
-  let cues = pairCues(tracks[0]!, tracks[1]!).cues;
-  for (const extra of tracks.slice(2)) {
-    cues = attachExtraTrack(cues, extra);
-  }
-  return {
-    schema: 1,
-    id: 'local:' + unitKey,
-    unit: { titleId, episodeId },
-    revision: 0,
-    kind,
-    durationMs,
-    languages: orderedLangs as LanguageCode[],
-    cues,
-    band: deriveBand(cues, { durationMs }),
-  };
-}
+/** A track as the answer hands it back when it goes. */
+const handBack = ({ language, filename, importedAt, cues }: StoredTrack, replacedAt: string | null): ImportedTrack => ({
+  language: language as LanguageCode,
+  filename,
+  importedAt,
+  replacedAt,
+  cues: cues.map(({ start, end, text }) => [start, end, text] as const),
+});
 
 function isStoredUnit(value: unknown): value is StoredSubtitleUnit {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -226,6 +126,10 @@ export class SubtitleStore {
   private indexRevision: number | null = null;
   private lastSync: { readonly added: number; readonly updated: number } | null = null;
   private tempCounter = 0;
+  private titles: Pick<TitleStore, 'resolve' | 'revision'> | null = null;
+  /** The titles' revision the units were last followed at. */
+  private followedAt = -1;
+  private inPass = false;
 
   constructor(
     private readonly dir: string,
@@ -278,10 +182,88 @@ export class SubtitleStore {
     for (const key of [...this.units.keys()]) {
       if (!seen.has(key)) this.units.delete(key);
     }
+    this.followedAt = -1;
     return { added, updated };
   }
 
+  /** Whose subtitles these are: called once, when the titles are there. */
+  attachTo(titles: Pick<TitleStore, 'resolve' | 'revision'>): void {
+    this.titles = titles;
+    this.follow();
+  }
+
+  /**
+   * Files a unit under its title's present id. A title without a code goes over to another
+   * id once a source states the code (titles.ts, superseded_by), and so does one whose code
+   * was corrected. Where both ids have the same language, the newer import stays.
+   */
+  private follow(): void {
+    const { titles } = this;
+    if (!titles || this.units.size === 0 || titles.revision === this.followedAt) return;
+    for (const { unit } of [...this.units.values()]) {
+      const row = titles.resolve(unit.titleId);
+      if (!row || row.id === unit.titleId) continue;
+      const id = String(row.id);
+      const tracks = [...this.tracksOf(id, unit.episodeId), ...Object.values(unit.tracks)]
+        .sort((a, b) => a.importedAt.localeCompare(b.importedAt));
+      try {
+        this.write(id, unit.episodeId, tracks, factsOf(row));
+        this.write(unit.titleId, unit.episodeId, [], factsOf(row));
+      } catch {
+        // The disk refused it: the unit stays where it is until the titles change again.
+      }
+    }
+    this.followedAt = titles.revision;
+  }
+
+  private tracksOf(titleId: string, episodeId: string | null): StoredTrack[] {
+    return Object.values(this.units.get(unitKeyOf(titleId, episodeId))?.unit.tracks ?? {});
+  }
+
+  /** Stores what a unit holds from now on, the last track of a language counting; without a track nothing is left of it. */
+  private write(titleId: string, episodeId: string | null, given: readonly StoredTrack[], facts: TitleFacts): void {
+    const key = unitKeyOf(titleId, episodeId);
+    const target = this.fileFor(key);
+    const tracks = Object.fromEntries(given.map((track) => [track.language, track]));
+    const kept = Object.values(tracks);
+    if (kept.length === 0) {
+      rmSync(target, { force: true });
+      this.units.delete(key);
+    } else {
+      const latest = kept.reduce((a, b) => (b.importedAt >= a.importedAt ? b : a));
+      const unit: StoredSubtitleUnit = {
+        version: 1,
+        titleId,
+        episodeId,
+        tracks,
+        latestLanguage: latest.language,
+        latestFilename: latest.filename,
+        importedAt: latest.importedAt,
+        package: createImportedPackage({
+          id: 'local:' + key,
+          unit: { titleId, episodeId },
+          kind: facts.kind,
+          durationMs: (facts.runtimeMinutes ?? 0) * 60_000,
+          tracks: kept,
+        }),
+      };
+      mkdirSync(this.dir, { recursive: true });
+      const temp = target + `.tmp-${process.pid}-${++this.tempCounter}`;
+      writeFileSync(temp, JSON.stringify(unit), 'utf8');
+      renameSync(temp, target);
+      const stat = statSync(target);
+      this.units.set(key, { unit, sizeBytes: stat.size, mtimeMs: stat.mtimeMs });
+    }
+    this.indexRevision = (this.indexRevision ?? 0) + 1;
+  }
+
   summaryOf(titleId: string, episodeId: string | null = null): SubtitleSummary | null {
+    // Asked for every title of the index in one pass: looking for changed ids once is enough for it.
+    if (!this.inPass) {
+      this.inPass = true;
+      queueMicrotask(() => { this.inPass = false; });
+      this.follow();
+    }
     const entry = this.units.get(unitKeyOf(titleId, episodeId));
     if (!entry) return null;
     const { unit } = entry;
@@ -297,6 +279,7 @@ export class SubtitleStore {
   }
 
   packageOf(titleId: string, episodeId: string | null = null): SubtitlePackage | null {
+    this.follow();
     return this.units.get(unitKeyOf(titleId, episodeId))?.unit.package ?? null;
   }
 
@@ -305,51 +288,37 @@ export class SubtitleStore {
     if (!parsed || parsed.cues.length === 0) {
       throw badRequest('subtitle file has no usable cues');
     }
-    const key = unitKeyOf(input.titleId, input.episodeId);
-    const existing = this.units.get(key)?.unit;
+    this.follow();
+    const { titleId, episodeId, language, filename } = input;
+    const tracks = this.tracksOf(titleId, episodeId);
+    const before = tracks.find((track) => track.language === language);
     const importedAt = new Date(this.now()).toISOString();
-    const cleanCues = parsed.cues.map((cue) => ({ start: cue.start, end: cue.end, text: cue.text }));
-    const tracks: Record<string, StoredTrack> = {
-      ...(existing ? existing.tracks : {}),
-      [input.language]: {
-        language: input.language,
-        filename: input.filename,
-        importedAt,
-        cues: cleanCues,
-      },
-    };
-    const merged = buildMergedPackage(input.titleId, input.episodeId, input.kind, input.runtimeMinutes, tracks);
-    const stored: StoredSubtitleUnit = {
-      version: 1,
-      titleId: input.titleId,
-      episodeId: input.episodeId,
-      tracks,
-      latestLanguage: input.language,
-      latestFilename: input.filename,
-      importedAt,
-      package: merged,
-    };
-    mkdirSync(this.dir, { recursive: true });
-    const target = this.fileFor(key);
-    const payload = JSON.stringify(stored);
-    const temp = target + `.tmp-${process.pid}-${++this.tempCounter}`;
-    writeFileSync(temp, payload, 'utf8');
-    renameSync(temp, target);
-    const stat = statSync(target);
-    this.units.set(key, { unit: stored, sizeBytes: stat.size, mtimeMs: stat.mtimeMs });
-    this.indexRevision = (this.indexRevision ?? 0) + 1;
+    const cues = parsed.cues.map((cue) => ({ start: cue.start, end: cue.end, text: cue.text }));
+    this.write(titleId, episodeId, [...tracks, { language, filename, importedAt, cues }], input);
     return {
       cueCount: parsed.cues.length,
       diagnostics: parsed.diagnostics,
+      replaced: before ? handBack(before, importedAt) : null,
     };
   }
 
-  remove(titleId: string, episodeId: string | null = null): boolean {
-    const key = unitKeyOf(titleId, episodeId);
-    const existed = this.units.delete(key);
-    rmSync(this.fileFor(key), { force: true });
-    if (existed) this.indexRevision = (this.indexRevision ?? 0) + 1;
-    return existed;
+  /** Takes out one language, or all of them, and hands back what went. */
+  remove(titleId: string, episodeId: string | null, facts: TitleFacts, language?: string): ImportedTrack[] {
+    this.follow();
+    const tracks = this.tracksOf(titleId, episodeId);
+    const going = tracks.filter((track) => language === undefined || track.language === language);
+    if (going.length > 0) this.write(titleId, episodeId, tracks.filter((track) => !going.includes(track)), facts);
+    return going.map((track) => handBack(track, null));
+  }
+
+  /** Puts back a track that was removed or replaced, unless its language was imported again since. */
+  restore(titleId: string, episodeId: string | null, facts: TitleFacts, track: StoredTrack, replacedAt: string | null): boolean {
+    this.follow();
+    const tracks = this.tracksOf(titleId, episodeId);
+    const there = tracks.find(({ language }) => language === track.language);
+    if (there && there.importedAt !== replacedAt) return false;
+    this.write(titleId, episodeId, [...tracks, track], facts);
+    return true;
   }
 
   sync(): { added: number; updated: number } {
@@ -361,6 +330,7 @@ export class SubtitleStore {
   }
 
   status(resolveTitle: (titleId: string) => TitleSummary | null): SubtitleLibraryResponse {
+    this.follow();
     const imported: ImportedSubtitles[] = [];
     const distinctTitles = new Set<string>();
     let sizeBytes = 0;
@@ -375,6 +345,7 @@ export class SubtitleStore {
           ...(entry.unit.episodeId ? { episodeId: entry.unit.episodeId } : {}),
         },
         title,
+        languages: entry.unit.package.languages,
         language: entry.unit.latestLanguage as LanguageCode,
         cueCount: entry.unit.package.cues.length,
         filename: entry.unit.latestFilename,
@@ -398,9 +369,10 @@ export class SubtitleStore {
 
   search(input: SubtitleQuery, resolveTitle: (titleId: string) => TitleSummary | null): SubtitleSearchResponse {
     if (input.text.trim() === '') return { hits: [], total: 0 };
-    const limit = Math.min(Math.max(input.limit ?? 50, 1), MAX_SEARCH_LIMIT);
+    this.follow();
+    const limit = input.limit ?? 50;
     const allowedIds = input.titleIds ? new Set(input.titleIds) : null;
-    const hits: SubtitleHit[] = [];
+    const films: SubtitleHit[][] = [];
     let total = 0;
     for (const entry of this.units.values()) {
       const pack = entry.unit.package;
@@ -411,35 +383,68 @@ export class SubtitleStore {
       const title = resolveTitle(titleId);
       if (!title) continue;
       if (input.kind && title.kind !== input.kind) continue;
-      for (const match of searchCues(pack.cues, input.text, { languages: input.languages })) {
-        total++;
-        if (hits.length < limit) {
-          hits.push({
-            title,
-            episodeId,
-            episodeNumber: pack.unit.episodeNumber ?? null,
-            cueIndex: match.index,
-            startMs: match.cue.start,
-            endMs: match.cue.end,
-            text: match.cue.text,
-            ranges: match.ranges,
-          });
-        }
-      }
+      const matches = searchCues(pack.cues, input.text, { languages: input.languages });
+      total += matches.length;
+      films.push(matches.slice(0, limit).map((match) => ({
+        title,
+        episodeId,
+        episodeNumber: pack.unit.episodeNumber ?? null,
+        cueIndex: match.index,
+        startMs: match.cue.start,
+        endMs: match.cue.end,
+        text: match.cue.text,
+        ranges: match.ranges,
+      })));
     }
-    return { hits, total };
+    return { hits: shareHits(films, limit), total };
   }
 }
 
+const recordOf = (raw: unknown, name: string): Record<string, unknown> => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw badRequest(name + ' must be an object');
+  return raw as Record<string, unknown>;
+};
+
 function readTarget(raw: unknown): { titleId: string; episodeId: string | null } {
-  const row = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
-  if (!row) throw badRequest('target must be an object');
+  const row = recordOf(raw, 'target');
   const titleId = textParam(row.titleId, 'target.titleId', 512);
   let episodeId: string | null = null;
   if (row.episodeId !== undefined && row.episodeId !== null) {
     episodeId = textParam(row.episodeId, 'target.episodeId', 512);
   }
   return { titleId, episodeId };
+}
+
+function readLanguage(raw: unknown): string {
+  const language = textParam(raw, 'language', MAX_LANGUAGE);
+  if (!LANGUAGE_RE.test(language)) throw badRequest('invalid language code');
+  return language;
+}
+
+function readTime(raw: unknown, name: string): string {
+  const time = textParam(raw, name, 32);
+  if (Number.isNaN(Date.parse(time))) throw badRequest(name + ' must be an ISO timestamp');
+  return time;
+}
+
+/** What `handBack` made, on its way back. */
+function readTrack(raw: unknown): { track: StoredTrack; replacedAt: string | null } {
+  const row = recordOf(raw, 'track');
+  if (!Array.isArray(row.cues) || row.cues.length === 0) throw badRequest('track.cues must be a list of cues');
+  const cues = row.cues.map((cue: unknown) => {
+    const [start, end, text] = Array.isArray(cue) ? (cue as unknown[]) : [];
+    if (typeof start !== 'number' || typeof end !== 'number' || typeof text !== 'string') throw badRequest('a cue must be [start, end, text]');
+    return { start, end, text };
+  });
+  return {
+    track: {
+      language: readLanguage(row.language),
+      filename: textParam(row.filename, 'track.filename', MAX_FILENAME),
+      importedAt: readTime(row.importedAt, 'track.importedAt'),
+      cues,
+    },
+    replacedAt: row.replacedAt === null ? null : readTime(row.replacedAt, 'track.replacedAt'),
+  };
 }
 
 function readSearchQuery(raw: unknown): SubtitleQuery {
@@ -472,8 +477,8 @@ function readSearchQuery(raw: unknown): SubtitleQuery {
   }
   let limit: number | undefined;
   if (row.limit !== undefined) {
-    if (typeof row.limit !== 'number' || !Number.isInteger(row.limit) || row.limit < 1 || row.limit > MAX_SEARCH_LIMIT) {
-      throw badRequest('limit must be 1..' + MAX_SEARCH_LIMIT);
+    if (typeof row.limit !== 'number' || !Number.isInteger(row.limit) || row.limit < 1 || row.limit > MAX_LINE_HITS) {
+      throw badRequest('limit must be 1..' + MAX_LINE_HITS);
     }
     limit = row.limit;
   }
@@ -497,6 +502,11 @@ export function registerSubtitleRoutes(app: FastifyInstance, hooks: ShellHooks, 
     const row = jfox.titles.resolve(titleId);
     return row ? jfox.titles.summary(row) : null;
   };
+  const changed = (titleId: string) => {
+    jfox.titles.touchTitle(titleId);
+    jfox.events.emit('subtitle-library');
+  };
+  jfox.subtitles.attachTo(jfox.titles);
 
   // R28
   hooks.route(app, 'GET', base + '/library', async (_request, reply): Promise<SubtitleLibraryResponse> => {
@@ -513,32 +523,25 @@ export function registerSubtitleRoutes(app: FastifyInstance, hooks: ShellHooks, 
     return jfox.subtitles.status(resolveSummary);
   }, computer);
 
+  /** The title a request names: its present id, and what a package takes from it. */
+  const titleOf = (titleId: string) => {
+    const row = jfox.titles.resolve(titleId);
+    if (!row) throw notFound('unknown title');
+    return { id: String(row.id), facts: factsOf(row) };
+  };
+
   // R30
   hooks.route(app, 'POST', base + '/import', async (request, reply): Promise<SubtitleImportResponse> => {
     const given = body(request);
     const target = readTarget(given.target);
     const filename = textParam(given.filename, 'filename', MAX_FILENAME);
-    if (typeof given.content !== 'string' || given.content.length < 1 || given.content.length > MAX_CONTENT) {
-      throw badRequest('content must be a string of 1 to ' + MAX_CONTENT + ' characters');
+    if (typeof given.content !== 'string' || given.content.length < 1 || Buffer.byteLength(given.content) > MAX_FILE_BYTES) {
+      throw badRequest('content must be 1..' + MAX_FILE_BYTES + ' bytes of text');
     }
-    const language = textParam(given.language, 'language', MAX_LANGUAGE);
-    if (!LANGUAGE_RE.test(language)) throw badRequest('invalid language code');
-    const row = jfox.titles.resolve(target.titleId);
-    if (!row) throw notFound('unknown title');
-    const canonicalId = String(row.id);
-    const kind: ContentKind = row.kind === 'animation' ? 'animation' : 'live-action';
-    const runtimeMinutes = row.runtime_minutes === null || row.runtime_minutes === undefined ? null : Number(row.runtime_minutes);
-    const result = jfox.subtitles.importTrack({
-      titleId: canonicalId,
-      episodeId: target.episodeId,
-      kind,
-      runtimeMinutes,
-      filename,
-      content: given.content,
-      language,
-    });
-    jfox.titles.touchTitle(canonicalId);
-    jfox.events.emit('subtitle-library');
+    const language = readLanguage(given.language);
+    const { id, facts } = titleOf(target.titleId);
+    const result = jfox.subtitles.importTrack({ ...facts, titleId: id, episodeId: target.episodeId, filename, content: given.content, language });
+    changed(id);
     noStore(reply);
     return result;
   }, computer);
@@ -547,18 +550,12 @@ export function registerSubtitleRoutes(app: FastifyInstance, hooks: ShellHooks, 
   hooks.route(app, 'POST', base + '/remove', async (request, reply): Promise<SubtitleRemoveResponse> => {
     const given = body(request);
     const target = readTarget(given.target);
-    const resolved = jfox.titles.resolve(target.titleId);
-    const canonicalId = resolved ? String(resolved.id) : target.titleId;
-    let removed = jfox.subtitles.remove(canonicalId, target.episodeId);
-    if (target.titleId !== canonicalId) {
-      removed = jfox.subtitles.remove(target.titleId, target.episodeId) || removed;
-    }
-    if (removed) {
-      jfox.titles.touchTitle(canonicalId);
-      jfox.events.emit('subtitle-library');
-    }
+    const language = given.language === undefined ? undefined : readLanguage(given.language);
+    const { id, facts } = titleOf(target.titleId);
+    const removed = jfox.subtitles.remove(id, target.episodeId, facts, language);
+    if (removed.length > 0) changed(id);
     noStore(reply);
-    return { ok: true };
+    return { ok: true, removed };
   }, computer);
 
   // R32
@@ -589,4 +586,15 @@ export function registerSubtitleRoutes(app: FastifyInstance, hooks: ShellHooks, 
       resolveSummary,
     );
   }, any);
+
+  // R44
+  hooks.route(app, 'POST', base + '/restore', async (request, reply): Promise<SubtitleRestoreResponse> => {
+    const given = body(request);
+    const target = readTarget(given.target);
+    const { track, replacedAt } = readTrack(given.track);
+    const { id, facts } = titleOf(target.titleId);
+    if (jfox.subtitles.restore(id, target.episodeId, facts, track, replacedAt)) changed(id);
+    noStore(reply);
+    return { ok: true };
+  }, computer);
 }

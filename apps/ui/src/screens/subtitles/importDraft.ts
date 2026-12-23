@@ -1,4 +1,5 @@
 import {
+  MAX_FILE_BYTES,
   guessLanguage,
   normalizeIntervals,
   parseSubtitles,
@@ -9,6 +10,7 @@ import {
   type SubtitleFormat,
 } from '@jfox/subtitle-core';
 import type { LanguageCode, SubtitleSummary, TitleSummary } from '../../data/types';
+import { SUBTITLE_EXTENSIONS } from '../../state/localPlayback';
 
 /*
  * A subtitle file the user picked, read and checked, before it is bound to a
@@ -66,10 +68,19 @@ export function codeFromFilename(filename: string): string | null {
   return match ? `${match[1]!.toUpperCase()}-${match[2]}` : null;
 }
 
-/** Reads the text of a picked file. `null`: it is neither SRT nor WebVTT, or not one cue of it could be used. */
-export function readDraft(filename: string, content: string): ImportDraft | null {
+/** The subtitle files among what was picked or dropped. */
+export function subtitleFiles<T extends { readonly name: string }>(files: readonly T[]): T[] {
+  return files.filter(({ name }) => SUBTITLE_EXTENSIONS.some((extension) => name.toLowerCase().endsWith(extension)));
+}
+
+/** `unreadable`: neither SRT nor WebVTT, or not one cue of it can be used. */
+export type DraftProblem = 'unreadable' | 'tooLarge';
+
+/** Reads the text of a picked file, or says why it cannot be imported. */
+export function readDraft(filename: string, content: string): ImportDraft | DraftProblem {
+  if (new Blob([content]).size > MAX_FILE_BYTES) return 'tooLarge';
   const parsed = parseSubtitles(content, filename);
-  if (!parsed || parsed.cues.length === 0) return null;
+  if (!parsed || parsed.cues.length === 0) return 'unreadable';
   return {
     filename,
     content,
@@ -81,6 +92,11 @@ export function readDraft(filename: string, content: string): ImportDraft | null
     lastEndMs: parsed.cues.reduce((latest, cue) => Math.max(latest, cue.end), 0),
     codeHint: codeFromFilename(filename),
   };
+}
+
+/** How the file starts, a line for each of its first two cues: read in the wrong encoding, it shows here. */
+export function firstLines(draft: Pick<ImportDraft, 'cues'>): string[] {
+  return draft.cues.slice(0, 2).map((cue) => cue.text.replace(/\s+/g, ' '));
 }
 
 /** The languages to offer for a draft: the usual three, and the guessed one when it is another. */
@@ -136,9 +152,12 @@ export function canImportInto(title: Pick<TitleSummary, 'subtitles' | 'coverage'
   return title.subtitles === null || isLocal(title.subtitles);
 }
 
-/** Whether binding to this unit replaces an earlier import. */
-export function replacesImport(subtitles: Origin | null): boolean {
-  return subtitles !== null && isLocal(subtitles);
+/** Whether a file in this language takes the place of an earlier import. In another language it is added to it. */
+export function replacesImport(
+  subtitles: Pick<SubtitleSummary, 'origin' | 'languages'> | null,
+  language: LanguageCode,
+): boolean {
+  return subtitles !== null && isLocal(subtitles) && subtitles.languages.includes(language);
 }
 
 /** Whether one unit (a film, an episode) may take a local file. */

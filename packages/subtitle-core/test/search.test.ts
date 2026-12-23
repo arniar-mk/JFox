@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findRanges, foldText, searchCues, splitByRanges, type Cue } from '../src/index';
+import { findRanges, foldText, searchCues, shareHits, splitByRanges, type Cue } from '../src/index';
 
 const cues: Cue[] = [
   {
@@ -108,6 +108,20 @@ describe('searchCues', () => {
 
   it('stops at the limit', () => {
     expect(searchCues(cues, 'i', { languages: ['en'], limit: 2 })).toHaveLength(2);
+  });
+});
+
+describe('shareHits', () => {
+  const films = [['a1', 'a2', 'a3', 'a4', 'a5', 'a6'], [], ['b1', 'b2'], ['c1', 'c2', 'c3', 'c4']];
+
+  it('keeps everything that fits, film by film', () => {
+    expect(shareHits(films, 12)).toEqual(films.flat());
+    expect(shareHits([], 12)).toEqual([]);
+  });
+
+  it('gives the first hits of every film where they do not all fit', () => {
+    expect(shareHits(films, 9)).toEqual(['a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'c1', 'c2', 'c3']);
+    expect(shareHits(films, 2)).toEqual(['a1', 'b1']);
   });
 });
 

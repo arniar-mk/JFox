@@ -299,6 +299,13 @@ export function detectFormat(input: string, filename?: string): SubtitleFormat |
   return head.includes('-->') ? 'srt' : null;
 }
 
+/**
+ * The most text a file may have to be imported, in bytes of UTF-8. The
+ * request that carries it may have 1 MiB, with what JSON adds for every line
+ * break: a larger one is cut off and gets no answer to go by.
+ */
+export const MAX_FILE_BYTES = 850_000;
+
 /** Parses a subtitle file of either format; null when it is neither. */
 export function parseSubtitles(input: string, filename?: string): ParseResult | null {
   const format = detectFormat(input, filename);

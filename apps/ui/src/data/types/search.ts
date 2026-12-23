@@ -132,6 +132,7 @@ export interface SubtitleQuery {
   /** Restrict to these titles (the titles a set of filter tokens matched). */
   readonly titleIds?: readonly string[];
   readonly kind?: ContentKind;
+  /** Lines answered with, 1 to `MAX_LINE_HITS` of `@jfox/subtitle-core`. Default 50. */
   readonly limit?: number;
 }
 

@@ -31,8 +31,10 @@ import type {
   HomeLatestPage,
   HomeShelfSection,
   HomeShelves,
+  ImportedTrack,
   Interpretation,
   KnownNames,
+  LanguageCode,
   NetworkConfig,
   PhoneAccess,
   PlayableRef,
@@ -751,11 +753,16 @@ export class HttpApi implements Api {
     return {
       cueCount: member(answer, 'cueCount', isCount),
       diagnostics: list<SubtitleImportResult['diagnostics'][number]>(answer, 'diagnostics'),
+      replaced: isRecord(answer) && isRecord(answer.replaced) ? (answer.replaced as unknown as ImportedTrack) : null,
     };
   }
 
-  async removeImportedSubtitles(target: PlayableRef): Promise<void> {
-    await this.#post('/subtitles/remove', { target });
+  async removeImportedSubtitles(target: PlayableRef, language?: LanguageCode): Promise<readonly ImportedTrack[]> {
+    return list<ImportedTrack>(await this.#post('/subtitles/remove', { target, language }), 'removed');
+  }
+
+  async restoreImportedSubtitles(target: PlayableRef, tracks: readonly ImportedTrack[]): Promise<void> {
+    for (const track of tracks) await this.#post('/subtitles/restore', { target, track }, LONG_MS);
   }
 
   /* Sources */

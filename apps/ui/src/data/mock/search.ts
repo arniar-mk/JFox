@@ -1,4 +1,4 @@
-import { dialogueShare, foldText, searchCues } from '@jfox/subtitle-core';
+import { MAX_LINE_HITS, dialogueShare, foldText, searchCues, shareHits } from '@jfox/subtitle-core';
 import { getLocale } from '../../i18n';
 import type { Api } from '../api';
 import { toSummary, type TitleRecord } from '../fixtures/catalog';
@@ -205,7 +205,8 @@ export function createSearchMock(
 
     searchSubtitles(query) {
       const limit = query.limit ?? 50;
-      const hits: SubtitleHit[] = [];
+      if (limit < 1 || limit > MAX_LINE_HITS) return ctx.fail('invalid');
+      const films: SubtitleHit[][] = [];
       let total = 0;
       if (query.text.trim() !== '') {
         for (const pack of ctx.packages.values()) {
@@ -216,24 +217,23 @@ export function createSearchMock(
           const record = ctx.records.get(titleId);
           if (!record || !ctx.kinds.includes(record.kind) || (query.kind && record.kind !== query.kind)) continue;
           const title = toSummary(record);
-          for (const match of searchCues(pack.cues, query.text, { languages: query.languages })) {
-            total++;
-            if (hits.length < limit) {
-              hits.push({
-                title,
-                episodeId,
-                episodeNumber: pack.unit.episodeNumber ?? null,
-                cueIndex: match.index,
-                startMs: match.cue.start,
-                endMs: match.cue.end,
-                text: match.cue.text,
-                ranges: match.ranges,
-              });
-            }
-          }
+          const matches = searchCues(pack.cues, query.text, { languages: query.languages });
+          total += matches.length;
+          films.push(
+            matches.slice(0, limit).map((match) => ({
+              title,
+              episodeId,
+              episodeNumber: pack.unit.episodeNumber ?? null,
+              cueIndex: match.index,
+              startMs: match.cue.start,
+              endMs: match.cue.end,
+              text: match.cue.text,
+              ranges: match.ranges,
+            })),
+          );
         }
       }
-      return ctx.reply({ hits, total });
+      return ctx.reply({ hits: shareHits(films, limit), total });
     },
 
     getSearchFacets(kind) {

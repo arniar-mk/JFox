@@ -18,6 +18,9 @@ export interface SearchOptions {
   readonly limit?: number;
 }
 
+/** The most lines one search across a subtitle library answers with: asking for more is refused. */
+export const MAX_LINE_HITS = 500;
+
 /** Katakana ァ..ヶ and the iteration marks ヽヾ sit exactly 0x60 above their hiragana. */
 const KATAKANA = /[\u30a1-\u30f6\u30fd\u30fe]/g;
 
@@ -131,6 +134,24 @@ export function searchCues(cues: readonly Cue[], query: string, options: SearchO
     if (ranges) out.push({ index, cue, ranges });
   }
   return out;
+}
+
+/**
+ * The hits of several films as one list of at most `limit`. Where they do
+ * not all fit, every film gives its first ones: a film full of a common word
+ * does not push the others out.
+ */
+export function shareHits<T>(films: ReadonlyArray<readonly T[]>, limit: number): T[] {
+  const taken = films.map(() => 0);
+  let left = limit;
+  for (let round = 0; left > 0 && films.some((hits) => hits.length > round); round++) {
+    films.forEach((hits, film) => {
+      if (left === 0 || hits.length <= round) return;
+      taken[film]!++;
+      left--;
+    });
+  }
+  return films.flatMap((hits, film) => hits.slice(0, taken[film]));
 }
 
 /** Splits text into plain and highlighted pieces for rendering a hit. */
