@@ -54,13 +54,14 @@ export function TitleResults(props: TitleResultsProps) {
       />
     );
   }
-  if (results.status === 'error') {
+  // Nothing found because a source did not answer is no answer either.
+  if (results.status === 'error' || (results.data.total === 0 && results.data.unanswered)) {
     return (
       <EmptyState
         icon="warning"
         title={t('state.error')}
         action={
-          <Button variant="primary" onClick={props.onRetry}>
+          <Button variant="primary" busy={results.refreshing} onClick={props.onRetry}>
             {t('action.retry')}
           </Button>
         }
@@ -100,7 +101,18 @@ function factOf(title: TitleSummary, fact: TitleResultsProps['fact']): string | 
 }
 
 /** Nothing matches: says so in terms of the tokens, and names the one to give up. */
-function NoTitles({ tokens, drop, lineCount, onRemove, onClear, onShowLines, withoutSources }: TitleResultsProps) {
+function NoTitles({
+  results,
+  tokens,
+  drop,
+  lineCount,
+  onMore,
+  loadingMore,
+  onRemove,
+  onClear,
+  onShowLines,
+  withoutSources,
+}: TitleResultsProps) {
   // Titles come from sources: with none on, adding (or switching on) one is the way to any result.
   if (withoutSources) {
     return (
@@ -116,6 +128,26 @@ function NoTitles({ tokens, drop, lineCount, onRemove, onClear, onShowLines, wit
     );
   }
   if (tokens.length === 0) return <EmptyState icon="find" title={t('find.none.catalog')} />;
+
+  const without = drop && (
+    <span className="num">{t('find.none.drop', { label: drop.label, n: foundText(drop.found) })}</span>
+  );
+
+  // The sources have more titles than were looked through.
+  if (results.data?.hasMore) {
+    return (
+      <EmptyState
+        icon="find"
+        title={t('find.none.soFar')}
+        detail={without}
+        action={
+          <Button variant="primary" busy={loadingMore} onClick={onMore}>
+            {t('find.none.goOn')}
+          </Button>
+        }
+      />
+    );
+  }
 
   const title = tokens.length === 1 ? t('find.none.single') : t('find.none.title', { n: tokens.length });
 
@@ -168,7 +200,7 @@ function NoTitles({ tokens, drop, lineCount, onRemove, onClear, onShowLines, wit
     <EmptyState
       icon="find"
       title={title}
-      detail={<span className="num">{t('find.none.drop', { label: drop.label, n: foundText(drop.found) })}</span>}
+      detail={without}
       action={
         <Button variant="primary" onClick={() => onRemove(drop.index)}>
           {t('find.none.dropAction')}

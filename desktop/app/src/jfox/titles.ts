@@ -17,7 +17,7 @@
 import { genreConcept, normalizeCode, parseCode } from './libs.js';
 import type { SourceInfo } from './permissions.js';
 import type { Row, Store } from './store.js';
-import { inferStudioFromCode } from './studios.js';
+import { inferStudioFromCode, knownStudio } from './studios.js';
 import type { ContentKind, CoverArt, SubtitleSummary, TitleDetailWire, TitleFeaturesWire, TitleSummary } from './types.js';
 
 /** The change log keeps this many rows; older revisions are answered with the full pool. */
@@ -489,11 +489,12 @@ export class TitleStore {
     const cover = works.find((row) => Number(row.has_cover) === 1);
     const stills = works.find((row) => Number(row.still_count) > 0);
     const code = typeof title.code === 'string' ? title.code : null;
+    const studio = first(textOf('studio'));
     const next: Record<string, string | number | null> = {
       name_json: json(names),
       cast_json: json(first(listOf('cast_json')) ?? []),
       series: first(textOf('series')),
-      studio: first(textOf('studio')) ?? inferStudioFromCode(code),
+      studio: studio === null ? inferStudioFromCode(code) : (knownStudio(studio) ?? studio),
       director: first(textOf('director')),
       genres_json: json(first(listOf('genres_json')) ?? []),
       release_date: first(textOf('release_date')),

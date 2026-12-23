@@ -132,7 +132,7 @@ describe('follows', () => {
 
   it('counts the titles of each follow within its own content kind', async () => {
     const facts = await followFactsReader(api(), 'live-action')(named(selectFollows(both)));
-    expect(Object.fromEntries(facts.map(({ follow, count }) => [follow.name, count]))).toEqual({
+    expect(Object.fromEntries(facts.map(({ follow, found }) => [follow.name, found.total]))).toEqual({
       演员甲: 3,
       演员乙: 2,
       演员戊: 2,
@@ -168,7 +168,7 @@ describe('follows', () => {
       };
     };
     const facts = await followFactsReader(bare, 'live-action')(named(selectFollows(seed)));
-    expect(facts[0]).toMatchObject({ follow: { name: '演员甲' }, count: 3, face: null });
+    expect(facts[0]).toMatchObject({ follow: { name: '演员甲' }, found: { total: 3 }, face: null });
   });
 
   it('leaves out a follow that cannot be read instead of failing the rest', async () => {
@@ -180,6 +180,10 @@ describe('follows', () => {
         : real.searchTitles(query);
     const facts = await followFactsReader(flaky, 'live-action')(named(selectFollows(seed)));
     expect(facts.map(({ follow }) => follow.name)).toEqual(['演员甲', '演员乙', '演员戊']);
+
+    // Nothing found because a source did not answer is not known either.
+    flaky.searchTitles = () => Promise.resolve({ titles: [], total: 0, hasMore: true, unanswered: true });
+    expect(await followFactsReader(flaky, 'live-action')(named(selectFollows(seed)))).toEqual([]);
   });
 
   it('asks again only about somebody who has another name since, or could not be read', async () => {

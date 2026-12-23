@@ -530,6 +530,13 @@ describe('the file', () => {
     const other = new EntityStore(join(dir, 'other.json'));
     for (const entry of [...entries].reverse()) other.recordTaxonomyBatch([entry]);
     assert.deepEqual(other.groups().map((group) => [...group.names].sort()), store.groups().map((group) => [...group.names].sort()));
+
+    // What was learnt last had not been written when the application ended.
+    const written = readFileSync(file, 'utf8');
+    store.recordTaxonomyBatch([page('高橋一葉', 'one', '/cn/actresses/t1'), page('Kazuha Takahashi', 'one', '/en/actresses/t1')]);
+    const seen = store.revision;
+    writeFileSync(file, written);
+    assert.ok(new EntityStore(file).revision > seen, 'no number stands for two states of the names');
   });
 
   test('gives the same people whatever the order and wherever a restart comes in between', () => {

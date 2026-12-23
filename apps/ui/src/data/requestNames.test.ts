@@ -83,7 +83,7 @@ describe('a name typed with a space inside', () => {
 
   it('is found beside a word of the grammar that belongs to something unread', () => {
     const read = readerOf();
-    expect(read('雨和山田 花子')).toEqual(['keyword 雨和', 'person 山田花子']);
+    expect(read('雨和山田 花子')).toEqual(['keyword 雨', 'person 山田花子']);
     expect(read('train主演山田 花子')).toEqual(['keyword train主演', 'person 山田花子']);
     expect(read('不要山田 花子不要')).toEqual(['-person 山田花子', 'keyword 不要']);
   });

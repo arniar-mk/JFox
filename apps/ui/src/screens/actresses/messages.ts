@@ -19,7 +19,6 @@ export const zhCN = {
   'actresses.unfollow': '取消关注{name}',
   'actresses.followed': '已关注{name}',
   'actresses.unfollowed': '已取消关注{name}',
-  'actresses.error': '演员列表加载失败',
 } as const;
 
 export const en: ScreenMessages<typeof zhCN> = {
@@ -41,7 +40,6 @@ export const en: ScreenMessages<typeof zhCN> = {
   'actresses.unfollow': 'Unfollow {name}',
   'actresses.followed': 'Followed {name}',
   'actresses.unfollowed': 'Unfollowed {name}',
-  'actresses.error': 'Could not load actresses',
 };
 
 export const es: ScreenMessages<typeof zhCN> = {
@@ -63,5 +61,4 @@ export const es: ScreenMessages<typeof zhCN> = {
   'actresses.unfollow': 'Dejar de seguir a {name}',
   'actresses.followed': 'Siguiendo a {name}',
   'actresses.unfollowed': 'Dejaste de seguir a {name}',
-  'actresses.error': 'No se pudieron cargar las actrices',
 };

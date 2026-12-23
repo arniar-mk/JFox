@@ -18,6 +18,7 @@ import { useAsync, useStable } from '../../lib/hooks';
 import { Link } from '../../lib/navigation';
 import { href } from '../../lib/routes';
 import { followKey } from '../../state/userStore';
+import { foundText, type Found } from '../find/request';
 import { useControlSize } from './controlSize';
 import { keepFocusNear } from './focus';
 import { followFactsReader, followHref, type FollowFacts } from './libraryData';
@@ -127,7 +128,6 @@ export function Follows({ follows, kind, id }: FollowsProps) {
         <ul className={cx(styles.followList, size === 'md' && styles.followListTouch)} aria-labelledby={headingId}>
           {shown.map((follow) => {
             const known = factsOf.get(followKey(follow));
-            const count = known?.count;
             const label = followLabel(follow.kind, follow.name);
             return (
               <li key={followKey(follow)} className={styles.follow}>
@@ -139,12 +139,12 @@ export function Follows({ follows, kind, id }: FollowsProps) {
                     </span>
                     <span className={styles.followDetail}>
                       {roleOf(follow, kind)}
-                      {count !== undefined && (
+                      {known && (
                         <>
                           <span className={styles.dot} aria-hidden="true">
                             ·
                           </span>
-                          <span className="num">{formatTitleCount(count)}</span>
+                          <span className="num">{countOf(known.found)}</span>
                         </>
                       )}
                     </span>
@@ -167,6 +167,9 @@ export function Follows({ follows, kind, id }: FollowsProps) {
     </section>
   );
 }
+
+const countOf = (found: Found): string =>
+  found.hasMore ? t('unit.titles', { n: foundText(found) }) : formatTitleCount(found.total);
 
 /** px: the side of a follow's face. */
 const FACE = 40;

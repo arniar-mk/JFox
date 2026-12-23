@@ -239,6 +239,13 @@ export const NEGATIONS: Case[] = [
   ['⟦不要演员甲⟧⟨和⟩⟦演员乙⟧', not(person('演员甲')), not(person('演员乙'))],
   ['⟦不要剧情⟧⟨或⟩⟦夜晚⟧', not(genre('剧情')), not(genre('夜晚'))],
   ['⟦不要剧情⟧、⟦夜晚⟧', not(genre('剧情')), genre('夜晚')],
+  // Also when nobody read the first of them.
+  ['⟦不要雨⟧⟨和⟩⟦演员甲⟧', not(kw('雨')), not(person('演员甲'))],
+  ['⟦不要雨夜⟧⟨和⟩⟦剧情⟧⟨以及⟩⟦温泉⟧', not(kw('雨夜')), not(genre('剧情')), not(genre('温泉'))],
+  ['⟦不要雨夜⟧⟨或⟩⟦演员甲⟧', not(kw('雨夜')), not(person('演员甲'))],
+  ['⟦不要演员甲⟧⟨和⟩⟦雨夜⟧⟨和⟩⟦剧情⟧', not(person('演员甲')), not(kw('雨夜')), not(genre('剧情'))],
+  ['⟦不要雨和雪⟧', not(kw('雨和雪'))],
+  ['⟦不要雨夜⟧，⟦雪⟧⟨和⟩⟦演员甲⟧', not(kw('雨夜')), kw('雪'), person('演员甲')],
   // Twice no is yes.
   ['⟦不要没有字幕⟧⟨的⟩', subs],
   // A negation with nothing to negate is not understood, and says so.
@@ -262,6 +269,16 @@ export const KEYWORDS: Case[] = [
   ['⟨我想看⟩⟦雨夜的访客⟧', kw('雨夜的访客')],
   ['⟦安静⟧⟨的片子⟩', kw('安静')],
   ['⟦雨夜⟧⟨的⟩⟦演员甲⟧', kw('雨夜'), person('演员甲')],
+  ['⟦雨夜⟧⟨和⟩⟦演员甲⟧', kw('雨夜'), person('演员甲')],
+  ['⟦雨夜⟧⟨和⟩ ⟦演员甲主演⟧', kw('雨夜'), person('演员甲')],
+  ['⟦昭和⟧⟦演员甲⟧', kw('昭和'), person('演员甲')],
+  // A title: only names that are read anywhere come after a 和 of its own.
+  ['⟦雪和温泉⟧', kw('雪和温泉')],
+  // One character more is another name, unless somebody's name begins there.
+  ['⟦演员甲子⟧', kw('演员甲子')],
+  ['⟦演员甲奈主演⟧', kw('演员甲奈主演')],
+  // 的片 before a name that begins with the 片.
+  ['⟦剧情⟧⟨的⟩⟦片商一⟧', genre('剧情'), studio('片商一')],
   // One content kind on offer: the word for the other one is just a word.
   ['⟦动漫⟧', kw('动漫')],
 ];

@@ -9,6 +9,7 @@ import { subtitlesAt } from './rules/subtitles';
 import {
   codeAt,
   fillerAt,
+  joinAt,
   kindAt,
   notAt,
   similarAt,
@@ -165,6 +166,31 @@ function closerAt(env: Env, items: readonly Item[], p: number): Item | null {
   return null;
 }
 
+/** At most this many pieces stand between a 不要 and the last thing it excludes. */
+const EXCLUDED = 16;
+
+/** Whether what comes now is among the things a 不要 excludes: 不要 A 和 B 和 … */
+function isExcluded(items: readonly Item[]): boolean {
+  for (let i = items.length - 1; i >= 0 && items.length - i <= EXCLUDED; i--) {
+    const { kind, filler } = items[i]!;
+    if (kind === 'not') return true;
+    if (kind === 'break' || kind === 'similar' || (filler && !filler.joins && !filler.either)) return false;
+  }
+  return false;
+}
+
+/**
+ * 雨夜和演员甲: a 和 inside words nobody read joins when a name follows that is read anywhere.
+ * What a 不要 excludes is a list: there it joins whatever is read as a condition.
+ */
+function joinInText(env: Env, items: readonly Item[], p: number): Item | null {
+  const filler = joinAt(env, p);
+  if (!filler) return null;
+  const next = env.text.charAt(filler.end) === ' ' ? filler.end + 1 : filler.end;
+  const joins = (filler.joins && conditionAt(env, next, false)) || (conditionAt(env, next, true) && isExcluded(items));
+  return joins ? { kind: 'filler', start: p, end: filler.end, filler } : null;
+}
+
 export function scan(env: Env): Item[] {
   const text = env.text;
   const length = text.length;
@@ -210,7 +236,7 @@ export function scan(env: Env): Item[] {
       continue;
     }
 
-    const phrase = phraseAt(env, p, pending < 0);
+    const phrase = phraseAt(env, p, pending < 0) ?? (pending < 0 ? null : joinInText(env, items, p));
     if (phrase) {
       flush(p);
       items.push(phrase);

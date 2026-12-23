@@ -678,8 +678,13 @@ export class HttpApi implements Api {
   async searchTitles(query: TitleQuery): Promise<TitleSearchResult> {
     const answer = await this.#post('/titles/search', fitQuery(query), LONG_MS);
     const titles = list<TitleSummary>(answer, 'titles');
-    const hasMore = isRecord(answer) && answer.hasMore === true;
-    return { titles, total: member(answer, 'total', isCount), ...(hasMore ? { hasMore: true } : {}) };
+    const says = (what: 'hasMore' | 'unanswered') => isRecord(answer) && answer[what] === true;
+    return {
+      titles,
+      total: member(answer, 'total', isCount),
+      ...(says('hasMore') ? { hasMore: true } : {}),
+      ...(says('unanswered') ? { unanswered: true } : {}),
+    };
   }
 
   async getSearchFacets(kind: ContentKind): Promise<SearchFacets> {

@@ -14,6 +14,13 @@
   },
   "find-none": "#/find?q=演员戊、有中文字幕",
   "find-none-word": "#/find?q=JFX-999",
+  "find-none-so-far": "?catalogue=broken#/find?q=星期八",
+  "find-more-failed": {
+    "hash": "?catalogue=broken#/find",
+    "click": "#find-panel-titles > div:last-child > button",
+    "scrollAfter": "#find-panel-titles > div:last-child",
+    "wait": 400
+  },
   "find-lines": "#/find?q=好久不见",
   "find-lines-scoped": "#/find?q=演员甲、好久不见&tab=lines",
   "find-lines-idle": "#/find?q=2024 年以后、剧情向、有中文字幕&tab=lines",

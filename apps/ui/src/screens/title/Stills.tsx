@@ -6,6 +6,7 @@ import { Shelf } from '../../components/Shelf';
 import type { CoverArt } from '../../data/types';
 import { t } from '../../i18n';
 import { cx } from '../../lib/cx';
+import { useLayer } from '../../lib/navigation';
 import { useRetryableImage } from '../../lib/useRetryableImage';
 import { swipeStep } from './model';
 import styles from './Stills.module.css';
@@ -72,6 +73,7 @@ function StillViewer({ titleId, stills, index, onIndex, onClose }: StillViewerPr
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const open = index !== null;
   const last = stills.length - 1;
+  useLayer(open, onClose);
 
   useEffect(() => {
     const dialog = ref.current;

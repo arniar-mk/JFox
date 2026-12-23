@@ -72,6 +72,7 @@ export interface TitleSearchResult {
     readonly titles: readonly TitleSummary[];
     readonly total: number;
     readonly hasMore?: boolean;
+    readonly unanswered?: boolean;
 }
 export interface CategoryOption {
     readonly label: string;

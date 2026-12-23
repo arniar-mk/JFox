@@ -138,6 +138,9 @@ const rec = (value: unknown): Record<string, unknown> => (value && typeof value 
 const textOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
 const textsOf = (value: unknown): string[] => (Array.isArray(value) ? value.map(textOf).filter((entry): entry is string => entry !== null) : []);
 
+/** How far a start leaves the numbers of the last one behind. */
+const START = 1000;
+
 export class EntityStore {
   private readonly buckets = byKind(emptyBucket);
   /** Title → work of a source → the only person it names, the only studio, and so on. */
@@ -183,10 +186,11 @@ export class EntityStore {
         for (const kind of KINDS) for (const name of textsOf(rec(only)[kind])) this.say(kind, title, work, foldName(kind, name));
       }
     }
-    // One more than on file: what is worked out from the same facts may differ between builds.
+    // More than on file: what is worked out from the same facts may differ between builds, and
+    // what was learnt last may not have been written. An open interface has seen those numbers.
     const revision = typeof saved.revision === 'number' && Number.isSafeInteger(saved.revision) && saved.revision >= 0 ? saved.revision : 0;
     this.settle();
-    this.grown = revision + 1;
+    this.grown = revision + START;
     this.unsaved = true;
   }
 

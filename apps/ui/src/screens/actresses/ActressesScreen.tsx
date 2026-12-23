@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
@@ -17,6 +17,7 @@ import { followLabel } from '../../i18n/content';
 import { formatTitleCount, nameInText } from '../../i18n/format';
 import { needsVerification } from '../../lib/apiErrors';
 import { nextBatch } from '../../lib/batch';
+import { connection } from '../../lib/connection';
 import { useKept } from '../../lib/kept';
 import { Link, navigate, useRoute } from '../../lib/navigation';
 import { href } from '../../lib/routes';
@@ -156,6 +157,12 @@ export default function ActressesScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, sort, urlQuery, sources.status === 'loading', sourcesOn]);
 
+  // On a phone it may have been the computer that could not be reached.
+  const first = useRef(loadFirst);
+  first.current = loadFirst;
+  const nothing = !pages.items && pages.error === 'failed';
+  useEffect(() => (nothing ? connection.onOpen(() => first.current()) : undefined), [nothing]);
+
   const loadMore = () => {
     const { cursor, items } = pages;
     if (!cursor || !items || pages.loading) return;
@@ -233,7 +240,7 @@ export default function ActressesScreen() {
       ) : !pages.items ? (
         <EmptyState
           icon="warning"
-          title={t('actresses.error')}
+          title={t('state.error')}
           action={
             <Button variant="primary" onClick={loadFirst}>
               {t('action.retry')}

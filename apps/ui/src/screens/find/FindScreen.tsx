@@ -190,7 +190,7 @@ export default function FindScreen() {
     // The last search's, until this one is answered.
     return found ? { status: 'ready', data: found.result, error: undefined, refreshing: true } : LOADING;
   }, [found, searchKey, titleSearch, titlesLeft]);
-  const moreFailed = titleSearch.status === 'error';
+  const moreFailed = titleSearch.status === 'error' || (titles.status === 'ready' && titles.data.unanswered === true);
   const loadingMore = titles.refreshing && titles.data.titles.length < pages * PAGE_SIZE;
 
   /* Lines of dialogue that contain its words, in the titles the rest of it allows. */
@@ -295,8 +295,9 @@ export default function FindScreen() {
   }
 
   const handleMore = () => {
-    if (moreFailed) titleSearch.reload();
-    else if (!loadingMore) setPages((shown) => shown + 1);
+    if (titleSearch.status === 'error') titleSearch.reload();
+    // While nothing is found, twice as far each time: what is looked for is rare.
+    else if (!loadingMore) setPages((shown) => (titleTotal === 0 ? shown * 2 : shown + 1));
   };
 
   const orders = sortsFor(known, library);

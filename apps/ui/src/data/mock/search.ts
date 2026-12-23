@@ -197,10 +197,25 @@ export function createSearchMock(
         const score = new Map(found.map((record) => [record.id, relevance(record, query.tokens)]));
         found = [...found].sort((a, b) => score.get(b.id)! - score.get(a.id)! || newest(a, b));
       }
-      if ((query.limit ?? 0) > 48 && ctx.pageFails(`find:${query.limit}`)) return ctx.fail('unavailable');
       const offset = Math.max(0, query.offset ?? 0);
-      const page = found.slice(offset, offset + (query.limit ?? found.length));
-      return ctx.reply({ titles: page.map(toSummary), total: found.length });
+      const limit = query.limit ?? found.length;
+      // A source that fails at a further page leaves what was there.
+      if (offset + limit > 48 && ctx.pageFails(`find:${limit}`)) {
+        found = found.slice(0, 48);
+        return ctx.reply({
+          titles: found.slice(offset).map(toSummary),
+          total: found.length,
+          hasMore: true,
+          unanswered: true,
+        });
+      }
+      // Nothing yet, and the sources have more to look through.
+      const goesOn = found.length === 0 && ctx.pageFails(`find:${JSON.stringify(query.tokens)}`);
+      return ctx.reply({
+        titles: found.slice(offset, offset + limit).map(toSummary),
+        total: found.length,
+        ...(goesOn ? { hasMore: true } : {}),
+      });
     },
 
     searchSubtitles(query) {

@@ -51,7 +51,7 @@ Filters: `keyword`, `code`, `person`, `series`, `director`, `studio`, `genre`, `
 
 Every letter and digit of the request ends up inside a token or inside an `ignored` span, and an ignored span is only ever scaffolding (a fixed list of words, `isScaffolding` in `src/rules/words.ts`) or a condition already among the tokens. A word that means something and that no rule reads is a keyword: with an empty vocabulary, `2024 年以后的剧情片` is a year and the keyword 剧情片, and `演员甲 2023 年以前 剧情` is the keyword 演员甲, a year and the keyword 剧情.
 
-This is checked on the readings of the 388 labelled requests, of 6,837 generated requests whose reading is known, of 5,500 strings of random grammar words, names, punctuation, invisible characters and broken surrogates, and of 600 chained readings with a second interpreter that answers at random. Before release the property and chain tests were also run under 32 other seeds, without a failure.
+This is checked on the readings of the 401 labelled requests, of 6,837 generated requests whose reading is known, of 5,500 strings of random grammar words, names, punctuation, invisible characters and broken surrogates, and of 600 chained readings with a second interpreter that answers at random. Before release the property and chain tests were also run under 32 other seeds, without a failure.
 
 ## What the rules read
 
@@ -73,7 +73,7 @@ Not guessed, and kept as keywords: a four-digit number that is no plausible year
 
 ### Negation
 
-- Before what it excludes: 不要, 不看, 排除, 除了, 没有, 不是, 非 (directly before a condition), `-剧情`, not, without, sin, que no sean, excepto. One negation carries over 和 and 或 (不要演员甲和演员乙 excludes both), y, e and ni, and stops at a comma or a 但.
+- Before what it excludes: 不要, 不看, 排除, 除了, 没有, 不是, 非 (directly before a condition), `-剧情`, not, without, sin, que no sean, excepto. One negation carries over 和 and 或 (不要演员甲和演员乙 excludes both, 不要雨夜和演员甲 too), y, e and ni, and stops at a comma or a 但.
 - After it: 演员甲以外的, 演员甲除外, and 不要 or 不看 closing a clause (剧情片不要, 雨夜的片子不要, 演员甲的不看). 以外 after words no rule read is not an exclusion: 意料之外的故事 is one keyword.
 - 不要没有字幕 is 有字幕. An order cannot be excluded: 不要最新 and 不要 最新 each stay one keyword, as typed.
 - A negation with nothing to exclude stays a word: 不要 alone is the keyword 不要.
@@ -135,7 +135,7 @@ Reading time grows in proportion to the length of the input. Before 类似 looke
 
 `pnpm exec vitest run packages/query`: 517 tests in six files, about 5 seconds.
 
-- `corpus.test.ts`: 388 labelled requests (`test/corpus.ts`), each with its complete reading: the filters, the characters each came from, what was ignored. 38 of them are the wrong readings found by the review of 2026-12-13, by probing, and by the property tests, kept as they should be read. The Spanish ones are also read without their accents.
+- `corpus.test.ts`: 401 labelled requests (`test/corpus.ts`), each with its complete reading: the filters, the characters each came from, what was ignored. 38 of them are the wrong readings found by the review of 2026-12-13, by probing, and by the property tests, kept as they should be read. The Spanish ones are also read without their accents.
 - `languages.test.ts`: the same wish in Chinese, English and Spanish is the same request.
 - `property.test.ts`: generated requests read exactly as they were put together, with scaffolding around them, in full-width and in traditional characters, without accents and with accents typed as marks of their own; every token's span read alone gives that token; canonical phrases read back in both languages; any string read soundly, with or without a current year; values that are not strings; linear time.
 - `reading.test.ts`: 或, `assumed`, an empty vocabulary, combining marks, names under several headings, canonical phrases word for word, `toFilter`, `remainder`, conflicts, Latin names, content kinds.

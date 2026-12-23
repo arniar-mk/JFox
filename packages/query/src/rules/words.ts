@@ -1,5 +1,6 @@
 import { fold, isAsciiAlnum } from '../fold';
 import type { ContentKind } from '../types';
+import { startsName } from './entity';
 import { releasedAt } from './released';
 import { runtimeAt } from './runtime';
 import { eat, latinStart, sticky, wordEnds, type Env, type Rule } from './shared';
@@ -335,7 +336,28 @@ export function fillerAt(env: Env, p: number, boundary: boolean): FillerMark | n
   if (!m) return null;
   const latin = isAsciiAlnum(m[0].charAt(0)) || m[0] === '&';
   if (latin ? !latinWordAt(text, p, m) : !boundary) return null;
-  return { end: p + m[0].length, ...FILLERS.get(m[0])! };
+  // 剧情的片山花子: what follows the 的 may be a name rather than 片.
+  const word = m[0].startsWith('的') && startsName(env, p + 1) ? '的' : m[0];
+  return { end: p + word.length, ...FILLERS.get(word)! };
+}
+
+/** 昭和, 参与, 共同, 埃及: the character ends a word and joins nothing. */
+const IN_WORD: Readonly<Record<string, string>> = {
+  和: '昭令大平共温柔暖缓调饱亲随祥中总明',
+  与: '参给授赠付关',
+  同: '共相不合协雷一陪认赞如',
+  跟: '高脚后',
+  及: '以涉普埃触波追',
+  且: '而并尚苟',
+  或: '间抑倘',
+};
+
+/** 和 or 或 in the middle of unread text: 雨夜和演员甲. Whether it joins depends on what follows. */
+export function joinAt(env: Env, p: number): FillerMark | null {
+  const filler = fillerAt(env, p, true);
+  if (!filler || !(filler.joins || filler.either)) return null;
+  const word = env.text.slice(p, filler.end);
+  return IN_WORD[word]?.includes(env.text.charAt(p - 1)) ? null : filler;
 }
 
 // ---- what may be ignored ---------------------------------------------------------

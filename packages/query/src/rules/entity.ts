@@ -80,7 +80,7 @@ function* namesAt(env: Env, p: number): Generator<Hit> {
   }
 }
 
-function startsName(env: Env, p: number): boolean {
+export function startsName(env: Env, p: number): boolean {
   return !namesAt(env, p).next().done;
 }
 
@@ -116,10 +116,23 @@ function roleAfter(env: Env, hit: Hit, only?: EntityType): { end: number; entity
   return null;
 }
 
+/** What many a Japanese given name ends in. */
+const NAME_ENDING = sticky('[子美奈香恵惠江代菜乃穂衣音花華华央]');
+
+/** 佐藤桜子 where only 佐藤桜 is known: the name of somebody else, not 佐藤桜 and a 子. */
+function goesOn(env: Env, { end, key, entities }: Hit): boolean {
+  if (isAsciiAlnum(key.charAt(0)) || !eat(NAME_ENDING, env.text, end) || startsName(env, end)) return false;
+  return (
+    entities.every(({ type }) => type === 'person' || type === 'director') &&
+    (wordEnds(env.text, end + 1) || eat(ROLE_AFTER.person, env.text, end + 1) !== null || env.peek(end + 1))
+  );
+}
+
 export const entityAt: Rule = (env, p, boundary) => {
   const text = env.text;
 
   for (const hit of namesAt(env, p)) {
+    if (goesOn(env, hit)) continue;
     const role = roleAfter(env, hit);
     if (isShort(hit.key) && !(boundary && (role || wordEnds(text, hit.end) || env.peek(hit.end)))) continue;
     return role ? build(hit, role.end, role.entity) : build(hit, hit.end, hit.entities[0]!);
@@ -132,7 +145,7 @@ export const entityAt: Rule = (env, p, boundary) => {
   const type = ROLE_OF[m[1]!]!;
   for (const hit of namesAt(env, p + m[0].length)) {
     const entity = hit.entities.find((e) => e.type === type);
-    if (!entity) continue;
+    if (!entity || goesOn(env, hit)) continue;
     const role = roleAfter(env, hit, type);
     if (isShort(hit.key) && !(role || wordEnds(text, hit.end) || env.peek(hit.end))) continue;
     return build(hit, role ? role.end : hit.end, entity);

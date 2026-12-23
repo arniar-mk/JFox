@@ -1,4 +1,4 @@
-import type { Api } from '../../data/api';
+import { ApiError, type Api } from '../../data/api';
 import { encodeTokens } from '../../data/filters';
 import {
   isEpisodic,
@@ -11,6 +11,7 @@ import {
 } from '../../data/types';
 import { href } from '../../lib/routes';
 import type { Progress } from '../../state/userStore';
+import type { Found } from '../find/request';
 
 /*
  * What the Library reads besides the user store: the titles behind the ids
@@ -168,8 +169,8 @@ export async function loadLibraryTitles(
 /** What the line of a follow shows besides its name. */
 export interface FollowFacts {
   readonly follow: FollowTarget;
-  /** How many titles there are of it. */
-  readonly count: number;
+  /** How many titles there are of it, as far as the sources were read. */
+  readonly found: Found;
   /** The newest of its titles that has cover art, whose cover stands for it; `null` when none has. */
   readonly face: TitleSummary | null;
 }
@@ -203,7 +204,8 @@ export function followFactsReader(
       sort: 'newest',
       limit: FACE_CANDIDATES,
     });
-    return { follow, count: found.total, face: found.titles.find(hasCoverArt) ?? null };
+    if (found.total === 0 && found.unanswered) throw new ApiError('unavailable');
+    return { follow, found, face: found.titles.find(hasCoverArt) ?? null };
   };
   const factsOf = (follow: NamedFollow): Promise<FollowFacts | null> => {
     const key = JSON.stringify(follow);

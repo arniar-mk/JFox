@@ -77,6 +77,8 @@ export interface TitleSearchResult {
   readonly total: number;
   /** True when the remote sources can still supply further pages for this search. */
   readonly hasMore?: boolean;
+  /** True when a source did not answer and there is room for what it has: asked for more, it is asked again. */
+  readonly unanswered?: boolean;
 }
 
 export interface CategoryOption {

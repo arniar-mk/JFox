@@ -112,8 +112,13 @@ export function ImportDrawer({ file, waiting, kind, onNext, onClose, onAnother }
 
   // An episodic title takes subtitles per episode.
   const episodicId = title && isEpisodic(title) ? title.id : null;
-  const detail = useAsync(async () => (episodicId ? api.getTitle(episodicId) : null), [api, episodicId]);
-  const episodes = (episodicId && detail.status === 'ready' && detail.data?.episodes) || [];
+  const detail = useAsync(
+    async () => (episodicId ? { of: episodicId, title: await api.getTitle(episodicId) } : null),
+    [api, episodicId],
+  );
+  // Until it is answered for this title, the answer for the one chosen before is still there.
+  const answered = detail.data?.of === episodicId;
+  const episodes = (answered && detail.data?.title?.episodes) || [];
   const episode =
     episodes.find((e) => e.id === episodeId) ?? episodes.find((e) => unitTakesImport(e.subtitles)) ?? null;
 

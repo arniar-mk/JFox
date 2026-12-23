@@ -178,6 +178,18 @@ describe('one name of each in the lists of the backend', () => {
     });
   });
 
+  test('R4b: the same studios in every language, also when many have the same number of titles', async () => {
+    const letters = [...'甲乙丙丁戊己庚辛壬癸子丑'];
+    letters.forEach((letter, i) => {
+      jfox.entities.recordTaxonomyBatch(onePage('studio', '/makers/s' + i, '制作' + letter, 'Works ' + String.fromCharCode(90 - i)));
+      jfox.titles.absorb([work('s' + i, 'JFX-' + (301 + i), { studio: i % 2 ? '制作' + letter : 'Works ' + String.fromCharCode(90 - i) })], 2);
+    });
+    const shown = await inEach('/home/shelves?kind=live-action', ({ studios }) => studios);
+    const keys = (language) => shown[language].map((name) => jfox.entities.keyOf('studio', name));
+    assert.equal(shown['zh-CN'].length, 10);
+    assert.deepEqual([keys('en'), keys('es')], [keys('zh-CN'), keys('zh-CN')]);
+  });
+
   test('R3 has the genres a source lists, also those no title is known to be of', async () => {
     const before = await get('/catalog/vocabulary?kind=live-action');
     jfox.entities.recordTaxonomyBatch(onePage('genre', '/genres/g9', 'Prueba'));
