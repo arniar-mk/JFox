@@ -13,6 +13,7 @@ import { useCapabilities, useIsComputer } from '../../shell/CatalogContext';
 import { SUBTITLE_EXTENSIONS } from '../../state/localPlayback';
 import { useUserState } from '../../state/UserStoreContext';
 import { getSubtitleOffset } from '../../state/userStore';
+import { manualOffsetOf } from '../player/logic';
 import { readDraft } from '../subtitles/importDraft';
 import { aboutLanguages } from '../subtitles/text';
 import { useUndoToast } from '../subtitles/useUndoToast';
@@ -26,6 +27,8 @@ export interface SubtitleInfoProps {
   target: PlayTarget;
   /** The stream chosen beside this; `null` while there is none. */
   stream: Stream | null;
+  /** All that are offered: an offset set for one quality counts for the others of the same cut. */
+  streams: readonly Stream[];
 }
 
 /** Whether the subtitles fit the chosen stream, as a sentence about that stream. */
@@ -60,7 +63,7 @@ function dayOf(iso: string): string | null {
  * takes imports.
  * Plain text on the page, beside the list of streams.
  */
-export function SubtitleInfo({ title, target, stream }: SubtitleInfoProps) {
+export function SubtitleInfo({ title, target, stream, streams }: SubtitleInfoProps) {
   const state = useUserState();
   // Imports go into the subtitle library: a backend without one takes none.
   const library = useCapabilities().subtitles;
@@ -93,7 +96,11 @@ export function SubtitleInfo({ title, target, stream }: SubtitleInfoProps) {
   const day = subtitles.updatedAt ? dayOf(subtitles.updatedAt) : null;
   // An imported file is aligned with no stream, so it reads the same whichever is chosen (unless the viewer moved it).
   const view = stream
-    ? alignmentOf(stream, getSubtitleOffset(state, target.ref, stream.id), subtitles)
+    ? alignmentOf(
+        stream,
+        manualOffsetOf(stream, streams, (id) => getSubtitleOffset(state, target.ref, id)),
+        subtitles,
+      )
     : local
       ? ({ kind: 'local' } as const)
       : null;

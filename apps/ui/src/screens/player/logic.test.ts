@@ -1,5 +1,6 @@
 import { createCueIndex, type Cue } from '@jfox/subtitle-core';
 import { describe, expect, it } from 'vitest';
+import { ApiError } from '../../data/api';
 import type { Stream } from '../../data/types';
 import { EMPTY_USER_STATE, type Progress } from '../../state/userStore';
 import {
@@ -7,6 +8,7 @@ import {
   arrangeTracks,
   asksForTime,
   chooseUnit,
+  chosenStream,
   clampOffset,
   episodeAfter,
   fileTitle,
@@ -17,6 +19,7 @@ import {
   lineUnderWay,
   listLanguages,
   manualOffsetFor,
+  manualOffsetOf,
   MODE_OFF,
   modeId,
   NOMINAL_DURATION_MS,
@@ -29,10 +32,14 @@ import {
   shiftBand,
   shortcutFor,
   shownCue,
+  siblingOffset,
+  standIns,
   startPosition,
   stepOffset,
+  streamsInUse,
   subtitleModes,
   timedTexts,
+  troubleOf,
 } from './logic';
 
 const cue = (start: number, end: number, text: Cue['text'], flags?: Cue['flags']): Cue => ({
@@ -169,6 +176,35 @@ describe('the offset', () => {
     expect(manualOffsetFor(2400, 2400)).toBeNull();
     expect(manualOffsetFor(0, 0)).toBeNull();
     expect(manualOffsetFor(-500, 0)).toBe(-500);
+  });
+
+  it('set for one quality counts for the others of the source and edition, and for nothing else', () => {
+    const stream = (id: string, sourceId: string, edition?: string, automaticMs = 0): Stream => ({
+      id,
+      sourceId,
+      sourceName: sourceId,
+      quality: id,
+      ...(edition ? { edition } : {}),
+      alignment: { state: 'estimated', offsetMs: automaticMs, confidence: 1 },
+      durationMs: null,
+      playback: null,
+    });
+    const streams = [stream('1080', 'a'), stream('720', 'a'), stream('zh', 'a', '中字'), stream('other', 'b')];
+    const [first, second, zh, other] = streams as [Stream, Stream, Stream, Stream];
+    const kept: Record<string, number> = { 720: 1000 };
+    const setFor = (id: string) => kept[id] ?? null;
+    const manual = () => streams.map((one) => manualOffsetOf(one, streams, setFor));
+    expect(manual()).toEqual([1000, 1000, null, null]);
+
+    // Its own goes before another's, and leaves that alone.
+    kept['1080'] = 2500;
+    expect(manual()).toEqual([2500, 1000, null, null]);
+    expect([siblingOffset(first, streams, setFor), siblingOffset(second, streams, setFor)]).toEqual([1000, 2500]);
+    expect([siblingOffset(zh, streams, setFor), siblingOffset(other, streams, setFor)]).toEqual([null, null]);
+
+    // The automatic value beside one set by hand: kept as this stream's own, and not called manual.
+    kept['1080'] = 0;
+    expect(manual()).toEqual([null, 1000, null, null]);
   });
 
   it('moves the band onto the stream and cuts it to the stream', () => {
@@ -312,6 +348,26 @@ describe('what is played', () => {
     expect(pickStream(streams, [null, undefined, 'zzz'])?.id).toBe('a');
     expect(pickStream(streams)?.id).toBe('a');
     expect(pickStream([], ['a'])).toBeNull();
+  });
+
+  it('knows the viewer’s choice: the address’s, else the one kept, on offer at the moment or not', () => {
+    expect(chosenStream(streams, 'b', 'c')).toBe('b');
+    expect(chosenStream(streams, 'gone', 'c')).toBe('c');
+    expect(chosenStream(streams, null, 'gone')).toBe('gone');
+    expect(chosenStream(streams, null, null)).toBeNull();
+  });
+
+  it('plays what the player has put in the place of the viewer’s stream, and does not keep it', () => {
+    const inUse = (chosen: string | null, standIn: string | null) => {
+      const { own, stream: playing, kept } = streamsInUse(streams, chosen, standIn);
+      return [own.id, playing.id, kept];
+    };
+    expect(inUse('b', null)).toEqual(['b', 'b', 'b']);
+    expect(inUse('b', 'c')).toEqual(['b', 'c', 'b']);
+    // Never chosen: the best is kept, whatever stood in for it.
+    expect(inUse(null, 'c')).toEqual(['a', 'c', 'a']);
+    // The chosen one is not on offer: the best plays, the choice stays.
+    expect(inUse('gone', null)).toEqual(['a', 'a', 'gone']);
   });
 
   const episode = (id: string) => ({
@@ -461,5 +517,50 @@ describe('keys', () => {
     expect(shortcutFor({ key: 'f', metaKey: true })).toBeNull();
     expect(shortcutFor({ key: 'ArrowLeft', altKey: true })).toBeNull();
     expect(shortcutFor({ key: ' ', ctrlKey: true })).toBeNull();
+  });
+});
+
+describe('a stream that fails', () => {
+  const stream = (id: string, played = true): Stream => ({
+    id,
+    sourceId: id[0]!,
+    sourceName: id[0]!,
+    quality: id,
+    alignment: { state: 'unknown', offsetMs: 0, confidence: null },
+    durationMs: null,
+    playback: played ? { url: `/play/${id}`, mimeType: 'video/mp4' } : null,
+  });
+  const streams = ['a1', 'a2', 'b1', 'b2', 'c1'].map((id) => stream(id));
+  const [a1, a2, b1] = streams as [Stream, Stream, Stream];
+  const ids = (sources: Stream[][]) => sources.map((source) => source.map(({ id }) => id));
+
+  it('may be followed by another source’s, else by another of its own source', () => {
+    expect(ids(standIns(streams, a1, a1, () => false))).toEqual([['b1', 'b2'], ['c1'], ['a2']]);
+  });
+
+  it('is followed by the viewer’s own first when it stood in for that', () => {
+    expect(ids(standIns(streams, b1, a2, () => false))).toEqual([['a2', 'a1'], ['c1'], ['b2']]);
+    expect(ids(standIns(streams, a2, a1, () => false))).toEqual([['a1'], ['b1', 'b2'], ['c1']]);
+  });
+
+  it('is not followed by one that has failed, or that has nothing to play', () => {
+    expect(ids(standIns(streams, b1, a1, (id) => id === 'a1' || id === 'c1'))).toEqual([['a2'], ['b2']]);
+    expect(ids(standIns([a1, stream('b1', false)], a1, a1, () => false))).toEqual([]);
+  });
+
+  it('is of a wrong format only when it arrives and has never shown anything', () => {
+    const gone = new ApiError('unavailable', 'HTTP_502 -');
+    expect(troubleOf('unsupported', null, false)).toBe('unsupported');
+    expect(troubleOf('unsupported', null, true)).toBe('network');
+    expect(troubleOf('unsupported', gone, false)).toBe('network');
+    expect(troubleOf('decode', null, true)).toBe('decode');
+    expect(troubleOf('decode', gone, true)).toBe('network');
+    expect(troubleOf('aborted', null, false)).toBe('network');
+  });
+
+  it('wants the site’s check when its address says so, whatever the element made of it', () => {
+    const check = new ApiError('needs-verification', 'VERIFICATION_REQUIRED r1');
+    expect(troubleOf('unsupported', check, false)).toBe('verify');
+    expect(troubleOf('network', check, true)).toBe('verify');
   });
 });

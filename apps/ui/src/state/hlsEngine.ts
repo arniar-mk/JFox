@@ -18,6 +18,8 @@ export const HLS_TYPE = 'application/vnd.apple.mpegurl';
 export interface HlsErrorData {
   /** hls.js gave up on the stream (it recovers from the others itself). */
   readonly fatal: boolean;
+  /** `mediaError`: what arrived cannot be played. Else, as a rule (`networkError`), something did not arrive. */
+  readonly type: string;
 }
 
 /** The part of an hls.js instance the player uses. */
@@ -117,8 +119,8 @@ export interface AttachOptions {
    * playback can be asked for. At once for MP4; once hls.js has loaded for HLS.
    */
   readonly onAttached: () => void;
-  /** hls.js gave up on the stream: the network, the playlist or the media failed for good. */
-  readonly onFatal: () => void;
+  /** The stream cannot go on: it, or hls.js itself, did not arrive (`network`), or the media is damaged (`decode`). */
+  readonly onFatal: (code: 'network' | 'decode') => void;
   /** Nothing here plays this kind of stream. */
   readonly onUnsupported: () => void;
 }
@@ -142,7 +144,7 @@ export function attachStream<E extends MediaElementLike>(
     if (engine === 'hls.js' && Hls) {
       const instance = new Hls({ workerPath: HLS_WORKER, enableWorker: true });
       instance.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal && !stopped) options.onFatal();
+        if (data.fatal && !stopped) options.onFatal(data.type === 'mediaError' ? 'decode' : 'network');
       });
       instance.attachMedia(element);
       instance.loadSource(stream.url);
@@ -151,8 +153,10 @@ export function attachStream<E extends MediaElementLike>(
     } else if (engine === 'element') {
       element.src = stream.url;
       options.onAttached();
-    } else {
+    } else if (Hls) {
       options.onUnsupported();
+    } else {
+      options.onFatal('network');
     }
   };
   if (stream.mimeType.toLowerCase() === HLS_TYPE) void options.loadHls().then(start, () => start(null));

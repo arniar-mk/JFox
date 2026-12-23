@@ -127,7 +127,7 @@ export function PlayerView({
 
   const paused = useClockValue(clock, (snapshot) => snapshot.paused);
   const status = useClockValue(clock, (snapshot) => snapshot.status);
-  // An error without its message is about to be tried again.
+  // An error without a message is being seen to: tried again, or asked about.
   const busy = status === 'loading' || status === 'buffering' || status === 'error';
   const waiting = useLingering(busy && !failure, 400);
   const chrome = useAutoHide(!paused && status !== 'error' && !failure);

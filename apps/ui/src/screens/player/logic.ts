@@ -8,7 +8,10 @@ import {
   type LanguageCode,
   type PairingSummary,
 } from '@jfox/subtitle-core';
+import type { ApiError } from '../../data/api';
 import type { Episode, Stream, TitleDetail } from '../../data/types';
+import { needsVerification } from '../../lib/apiErrors';
+import type { MediaErrorCode } from '../../state/mediaClock';
 import { RESUME_MIN_MS, type Progress, type SubtitleMode, type UserState } from '../../state/userStore';
 
 /*
@@ -189,6 +192,35 @@ export function manualOffsetFor(totalMs: number, automaticMs: number): number | 
 }
 
 /**
+ * The offset a stream takes over while the viewer has set none for it: the
+ * one set for another stream of its source and edition. That is the same cut
+ * in another quality; another source's, or edition's, may be another cut.
+ * `setFor` tells what is kept for a stream itself.
+ */
+export function siblingOffset(
+  stream: Stream,
+  streams: readonly Stream[],
+  setFor: (streamId: string) => number | null,
+): number | null {
+  for (const other of streams) {
+    if (other.id === stream.id || other.sourceId !== stream.sourceId || other.edition !== stream.edition) continue;
+    const offset = setFor(other.id);
+    if (offset !== null) return offset;
+  }
+  return null;
+}
+
+/** The offset by hand a stream plays with, its own or a sibling's; `null` when that is none, or the automatic value. */
+export function manualOffsetOf(
+  stream: Stream,
+  streams: readonly Stream[],
+  setFor: (streamId: string) => number | null,
+): number | null {
+  const offset = setFor(stream.id) ?? siblingOffset(stream, streams, setFor);
+  return offset === null ? null : manualOffsetFor(offset, stream.alignment.offsetMs);
+}
+
+/**
  * The band lies on the subtitle timeline, the seek bar on the stream's: the
  * band moves by the offset and is cut to the stream's length.
  */
@@ -305,6 +337,66 @@ export function pickStream(
     if (stream) return stream;
   }
   return streams[0] ?? null;
+}
+
+/**
+ * The stream that is the viewer's choice for a title: the one the address
+ * asks for, else the one kept with the title. That one stays their choice
+ * while its source does not offer it; what plays meanwhile is not.
+ */
+export function chosenStream(streams: readonly Stream[], asked: string | null, kept: string | null): string | null {
+  return streams.some((stream) => stream.id === asked) ? asked : kept;
+}
+
+/**
+ * The viewer's `own` stream (their choice, or the best), the one that plays
+ * (`standIn` when the player has put that in its place), and the id kept
+ * with the title: never the stand-in, so that the film opens in the viewer's
+ * own again. `streams`: at least one.
+ */
+export function streamsInUse(
+  streams: readonly Stream[],
+  chosen: string | null,
+  standIn: string | null,
+): { own: Stream; stream: Stream; kept: string } {
+  const own = pickStream(streams, [chosen])!;
+  return { own, stream: pickStream(streams, [standIn, own.id])!, kept: chosen ?? own.id };
+}
+
+/**
+ * The streams that may take over from one that fails, best first, a list for
+ * each source: the one with the viewer's `own` stream, which heads it, then
+ * the others, the source that is failing last. What has failed itself is
+ * left out.
+ */
+export function standIns(
+  streams: readonly Stream[],
+  failing: Stream,
+  own: Stream,
+  hasFailed: (streamId: string) => boolean,
+): Stream[][] {
+  const rank = (stream: Stream) => (stream.id === own.id ? 0 : stream.sourceId !== failing.sourceId ? 1 : 2);
+  const sources = new Map<string, Stream[]>();
+  streams
+    .filter((stream) => stream.playback && stream.id !== failing.id && !hasFailed(stream.id))
+    .sort((a, b) => rank(a) - rank(b))
+    .forEach((stream) => sources.set(stream.sourceId, [...(sources.get(stream.sourceId) ?? []), stream]));
+  return [...sources.values()];
+}
+
+/** Why there is no picture, as the viewer is told: `network` is whatever kept the stream from arriving. */
+export type Trouble = 'unsupported' | 'decode' | 'network' | 'verify';
+
+/**
+ * What is the matter with a stream, from what the player reports and what
+ * its play address answers (`null`: it does answer). A media element calls
+ * whatever it cannot open a format it cannot play, an error page and a dead
+ * line included: it is the format only of a stream that arrives and has never
+ * shown anything.
+ */
+export function troubleOf(code: MediaErrorCode, answer: ApiError | null, hasShown: boolean): Trouble {
+  if (answer) return needsVerification(answer) ? 'verify' : 'network';
+  return code === 'decode' || (code === 'unsupported' && !hasShown) ? code : 'network';
 }
 
 export type UnitChoice =

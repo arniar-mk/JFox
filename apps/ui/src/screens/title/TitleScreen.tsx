@@ -228,7 +228,7 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
           <div className={styles.pair}>
             <section className={styles.subtitles} aria-labelledby="title-subtitles">
               <SectionHeader id="title-subtitles" title={t('title.subtitles')} />
-              <SubtitleInfo title={title} target={target} stream={stream} />
+              <SubtitleInfo title={title} target={target} stream={stream} streams={offered ?? []} />
             </section>
 
             <section className={styles.streams} aria-labelledby="title-streams">

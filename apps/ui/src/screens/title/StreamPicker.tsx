@@ -8,6 +8,7 @@ import { formatOffset } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { useUserState } from '../../state/UserStoreContext';
 import { getSubtitleOffset } from '../../state/userStore';
+import { manualOffsetOf } from '../player/logic';
 import { alignmentOf, leadInDifference, type AlignmentView } from './model';
 import styles from './StreamPicker.module.css';
 
@@ -100,6 +101,7 @@ export function StreamPicker({ streams, selectedId, onSelect, target, subtitles,
   const state = useUserState();
   const name = useId();
   const groups = groupStreamsBySource(streams);
+  const setFor = (id: string) => getSubtitleOffset(state, target, id);
 
   if (groups.length >= 2) {
     const activeGroup = groups.find((group) => group.streams.some((entry) => entry.id === selectedId)) ?? groups[0]!;
@@ -128,7 +130,7 @@ export function StreamPicker({ streams, selectedId, onSelect, target, subtitles,
 
         <div className={styles.streams} role="radiogroup" aria-label={t('title.streams.qualityGroup')}>
           {activeGroup.streams.map((stream) => {
-            const view = alignmentOf(stream, getSubtitleOffset(state, target, stream.id), subtitles);
+            const view = alignmentOf(stream, manualOffsetOf(stream, streams, setFor), subtitles);
             const alignment = describeAlignment(view);
             const cut = describeCut(stream, subtitles);
             const optionLabel = streamOptionLabel(stream);
@@ -162,7 +164,7 @@ export function StreamPicker({ streams, selectedId, onSelect, target, subtitles,
   return (
     <div className={styles.streams} role="radiogroup" aria-labelledby={labelledBy}>
       {streams.map((stream) => {
-        const view = alignmentOf(stream, getSubtitleOffset(state, target, stream.id), subtitles);
+        const view = alignmentOf(stream, manualOffsetOf(stream, streams, setFor), subtitles);
         const alignment = describeAlignment(view);
         const cut = describeCut(stream, subtitles);
         const optionLabel = streamOptionLabel(stream);

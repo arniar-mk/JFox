@@ -35,8 +35,8 @@ function fakeHls(supported = true) {
     destroy() {
       log.push('destroy');
     }
-    error(fatal: boolean) {
-      this.listeners.get('hlsError')?.('hlsError', { fatal });
+    error(fatal: boolean, type = 'networkError') {
+      this.listeners.get('hlsError')?.('hlsError', { fatal, type });
     }
   }
   const Hls = Object.assign(FakeInstance, {
@@ -133,7 +133,7 @@ describe('attachStream', () => {
     return {
       heard,
       onAttached: () => heard.push('attached'),
-      onFatal: () => heard.push('fatal'),
+      onFatal: (code: string) => heard.push(code),
       onUnsupported: () => heard.push('unsupported'),
     };
   };
@@ -182,12 +182,14 @@ describe('attachStream', () => {
     // hls.js recovers from what is not fatal itself; a fatal error is the player's.
     instances[0]!.error(false);
     instances[0]!.error(true);
-    expect(heard).toEqual(['attached', 'fatal']);
+    expect(heard).toEqual(['attached', 'network']);
+    instances[0]!.error(true, 'mediaError');
+    expect(heard).toEqual(['attached', 'network', 'decode']);
 
     stop();
     expect(log.at(-1)).toBe('destroy');
     instances[0]!.error(true);
-    expect(heard).toEqual(['attached', 'fatal']);
+    expect(heard).toEqual(['attached', 'network', 'decode']);
   });
 
   it('falls back to the element’s own HLS, and says so when nothing plays it', async () => {
@@ -200,17 +202,22 @@ describe('attachStream', () => {
 
     const plain = element(false);
     const { heard: second, ...secondHandlers } = events();
-    attachStream(
-      plain,
-      { url: '/p', mimeType: HLS_TYPE },
-      {
-        loadHls: () => Promise.reject(new Error('x')),
-        ...secondHandlers,
-      },
-    );
+    const { Hls } = fakeHls(false);
+    attachStream(plain, { url: '/p', mimeType: HLS_TYPE }, { loadHls: async () => Hls, ...secondHandlers });
     await settle();
     expect(plain.src).toBe('');
     expect(second).toEqual(['unsupported']);
+  });
+
+  it('does not put it down to the format when hls.js itself did not arrive', async () => {
+    for (const loadHls of [async () => null, () => Promise.reject(new Error('x'))]) {
+      const video = element(false);
+      const { heard, ...handlers } = events();
+      attachStream(video, { url: '/p', mimeType: HLS_TYPE }, { loadHls, ...handlers });
+      await settle();
+      expect(video.src).toBe('');
+      expect(heard).toEqual(['network']);
+    }
   });
 
   it('starts nothing when stopped before hls.js has arrived', async () => {

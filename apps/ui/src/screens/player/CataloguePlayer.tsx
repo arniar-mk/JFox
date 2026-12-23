@@ -10,14 +10,14 @@ import { t } from '../../i18n';
 import { editionLabel, qualityLabel } from '../../i18n/content';
 import { formatEpisode, formatOffset, localized, titleName } from '../../i18n/format';
 import { needsVerification } from '../../lib/apiErrors';
-import { connection } from '../../lib/connection';
+import { connection, watchReturn } from '../../lib/connection';
 import { useAsync, useStable } from '../../lib/hooks';
 import { navigate } from '../../lib/navigation';
 import { config } from '../../lib/platform';
 import { buildHref, href, parseHash } from '../../lib/routes';
 import { Backdrop } from '../../shell/Backdrop';
 import { attachStream, loadHls } from '../../state/hlsEngine';
-import { SimulatedClock, type MediaClock } from '../../state/mediaClock';
+import { SimulatedClock, type MediaClock, type MediaErrorCode } from '../../state/mediaClock';
 import { VideoElementClock } from '../../state/videoClock';
 import { usePreference, useUserState, useUserStore } from '../../state/UserStoreContext';
 import { getSubtitleOffset, rekeyState, type UserState } from '../../state/userStore';
@@ -29,19 +29,24 @@ import { IDLE_CLOCK, useClockValue, useLingering, usePictureInPicture, userHasAc
 import {
   asksForTime,
   chooseUnit,
+  chosenStream,
   episodeAfter,
   lineStart,
   manualOffsetFor,
-  pickStream,
+  manualOffsetOf,
   playbackDuration,
   resolveMode,
+  siblingOffset,
   startPosition,
+  streamsInUse,
   subtitleModes,
   type StartRequest,
+  type Trouble,
 } from './logic';
 import { keepAudio } from './memory';
+import { askPlayAddress } from './playAddress';
 import { PlayerView } from './PlayerView';
-import { RecoveryBudget } from './recovery';
+import { Recovery, whatNext } from './recovery';
 import { Still } from './Still';
 import type { OffsetControl, StreamChoice } from './types';
 import videoStyles from './Video.module.css';
@@ -311,6 +316,49 @@ function alignmentOf(stream: Stream, manualMs: number | null): string {
   }
 }
 
+const TROUBLES = {
+  unsupported: 'player.error.unsupported',
+  decode: 'player.error.decode',
+  network: 'player.error.other',
+  verify: 'player.verify',
+} as const satisfies Record<Trouble, string>;
+
+/** What is said in place of the picture when a stream does not play. */
+function NoPicture({ trouble, retry }: { trouble: Trouble; retry: () => void }) {
+  const verify = trouble === 'verify';
+  return (
+    <EmptyState
+      size="inline"
+      icon={verify ? 'sources' : 'warning'}
+      title={t(TROUBLES[trouble])}
+      action={
+        <div className={styles.actions}>
+          {verify && (
+            <Button icon="sources" href={href.sources()}>
+              {t('player.noStreams.action')}
+            </Button>
+          )}
+          <Button icon="refresh" onClick={retry}>
+            {t('action.retry')}
+          </Button>
+        </div>
+      }
+    />
+  );
+}
+
+/** What is open in the player, and what is wrong with it. */
+interface Opening {
+  /** The stream the player has put in place of the viewer's own. */
+  readonly standIn: string | null;
+  /** Another count opens the stream anew. */
+  readonly attempt: number;
+  /** The stream has failed for good: what next is being found out. */
+  readonly failed: MediaErrorCode | null;
+  /** What the viewer is told, until they act or a stream shows something again. */
+  readonly trouble: Trouble | null;
+}
+
 function Playback({
   title,
   episode,
@@ -331,8 +379,14 @@ function Playback({
   const earlier = before.progress[playableKey(ref)] ?? null;
   const { incognito, rememberPosition, playbackRate, autoplayNext } = state.preferences;
 
-  const [streamId, setStreamId] = useState(() => pickStream(streams, [wantedStream, earlier?.streamId])?.id ?? null);
-  const stream = pickStream(streams, [streamId])!;
+  const [chosen, setChosen] = useState(() => chosenStream(streams, wantedStream, earlier?.streamId ?? null));
+  const [{ standIn, attempt, failed, trouble }, setOpening] = useState<Opening>({
+    standIn: null,
+    attempt: 0,
+    failed: null,
+    trouble: null,
+  });
+  const { own, stream, kept } = streamsInUse(streams, chosen, standIn);
   const durationMs = playbackDuration(
     stream,
     pack?.durationMs,
@@ -340,18 +394,23 @@ function Playback({
   );
 
   /*
-   * The offset in effect is the viewer's own when there is one, else the one
-   * worked out for this stream. While incognito the store keeps none: what
-   * the viewer sets lasts as long as this playback.
+   * The offset in effect is the viewer's own when there is one (set for this
+   * stream, or for another quality of it), else the one worked out for this
+   * stream. While incognito the store keeps none: what the viewer sets lasts
+   * as long as this playback.
    */
   const [sessionOffsets, setSessionOffsets] = useState<Readonly<Record<string, number | null>>>({});
   const automaticMs = pack ? stream.alignment.offsetMs : 0;
-  const manualFor = (id: string) =>
-    !pack ? null : incognito && id in sessionOffsets ? (sessionOffsets[id] ?? null) : getSubtitleOffset(state, ref, id);
-  const manualMs = manualFor(stream.id);
+  const setFor = (id: string) =>
+    incognito && id in sessionOffsets ? (sessionOffsets[id] ?? null) : getSubtitleOffset(state, ref, id);
+  const manualFor = (candidate: Stream) => (pack ? manualOffsetOf(candidate, streams, setFor) : null);
+  const manualMs = manualFor(stream);
   const totalMs = manualMs ?? automaticMs;
+  // What the stream plays with as long as nothing is kept for itself.
+  const givenMs = siblingOffset(stream, streams, setFor) ?? automaticMs;
   const offset = useMemo<OffsetControl>(() => {
-    const keep = (ms: number | null) => {
+    const keep = (next: number) => {
+      const ms = manualOffsetFor(next, givenMs);
       if (incognito) setSessionOffsets((current) => ({ ...current, [stream.id]: ms }));
       else store.setSubtitleOffset(ref, stream.id, ms);
     };
@@ -360,10 +419,10 @@ function Playback({
       manual: manualMs !== null,
       resetLabel: t('player.offset.reset'),
       disabled: !pack,
-      onChange: (next) => keep(manualOffsetFor(next, automaticMs)),
-      onReset: () => keep(null),
+      onChange: keep,
+      onReset: () => keep(automaticMs),
     };
-  }, [totalMs, manualMs, automaticMs, pack, store, ref, stream.id, incognito]);
+  }, [totalMs, manualMs, automaticMs, givenMs, pack, store, ref, stream.id, incognito]);
 
   /*
    * The clock. A stream with media plays in a video element (MP4 by the
@@ -375,22 +434,15 @@ function Playback({
    * viewer stopped, playing. A stream that fails while it plays is opened
    * again from the same address, where it was and as it was (the backend
    * resolves it anew: its address at the site may have expired), within its
-   * budget (recovery.ts); after that the failure is shown. A phone that was
-   * put away has lost the computer, not the stream: it goes on once the line
-   * is back (lib/connection.ts), which costs the stream nothing.
+   * budget; after that the sources are asked what is the matter (both
+   * recovery.ts). A phone that was put away has lost the computer, not the
+   * stream: it goes on once the line is back (lib/connection.ts), which
+   * costs the stream nothing.
    */
   const media = stream.playback;
   const [element, setElement] = useState<HTMLVideoElement | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const [cutOff, setCutOff] = useState(false);
   const [clock, setClock] = useState<MediaClock | null>(null);
-  const budgets = useRef(new Map<string, RecoveryBudget>());
-  const failedStreamsRef = useRef(new Set<string>());
-  const streamsRef = useRef(streams);
-  streamsRef.current = streams;
-  useEffect(() => {
-    failedStreamsRef.current.clear();
-  }, [title.id, episodeId]);
+  const [recovery] = useState(() => new Recovery());
   const carry = useRef<{ positionMs: number; playing: boolean; rate: number } | null>(null);
   carry.current ??= {
     positionMs: startPosition(
@@ -433,46 +485,33 @@ function Playback({
           onAttached: () => {
             if (from.playing) video.play();
           },
-          onFatal: () => video.fail('network'),
+          onFatal: (code) => video.fail(code),
           onUnsupported: () => {
             unplayable = true;
             video.fail('unsupported');
           },
         },
       );
-      // One budget per stream, kept across its attempts.
-      const budget = budgets.current.get(stream.id) ?? new RecoveryBudget();
-      budgets.current.set(stream.id, budget);
-      let retrying = false;
+      const again = () => setOpening((now) => ({ ...now, attempt: now.attempt + 1 }));
+      let shown = false;
+      let over = false;
       let stopWaiting = () => {};
       const unsubscribe = video.subscribe(() => {
         const snapshot = video.getSnapshot();
-        budget.observe(snapshot.playing, Date.now());
-        if (snapshot.status !== 'error') {
+        recovery.observe(stream.id, snapshot, Date.now());
+        if (!shown && snapshot.duration > 0) {
+          shown = true;
+          setOpening((now) => ({ ...now, trouble: null }));
+        }
+        if (!snapshot.error) {
           wanted = !snapshot.paused;
-        } else if (!retrying) {
-          const early = !unplayable && connection.unsettled;
-          setCutOff(early);
-          if (unplayable) return;
-          if (early) {
-            retrying = true;
-            stopWaiting = connection.whenSettled(() => setAttempt((n) => n + 1));
-          } else if (budget.take(Date.now())) {
-            retrying = true;
-            setAttempt((n) => n + 1);
-          } else {
-            // Budget exhausted on this stream: automatically fail over to another source/line.
-            failedStreamsRef.current.add(stream.id);
-            const candidates = streamsRef.current.filter((entry) => !failedStreamsRef.current.has(entry.id));
-            const fallback =
-              candidates.find((entry) => entry.sourceId !== stream.sourceId) ?? candidates[0] ?? null;
-            if (fallback) {
-              retrying = true;
-              setStreamId(fallback.id);
-              onAddress({ stream: fallback.id });
-              toast(t('player.stream.failover', { from: stream.sourceName, to: streamName(fallback) }));
-            }
-          }
+        } else if (!over) {
+          over = true;
+          const { code } = snapshot.error;
+          if (unplayable) setOpening((now) => ({ ...now, trouble: 'unsupported' }));
+          else if (connection.unsettled) stopWaiting = connection.whenSettled(again);
+          else if (recovery.retry(stream.id, Date.now())) again();
+          else setOpening((now) => ({ ...now, failed: code }));
         }
       });
       next = video;
@@ -497,8 +536,8 @@ function Playback({
     setClock(next);
     const stopKeepingAudio = keepAudio(next, store);
     return () => {
-      const failed = next.status === 'error';
-      carry.current = { positionMs: next.currentTime, playing: failed ? wanted : !next.paused, rate: next.rate };
+      const playing = next.status === 'error' ? wanted : !next.paused;
+      carry.current = { positionMs: next.currentTime, playing, rate: next.rate };
       stopKeepingAudio();
       // Pausing first lets whoever still listens hear where playback stopped.
       next.pause();
@@ -506,9 +545,36 @@ function Playback({
       release();
       setClock(null);
     };
-  }, [durationMs, stream.id, stream.sourceId, stream.sourceName, mediaUrl, mediaType, element, attempt, onAddress, toast, store]);
+  }, [durationMs, stream.id, mediaUrl, mediaType, element, attempt, recovery, store]);
   const pictureInPicture = usePictureInPicture(mediaUrl !== null ? element : null);
-  const error = useClockValue(clock ?? IDLE_CLOCK, (snapshot) => snapshot.error?.code ?? null);
+
+  /* What next, once a stream has failed for good: another one, the same one when it is back, or the viewer's turn. */
+  useEffect(() => {
+    if (failed === null) return;
+    const leaving = new AbortController();
+    void whatNext(
+      { code: failed, stream, own, streams, recovery },
+      (asked) => askPlayAddress(asked.playback!.url, leaving.signal),
+      (found) => setOpening((now) => ({ ...now, trouble: found })),
+      leaving.signal,
+    ).then((next) => {
+      if (!next || leaving.signal.aborted) return;
+      setOpening((now) => ({ ...now, standIn: next.id, attempt: now.attempt + 1, failed: null }));
+      if (next !== stream) toast(t('player.stream.failover', { from: stream.sourceName, to: streamName(next) }));
+    });
+    return () => leaving.abort();
+  }, [failed, stream, own, streams, recovery, toast]);
+
+  /** Opens the viewer's own stream as if nothing had been tried: they ask for it, or the line that was gone is back. */
+  const startOver = useCallback(() => {
+    recovery.startOver();
+    setOpening((now) => ({ standIn: null, attempt: now.attempt + 1, failed: null, trouble: null }));
+  }, [recovery]);
+  useEffect(() => {
+    if (!trouble || trouble === 'unsupported') return;
+    const stops = [connection.onOpen(startOver), watchReturn(startOver)];
+    return () => stops.forEach((stop) => stop());
+  }, [trouble, startOver]);
 
   /* Progress: now and then while playing, when playback stops, and on the way out. */
   useEffect(() => {
@@ -526,7 +592,7 @@ function Playback({
         episodeId: ref.episodeId,
         positionMs: clock.currentTime,
         durationMs: clock.duration,
-        streamId: stream.id,
+        streamId: kept,
       });
     };
     const unsubscribe = clock.subscribe(() => {
@@ -544,7 +610,7 @@ function Playback({
       window.removeEventListener('pagehide', saveLast);
       saveLast();
     };
-  }, [clock, store, title.kind, ref, stream.id]);
+  }, [clock, store, title.kind, ref, kept]);
 
   /* An episode that has run out is followed by the next one, when the viewer wants that. */
   const ended = useClockValue(clock ?? IDLE_CLOCK, (snapshot) => snapshot.status === 'ended');
@@ -570,12 +636,13 @@ function Playback({
           items: streams.map((candidate) => ({
             value: candidate.id,
             label: streamName(candidate),
-            detail: hasLines ? alignmentOf(candidate, manualFor(candidate.id)) : undefined,
+            detail: hasLines ? alignmentOf(candidate, manualFor(candidate)) : undefined,
             checked: candidate.id === stream.id,
           })),
           onSelect: (id) => {
-            setStreamId(id);
+            setChosen(id);
             onAddress({ stream: id });
+            if (id !== stream.id || trouble) startOver();
           },
         };
 
@@ -594,31 +661,6 @@ function Playback({
     </p>
   );
 
-  // A failure on the screen is tried again as well, once a line that was gone is back.
-  useEffect(
-    () => (error && error !== 'unsupported' ? connection.onOpen(() => setAttempt((n) => n + 1)) : undefined),
-    [error],
-  );
-
-  const failure = error && !cutOff && (
-    <EmptyState
-      size="inline"
-      icon="warning"
-      title={t(
-        error === 'unsupported'
-          ? 'player.error.unsupported'
-          : error === 'decode'
-            ? 'player.error.decode'
-            : 'player.error.other',
-      )}
-      action={
-        <Button icon="refresh" onClick={() => setAttempt((n) => n + 1)}>
-          {t('action.retry')}
-        </Button>
-      }
-    />
-  );
-
   return (
     <PlayerView
       clock={clock ?? IDLE_CLOCK}
@@ -632,7 +674,7 @@ function Playback({
       }
       element={media ? element : null}
       pictureInPicture={pictureInPicture}
-      failure={failure}
+      failure={trouble && <NoPicture trouble={trouble} retry={startOver} />}
       heading={{
         title: titleName(title),
         // The stream is named under the list of lines, with how the subtitles meet it.

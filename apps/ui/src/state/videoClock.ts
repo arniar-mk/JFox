@@ -246,9 +246,10 @@ export class VideoElementClock implements MediaClock {
 
   /**
    * Playback failed where the element cannot see it: hls.js gave up on the
-   * stream (`network`), or nothing here plays its kind (`unsupported`). The
-   * element is paused, and the clock reports `error` with that code from
-   * now on, as it would the element's own; the first failure stays.
+   * stream (`network`, `decode`), or nothing here plays its kind
+   * (`unsupported`). The element is paused, and the clock reports `error`
+   * with that code from now on, as it would the element's own; the first
+   * failure stays.
    */
   fail(code: MediaErrorCode, message = ''): void {
     if (this.disposed || this.failure) return;
