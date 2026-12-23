@@ -201,7 +201,7 @@ describe('names in a request', () => {
     const result = ask('Hanako Yamada、山田花子');
     expect(result.tokens).toEqual([person('山田花子')]);
     expect(result.ignored.map((span) => result.text.slice(...span))).toEqual(['山田花子']);
-    // Read in two ways: by a name, and by a word that needed the clause to itself.
+    // By two of its words, one of them beside a word nobody knows.
     expect(ask('剧情 雨夜，drama').tokens).toEqual([
       { type: 'genre', value: '剧情' },
       { type: 'keyword', value: '雨夜' },
@@ -217,8 +217,8 @@ describe('names in a request', () => {
     expect(ask('雨夜 葵').tokens).toEqual([{ type: 'keyword', value: '雨夜' }, person('葵')]);
   });
 
-  it('takes an ordinary word for a genre only where that leaves nothing unread', () => {
-    expect(ask('train').tokens).toEqual([{ type: 'genre', value: '电车' }]);
+  it('takes an ordinary word for a genre only as the interface writes it, where that leaves nothing unread', () => {
+    expect(ask('train').tokens).toEqual([{ type: 'keyword', value: 'train' }]);
     expect(ask('drama with Hanako Yamada').tokens).toEqual([{ type: 'genre', value: '剧情' }, person('山田花子')]);
     expect(ask('night train, drama').tokens).toEqual([
       { type: 'keyword', value: 'night' },
@@ -226,36 +226,33 @@ describe('names in a request', () => {
       { type: 'genre', value: '剧情' },
     ]);
     expect(ask('like night train').tokens).toEqual([{ type: 'similarTo', value: 'night train' }]);
-    // The table has it for 录像.
-    expect(ask('a video with drama').tokens).toEqual([{ type: 'genre', value: '剧情' }]);
-    // On the screen the genre has this name, so nobody means another thing by it.
     setLocale('en');
-    expect(ask('train tonight').tokens).toEqual([
-      { type: 'genre', value: 'Train' },
+    expect(ask('Train').tokens).toEqual([{ type: 'genre', value: 'Train' }]);
+    expect(ask('Train tonight').tokens).toEqual([
+      { type: 'keyword', value: 'Train' },
       { type: 'keyword', value: 'tonight' },
     ]);
   });
 
-  it('reads a word two genres share in a language as the one it stands for', () => {
-    setLocale('es');
+  it('reads a word a site has for one genre as another, if it stands for that', () => {
+    setNames([{ kind: 'genre', names: ['恋爱', 'Drama'] }]);
     const read = (text: string, genres: string[]) => ask(text, { ...names, genres }).tokens;
     const genre = (value: string) => [{ type: 'genre', value }];
-    const both = ['特别篇', '企划', 'Especial'];
-    expect(read('特别篇', both)).toEqual(genre('特别篇'));
-    expect(read('企划', both)).toEqual(genre('Especial'));
-    expect(read('especial', both)).toEqual(genre('Especial'));
-    // This one is called so on the screen, and there is no other.
-    expect(read('especial', ['特别篇'])).toEqual(genre('特别篇'));
+    const both = ['恋爱', '剧情'];
+    expect(read('恋爱', both)).toEqual(genre('恋爱'));
+    expect(read('drama', both)).toEqual(genre('剧情'));
+    // There is no other.
+    expect(read('drama', ['恋爱'])).toEqual(genre('恋爱'));
   });
 
   it('leaves what it does not know as it was typed', () => {
-    expect(ask('大概兩小時的劇情片、好久不見 瀨戶、“山田 花子”').tokens).toEqual([
+    expect(ask('大概兩小時的劇情片、好久不見 瀨戶、“瀨戶 的雨”').tokens).toEqual([
       { type: 'minRuntime', minutes: 105 },
       { type: 'maxRuntime', minutes: 135 },
       { type: 'genre', value: '剧情' },
       { type: 'keyword', value: '好久不見' },
       { type: 'keyword', value: '瀨戶' },
-      { type: 'keyword', value: '山田 花子' },
+      { type: 'keyword', value: '瀨戶 的雨' },
     ]);
     expect(ask('和好久不見类似').tokens).toEqual([{ type: 'similarTo', value: '好久不見' }]);
   });
