@@ -124,3 +124,23 @@ export function watchReturn(listener: (awayMs: number) => void): () => void {
     window.removeEventListener('online', onOnline);
   };
 }
+
+/**
+ * Tells when the page has been put away: hidden for `afterMs`, or gone into
+ * the browser's memory, where nothing runs any more.
+ */
+export function watchAway(listener: () => void, afterMs: number): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const onVisibility = () => {
+    clearTimeout(timer);
+    if (document.hidden) timer = setTimeout(listener, afterMs);
+  };
+  onVisibility();
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', listener);
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', listener);
+  };
+}

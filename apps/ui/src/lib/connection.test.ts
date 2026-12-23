@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AGAIN_MS, Connection, SETTLE_MS } from './connection';
+import { AGAIN_MS, Connection, SETTLE_MS, watchAway } from './connection';
 
 describe('Connection', () => {
   beforeEach(() => void vi.useFakeTimers());
@@ -65,5 +65,43 @@ describe('Connection', () => {
     line.open();
     expect(second).toHaveBeenCalledTimes(1);
     expect(never).not.toHaveBeenCalled();
+  });
+});
+
+describe('watchAway', () => {
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  const show = (hidden: boolean) => {
+    page.hidden = hidden;
+    page.dispatchEvent(new Event('visibilitychange'));
+  };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', page);
+    vi.stubGlobal('window', page);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('says so once the page has been hidden for a while, or goes into the browser’s memory', () => {
+    const away = vi.fn();
+    const stop = watchAway(away, 3000);
+    show(true);
+    vi.advanceTimersByTime(2999);
+    show(false);
+    vi.advanceTimersByTime(10_000);
+    expect(away).not.toHaveBeenCalled();
+    show(true);
+    vi.advanceTimersByTime(3000);
+    expect(away).toHaveBeenCalledTimes(1);
+    show(false);
+    page.dispatchEvent(new Event('pagehide'));
+    expect(away).toHaveBeenCalledTimes(2);
+    show(true);
+    stop();
+    vi.advanceTimersByTime(10_000);
+    page.dispatchEvent(new Event('pagehide'));
+    expect(away).toHaveBeenCalledTimes(2);
   });
 });

@@ -22,7 +22,7 @@ import {
   type Profile,
 } from './lib/apiMode';
 import { CSRF_COOKIE, eventSourceStream, pairedFetch, readCookie } from './lib/browserBackend';
-import { connection, watchReturn } from './lib/connection';
+import { connection, watchAway, watchReturn } from './lib/connection';
 import { createDemoApi } from './lib/demoApi';
 import { mockOptions } from './lib/mockSetup';
 import { config, desktopShell, installDesktopShell, type DesktopBridge } from './lib/platform';
@@ -97,7 +97,7 @@ function httpApi(phone: boolean): HttpApi {
       },
       connection,
       // The app's own window keeps its stream while it is hidden.
-      ...(phone ? { watchReturn } : {}),
+      ...(phone ? { watchReturn, watchAway } : {}),
     }),
     csrfToken: () => readCookie(document.cookie, CSRF_COOKIE),
   });

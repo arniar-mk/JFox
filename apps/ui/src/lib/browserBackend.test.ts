@@ -111,6 +111,7 @@ describe('a phone that was put away', () => {
     vi.useFakeTimers();
     const { heard, handlers } = listen();
     let back: (awayMs: number) => void = () => {};
+    let away = () => {};
     const stopWatching = vi.fn();
     const connection = new Connection();
     const stream = eventSourceStream(FakeEventSource, {
@@ -119,10 +120,22 @@ describe('a phone that was put away', () => {
         back = listener;
         return stopWatching;
       },
+      watchAway: (listener) => {
+        away = listener;
+        return stopWatching;
+      },
     })('/events', handlers);
     const opened = FakeEventSource.opened;
     opened[0]!.fire('open');
-    return { heard, stream, connection, opened, stopWatching, back: (awayMs: number) => back(awayMs) };
+    return {
+      heard,
+      stream,
+      connection,
+      opened,
+      stopWatching,
+      back: (awayMs: number) => back(awayMs),
+      away: () => away(),
+    };
   }
 
   it('opens a new stream at once when it comes back, though the old one says it is open', () => {
@@ -139,7 +152,20 @@ describe('a phone that was put away', () => {
     expect(heard).toEqual(['open', 'open']);
     expect(connection.count).toBe(2);
     stream.close();
-    expect(stopWatching).toHaveBeenCalledTimes(1);
+    expect(stopWatching).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets go of its stream while it is away: the other tabs need the connection', () => {
+    const { heard, stream, connection, opened, back, away } = phone();
+    away();
+    expect(opened[0]!.closed).toBe(true);
+    // Nothing is wrong, and nobody is there to be told: it is opened when the page is used again.
+    connection.unanswered();
+    vi.advanceTimersByTime(REOPEN_AFTER_MS);
+    expect([heard, connection.reachable, opened.length]).toEqual([['open'], true, 1]);
+    back(AWAY_MS);
+    expect(opened).toHaveLength(2);
+    stream.close();
   });
 
   it('opens a new stream when the computer gives no answer: the one to a computer asleep says it is open', () => {

@@ -34,6 +34,8 @@ export interface EventSourceOptions {
   readonly connection?: Pick<Connection, 'returned' | 'lost' | 'open' | 'onUnanswered'>;
   /** Says when the page is used again after it was put away (`watchReturn`). A phone cuts the stream meanwhile. */
   readonly watchReturn?: (listener: (awayMs: number) => void) => () => void;
+  /** Says when the page has been put away for `afterMs` (`watchAway`). */
+  readonly watchAway?: (listener: () => void, afterMs: number) => () => void;
 }
 
 /**
@@ -50,10 +52,14 @@ export interface EventSourceOptions {
  * time to notice. The same when the computer gives no answer: the stream to
  * one that fell asleep looks open for minutes. Opening tells every screen to
  * read again.
+ *
+ * With `watchAway` a page that was put away lets go of its stream until then:
+ * a browser has six connections for one computer, and the tabs left open on a
+ * phone would hold them all.
  */
 export function eventSourceStream(
   EventSourceImpl: new (url: string) => EventSourceLike,
-  { timers = globalThis, onRefused = () => undefined, connection, watchReturn }: EventSourceOptions = {},
+  { timers = globalThis, onRefused = () => undefined, connection, watchReturn, watchAway }: EventSourceOptions = {},
 ): EventStreamFactory {
   return (url, handlers) => {
     let source: EventSourceLike | null = null;
@@ -102,6 +108,7 @@ export function eventSourceStream(
       connection?.returned();
       renew();
     });
+    const stopLeaving = watchAway?.(drop, AWAY_MS);
     const stopAsking =
       watchReturn &&
       connection?.onUnanswered(() => {
@@ -110,6 +117,7 @@ export function eventSourceStream(
     return {
       close() {
         stopWatching?.();
+        stopLeaving?.();
         stopAsking?.();
         drop();
       },
