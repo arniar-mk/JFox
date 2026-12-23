@@ -7,18 +7,19 @@ import type { ScreenMessages } from '../../i18n';
  */
 export const zhCN = {
   'library.title': '片库',
+  'library.fewer': '收起',
 
   'library.follows': '关注',
   'library.follows.filter': '按类型筛选关注',
   'library.follows.filterAll': '全部',
   'library.follows.all': '全部 {n} 个',
-  'library.follows.fewer': '收起',
   'library.unfollow': '取消关注{name}',
   'library.unfollow.thing': '取消关注{name}',
   'library.follows.removed': '已取消关注{name}',
   'library.follows.removed.thing': '已取消关注{name}',
 
   'library.favourites': '收藏',
+  'library.favourites.all': '全部 {n} 部',
   'library.unfavourite': '取消收藏《{name}》',
   'library.favourites.removed': '已取消收藏《{name}》',
 
@@ -48,18 +49,19 @@ export const zhCN = {
 /** English. Missing keys fall back to zh-CN. */
 export const en: ScreenMessages<typeof zhCN> = {
   'library.title': 'Library',
+  'library.fewer': 'Show fewer',
 
   'library.follows': 'Following',
   'library.follows.filter': 'Filter follows by type',
   'library.follows.filterAll': 'All',
   'library.follows.all': 'All {n}',
-  'library.follows.fewer': 'Show fewer',
   'library.unfollow': 'Unfollow {name}',
   'library.unfollow.thing': 'Unfollow {name}',
   'library.follows.removed': 'Unfollowed {name}',
   'library.follows.removed.thing': 'Unfollowed {name}',
 
   'library.favourites': 'Saved',
+  'library.favourites.all': 'All {n}',
   'library.unfavourite': 'Remove “{name}” from saved',
   'library.favourites.removed': 'Removed “{name}” from saved',
 
@@ -89,18 +91,19 @@ export const en: ScreenMessages<typeof zhCN> = {
 
 export const es: ScreenMessages<typeof zhCN> = {
   'library.title': 'Biblioteca',
+  'library.fewer': 'Mostrar menos',
 
   'library.follows': 'Siguiendo',
   'library.follows.filter': 'Filtrar seguidos por tipo',
   'library.follows.filterAll': 'Todo',
   'library.follows.all': 'Todos ({n})',
-  'library.follows.fewer': 'Mostrar menos',
   'library.unfollow': 'Dejar de seguir a {name}',
   'library.unfollow.thing': 'Dejar de seguir {name}',
   'library.follows.removed': 'Dejaste de seguir a {name}',
   'library.follows.removed.thing': 'Dejaste de seguir {name}',
 
   'library.favourites': 'Guardados',
+  'library.favourites.all': 'Todos ({n})',
   'library.unfavourite': 'Quitar «{name}» de guardados',
   'library.favourites.removed': 'Se quitó «{name}» de guardados',
 

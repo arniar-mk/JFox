@@ -48,8 +48,12 @@
     transform var(--dur-slow) var(--ease);
 }
 
+/* In proportion to the width: a large picture shows no more of itself than a card. */
+.cover[data-blur] {
+  container-type: inline-size;
+}
 .cover[data-blur] .image {
-  filter: blur(18px) saturate(1.1);
+  filter: blur(max(18px, 7cqw)) saturate(1.1);
   transform: scale(1.2);
 }
 

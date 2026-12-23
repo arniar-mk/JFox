@@ -11,6 +11,8 @@ export const zhCN = {
   'sources.metadata': '资料来源',
   'sources.video.none': '还没有视频来源',
   'sources.metadata.none': '还没有资料来源',
+  'sources.role.video': '视频来源',
+  'sources.role.metadata': '资料来源',
 
   /* A new installation */
   'sources.empty.title': '还没有来源',
@@ -124,6 +126,8 @@ export const en: ScreenMessages<typeof zhCN> = {
   'sources.metadata': 'Metadata sources',
   'sources.video.none': 'No video sources yet',
   'sources.metadata.none': 'No metadata sources yet',
+  'sources.role.video': 'Video source',
+  'sources.role.metadata': 'Metadata source',
 
   'sources.empty.title': 'No sources yet',
 
@@ -229,6 +233,8 @@ export const es: ScreenMessages<typeof zhCN> = {
   'sources.metadata': 'Fuentes de metadatos',
   'sources.video.none': 'Aún no hay fuentes de vídeo',
   'sources.metadata.none': 'Aún no hay fuentes de metadatos',
+  'sources.role.video': 'Fuente de vídeo',
+  'sources.role.metadata': 'Fuente de metadatos',
 
   'sources.empty.title': 'Aún no hay fuentes',
 

@@ -723,7 +723,15 @@ export function createUserStore(options: UserStoreOptions = {}): UserStore {
       const orphans = state.history.filter((key) => !(key in state.progress));
       if (gone.length === 0 && orphans.length === 0) return;
       const progress = Object.fromEntries(Object.entries(state.progress).filter(([key]) => !gone.includes(key)));
-      commit({ ...state, progress, history: state.history.filter((key) => key in progress) });
+      // Subtitle times set by hand tell what was watched as well. Those of a saved title stay.
+      const saved = new Set(state.favourites.map((favourite) => favourite.titleId));
+      const subtitleOffsets = Object.fromEntries(
+        Object.entries(state.subtitleOffsets).filter(([key]) => {
+          const unit = key.split('@')[0]!;
+          return unit in progress || saved.has(unit.split('#')[0]!);
+        }),
+      );
+      commit({ ...state, progress, history: state.history.filter((key) => key in progress), subtitleOffsets });
     },
 
     setSubtitleOffset(ref, streamId, offsetMs) {

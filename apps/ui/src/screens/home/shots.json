@@ -44,6 +44,8 @@
   },
   "home-needs-verification": "?backend=m8&sources=verify&seed=empty#/",
   "home-sources-off": "?backend=m8&sources=off&seed=empty#/",
+  "home-unreachable": "?backend=m8&sources=down&seed=empty#/",
+  "home-resume-unreachable": "?backend=m8&sources=down#/",
   "home-resume-sources-off": "?sources=off#/",
   "home-resume-no-sources": "?sources=removed#/"
 }

@@ -33,7 +33,7 @@ export interface MockStorage {
  */
 export type LibraryScenario = 'synced' | 'never' | 'syncing' | 'failing' | 'tampered';
 /** Which sources the mock starts with. */
-export type SourcesScenario = 'demo' | 'none' | 'error' | 'unsupported' | 'off' | 'removed';
+export type SourcesScenario = 'demo' | 'none' | 'error' | 'down' | 'unsupported' | 'off' | 'removed';
 
 /**
  * How much the sources hold. `demo`: the fixtures. `large`: some hundred

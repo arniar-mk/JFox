@@ -16,6 +16,9 @@ dialog.dialog {
 .plugins {
   margin-top: var(--s-3);
 }
+.plugins + .from {
+  margin-top: var(--s-6);
+}
 
 .plugin {
   position: relative;

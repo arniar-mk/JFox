@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import type { Preferences, UserState, UserStore } from './userStore';
 
 const UserStoreContext = createContext<UserStore | null>(null);
@@ -25,16 +25,4 @@ export function usePreference<K extends keyof Preferences>(key: K): [Preferences
   const store = useUserStore();
   const value = useUserState().preferences[key];
   return [value, (next) => store.setPreference(key, next)];
-}
-
-/**
- * The `Api` answered a title under another id than the one asked (a code as
- * typed, an id that was superseded): what the profile keeps under the asked
- * id moves to the answered one (`UserStore.rekeyTitle`), once.
- */
-export function useCanonicalTitle(asked: string, answered: string | null): void {
-  const store = useUserStore();
-  useEffect(() => {
-    if (answered !== null && answered !== asked) store.rekeyTitle(asked, answered);
-  }, [store, asked, answered]);
 }

@@ -39,6 +39,7 @@ export function mockOptions(preview: Partial<Record<PreviewSwitch, string>>, set
       preview.sources === 'none' || preview.sources === 'fresh'
         ? 'none'
         : preview.sources === 'error' ||
+            preview.sources === 'down' ||
             preview.sources === 'unsupported' ||
             preview.sources === 'off' ||
             preview.sources === 'removed'

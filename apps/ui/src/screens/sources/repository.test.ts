@@ -9,9 +9,10 @@ import {
   describeLeftOut,
   describePermissions,
   describeRejection,
+  describeRole,
   describeStatus,
 } from './format';
-import { checkRepository, chosenAtFirst, confirmation, heldBack, installable } from './repository';
+import { checkRepository, chosenAtFirst, confirmation, findUpdates, heldBack, installable } from './repository';
 import { setLocale } from '../../i18n';
 
 // The wording checked here is the Chinese one.
@@ -115,6 +116,44 @@ const repository = (...plugins: PluginPreview[]): RepositoryPreview => ({
 const WITH_BROWSER = { browserSources: true } as const;
 const WITHOUT_BROWSER = { browserSources: false } as const;
 
+describe('findUpdates', () => {
+  const at = (host: string, ...plugins: PluginPreview[]): RepositoryPreview => ({
+    address: `https://${host}/`,
+    plugins,
+  });
+  const one = at('one.example', plugin('a', 'installed'), plugin('b', 'update'), plugin('c', 'new'));
+  const two = at('two.example', plugin('d', 'installed'));
+  const three = at('three.example', plugin('e', 'update'));
+  const answers = (...repositories: RepositoryPreview[]) =>
+    stub(async (address) => {
+      const found = repositories.find((repository) => repository.address === address);
+      return found
+        ? { status: 'ok', repository: found }
+        : { status: 'problem', problem: 'unreachable', requires: null };
+    });
+  const asking = [one, two, three].map((repository) => repository.address);
+
+  it('asks every repository, and offers the updates of each', async () => {
+    const { api, asked } = answers(one, two, three);
+    const { updates, incomplete } = await findUpdates(api, asking);
+    expect(asked).toEqual(asking);
+    expect(updates.map(({ address, plugins }) => [address, plugins.map((found) => found.id)])).toEqual([
+      ['https://one.example/', ['b']],
+      ['https://three.example/', ['e']],
+    ]);
+    expect(incomplete).toBe(false);
+  });
+
+  it('says when a repository could not be asked, whatever the others have', async () => {
+    expect(await findUpdates(answers(two, three).api, asking)).toMatchObject({
+      updates: [{ address: 'https://three.example/' }],
+      incomplete: true,
+    });
+    expect(await findUpdates(answers(two).api, asking)).toEqual({ updates: [], incomplete: true });
+    expect(await findUpdates(answers(two).api, [two.address])).toEqual({ updates: [], incomplete: false });
+  });
+});
+
 describe('installable', () => {
   it('installs the new plugins and applies the updates, nothing else', () => {
     const found = repository(
@@ -193,6 +232,14 @@ describe('installable', () => {
     const added = await api.installPlugins(mixed.repository.address, ids);
     expect(added.map((source) => source.name)).toEqual(['资料库 D']);
     expect(await api.getSources()).toHaveLength(before + 1);
+  });
+});
+
+describe('describeRole', () => {
+  it('says what one source is, not what a list of them is called', () => {
+    setLocale('en');
+    expect([describeRole('video'), describeRole('metadata')]).toEqual(['Video source', 'Metadata source']);
+    setLocale('zh-CN');
   });
 });
 

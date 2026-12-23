@@ -28,6 +28,7 @@ import { LICENCE, OPEN_SOURCE_NOTICES, SOURCE_CODE_URL, appVersion, buildLabel }
 import { LockDialog } from './LockDialog';
 import type { LockFlowKind } from './lockFlow';
 import { waitUntil } from './lockWait';
+import { proxyAddress, proxyHost } from './proxy';
 import styles from './SettingsScreen.module.css';
 import { modeFromKey, modeKey, normaliseMode, subtitleModeChoices } from './subtitleModes';
 import { SubtitleSample } from './SubtitleSample';
@@ -364,27 +365,6 @@ function DemoRow() {
   );
 }
 
-function isValidProxyInput(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (trimmed === '') return true;
-  if (trimmed.length > 512 || /\s/.test(trimmed)) return false;
-  try {
-    const parsed = new URL(trimmed);
-    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && Boolean(parsed.hostname);
-  } catch {
-    return false;
-  }
-}
-
-/** Where a proxy is, without the name and password its address may carry: `127.0.0.1:7890`. */
-function proxyHost(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
-
 /** 网络: which proxy the app goes through, as one row; its address is given in a dialog. */
 function NetworkGroup() {
   const api = useApi();
@@ -482,20 +462,20 @@ function ProxyDialog({
     setDraft(null);
     setError(null);
   };
-  const save = async (raw: string) => {
+  const save = async (typed: string) => {
     if (!api.setNetworkConfig || saving) return;
-    const next = raw.trim();
-    if (!isValidProxyInput(next)) {
+    const address = proxyAddress(typed);
+    if (address === null && typed.trim() !== '') {
       setError(t('settings.network.error.invalid'));
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      await api.setNetworkConfig(next === '' ? null : next);
+      await api.setNetworkConfig(address);
       reset();
       onSaved();
-      toast(t(next === '' ? 'settings.network.cleared' : 'settings.network.saved'));
+      toast(t(address === null ? 'settings.network.cleared' : 'settings.network.saved'));
     } catch {
       setError(t('settings.network.error.failed'));
     } finally {

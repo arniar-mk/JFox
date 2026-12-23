@@ -14,7 +14,7 @@ import { t, tKind } from '../../i18n';
 import { followLabel } from '../../i18n/content';
 import { followText, formatTitleCount } from '../../i18n/format';
 import { cx } from '../../lib/cx';
-import { useAsync, useMediaQuery, useStable } from '../../lib/hooks';
+import { useAsync, useStable } from '../../lib/hooks';
 import { Link } from '../../lib/navigation';
 import { href } from '../../lib/routes';
 import { followKey } from '../../state/userStore';
@@ -22,9 +22,8 @@ import { useControlSize } from './controlSize';
 import { keepFocusNear } from './focus';
 import { followFactsReader, followHref, type FollowFacts } from './libraryData';
 import styles from './LibraryScreen.module.css';
+import { useFold } from './useFold';
 
-/** Show two rows of four or three rows of two before "全部". */
-const SHOWN = { wide: 8, compact: 6 } as const;
 const KIND_ORDER: readonly FollowKind[] = ['person', 'series', 'director', 'studio', 'genre'];
 
 /** What a follow is, in the words of its content kind: 演员 or 声优, 系列, 导演 or 监督, 片商 or 制作, 题材. */
@@ -61,9 +60,7 @@ export interface FollowsProps {
 export function Follows({ follows, kind, id }: FollowsProps) {
   const api = useApi();
   const setFollowing = useSetFollowing();
-  const compact = useMediaQuery('(max-width: 680px)');
   const size = useControlSize();
-  const [all, setAll] = useState(false);
   const [selectedKind, setSelectedKind] = useState<FollowKind | 'all'>('all');
   const headingId = `${id}-title`;
 
@@ -81,8 +78,7 @@ export function Follows({ follows, kind, id }: FollowsProps) {
   const activeKind = selectedKind !== 'all' && countsByKind.has(selectedKind) ? selectedKind : 'all';
   const filtered = activeKind === 'all' ? follows : follows.filter((follow) => follow.kind === activeKind);
 
-  const limit = compact ? SHOWN.compact : SHOWN.wide;
-  const shown = all ? filtered : filtered.slice(0, limit);
+  const { shown, button } = useFold('follows', filtered, (n) => t('library.follows.all', { n }));
 
   const unfollow = (follow: FollowTarget, item: Element | null) => {
     keepFocusNear(item, () => document.getElementById(id)?.querySelector<HTMLElement>('a[href], button'));
@@ -94,14 +90,8 @@ export function Follows({ follows, kind, id }: FollowsProps) {
       <SectionHeader
         id={headingId}
         title={t('library.follows')}
-        className={cx(filtered.length > limit && styles.headerWithAction)}
-        action={
-          filtered.length > limit && (
-            <Button aria-expanded={all} onClick={() => setAll(!all)}>
-              {all ? t('library.follows.fewer') : t('library.follows.all', { n: filtered.length })}
-            </Button>
-          )
-        }
+        className={cx(button !== null && styles.headerWithAction)}
+        action={button}
       />
       {presentKinds.length >= 2 && (
         <div className={styles.followFilters} role="group" aria-label={t('library.follows.filter')}>

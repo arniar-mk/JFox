@@ -75,8 +75,9 @@ export function describeProvides(provides: readonly SourceCapability[], kind: Co
   return formatList(provides.map((capability) => describeCapability(capability, kind)));
 }
 
+/** What one source is. */
 export function describeRole(role: SourceRole): string {
-  return t(role === 'video' ? 'sources.video' : 'sources.metadata');
+  return t(role === 'video' ? 'sources.role.video' : 'sources.role.metadata');
 }
 
 const PERMISSIONS = {

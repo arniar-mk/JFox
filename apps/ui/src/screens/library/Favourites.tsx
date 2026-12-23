@@ -10,6 +10,7 @@ import { useToast } from '../../components/Toast';
 import type { TitleSummary } from '../../data/types';
 import { t } from '../../i18n';
 import { titleName } from '../../i18n/format';
+import { cx } from '../../lib/cx';
 import { href } from '../../lib/routes';
 import { useContentKind } from '../../shell/CatalogContext';
 import { useUserState, useUserStore } from '../../state/UserStoreContext';
@@ -18,6 +19,7 @@ import { useControlSize } from './controlSize';
 import { keepFocusNear } from './focus';
 import styles from './LibraryScreen.module.css';
 import { rowEndWidth, RowSkeleton } from './rows';
+import { useFold } from './useFold';
 import type { TitleLookup } from './useLibraryTitles';
 
 /**
@@ -34,7 +36,8 @@ export interface FavouritesProps {
 }
 
 /**
- * 收藏: the saved titles, newest first: covers, or rows while there are few.
+ * 收藏: the saved titles, newest first: covers (the first rows of them, until
+ * 全部 is pressed: the history is below), or rows while there are few.
  * The bookmark takes a title out again; the toast puts it back where it was.
  */
 export function Favourites({ favourites, titles, id }: FavouritesProps) {
@@ -42,6 +45,7 @@ export function Favourites({ favourites, titles, id }: FavouritesProps) {
   const state = useUserState();
   const toast = useToast();
   const size = useControlSize();
+  const { shown, button } = useFold('favourites', favourites, (n) => t('library.favourites.all', { n }));
   const headingId = `${id}-title`;
 
   const remove = (title: TitleSummary, item: Element | null) => {
@@ -69,7 +73,12 @@ export function Favourites({ favourites, titles, id }: FavouritesProps) {
 
   return (
     <section id={id} className={styles.section} aria-labelledby={headingId}>
-      <SectionHeader id={headingId} title={t('library.favourites')} />
+      <SectionHeader
+        id={headingId}
+        title={t('library.favourites')}
+        className={cx(button !== null && styles.headerWithAction)}
+        action={button}
+      />
       {favourites.length === 0 ? (
         <EmptyState
           size="section"
@@ -107,7 +116,7 @@ export function Favourites({ favourites, titles, id }: FavouritesProps) {
         </TitleList>
       ) : (
         <Grid labelledBy={headingId}>
-          {favourites.map((favourite) => {
+          {shown.map((favourite) => {
             const title = titles.get(favourite.titleId);
             if (!title) return <CardSkeleton key={favourite.titleId} />;
             return (

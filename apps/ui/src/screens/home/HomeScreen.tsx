@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Cover, coverRatioFor, type CoverRatio } from '../../components/Cover';
 import { EmptyState } from '../../components/EmptyState';
@@ -21,19 +21,21 @@ import { t, tKind } from '../../i18n';
 import { followLabel, shelfTitle } from '../../i18n/content';
 import { describeReason, formatEpisode, formatMonthDay, formatRuntime, titleDisplayLang, titleName } from '../../i18n/format';
 import { nextBatch } from '../../lib/batch';
-import { useAsync, useStable } from '../../lib/hooks';
+import { useStable } from '../../lib/hooks';
 import { useKept } from '../../lib/kept';
 import { Link } from '../../lib/navigation';
 import { href } from '../../lib/routes';
 import { sourceGap, wayToPlay } from '../../lib/sourceState';
 import { useContentKind } from '../../shell/CatalogContext';
 import { Page } from '../../shell/Page';
-import { useCanonicalTitle, useUserState, useUserStore } from '../../state/UserStoreContext';
+import { useUserState, useUserStore } from '../../state/UserStoreContext';
 import { isFavourite, selectSignals, selectUnfinished, selectWatched, type Progress } from '../../state/userStore';
+import { useTitle } from '../../state/useTitle';
 import { useLibraryTitles } from '../library/useLibraryTitles';
 import styles from './HomeScreen.module.css';
 import { homeLayout, SHELF_FROM, type ShelfPage } from './layout';
 import { kickerOf } from './lead';
+import { tryAgain, unreached } from './reach';
 
 /** How many of today's titles a phone shows until 展开 is pressed (HomeScreen.module.css hides the others). */
 const TOP_SHORT = 3;
@@ -85,23 +87,30 @@ export default function HomeScreen() {
 
   // Back shows the page as it was left while it is read again: that takes the sources a while.
   const [feedLeft, keepFeed] = useKept<HomeFeed | null>(`home.feed.${kind}`, () => null);
-  const feed = useWatched('sources', async (api) => ({ kind, feed: await api.getHomeFeed({ kind, signals }) }), [
-    kind,
-    signals,
-  ]);
+  const feed = useWatched(
+    'sources',
+    async (api) => {
+      const answer = await api.getHomeFeed({ kind, signals });
+      return { kind, feed: answer, failed: answer.latest.length === 0 && (await unreached(api)) };
+    },
+    [kind, signals],
+  );
   useEffect(() => {
     if (feed.data?.kind === kind && feed.data.feed.latest.length > 0) keepFeed(feed.data.feed);
   }, [feed.data, keepFeed, kind]);
-  const feedData = (feed.data?.kind === kind ? feed.data.feed : feedLeft) ?? feed.data?.feed;
+  // What is there also stays when the sources cannot be reached.
+  const feedOfKind = feed.data?.kind === kind && !(feed.data.failed && feedLeft) ? feed.data.feed : feedLeft;
+  const feedData = feedOfKind ?? feed.data?.feed;
 
   const shelvesOf = `${kind}.${activeSource ?? ''}`;
   const [shelvesLeft, keepShelves] = useKept<HomeShelves | null>(`home.shelves.${shelvesOf}`, () => null);
   const shelvesQuery = useWatched(
     'sources',
-    async (api) => ({
-      of: shelvesOf,
-      shelves: api.getHomeShelves ? await api.getHomeShelves(kind, activeSource ?? undefined) : EMPTY_SHELVES,
-    }),
+    async (api) => {
+      const shelves = (await api.getHomeShelves?.(kind, activeSource ?? undefined)) ?? EMPTY_SHELVES;
+      const empty = shelves.todayHot.length === 0 && shelves.shelves.length === 0;
+      return { of: shelvesOf, shelves, failed: empty && (await unreached(api, activeSource)) };
+    },
     [kind, activeSource],
   );
   useEffect(() => {
@@ -111,16 +120,15 @@ export default function HomeScreen() {
   }, [keepShelves, shelvesOf, shelvesQuery.data]);
   // While another source's shelves are read, those of the last one stay.
   const shelvesShown =
-    shelvesQuery.data && (shelvesQuery.data.of === shelvesOf || !shelvesLeft)
+    shelvesQuery.data && (!shelvesLeft || (shelvesQuery.data.of === shelvesOf && !shelvesQuery.data.failed))
       ? shelvesQuery.data
-      : { of: shelvesOf, shelves: shelvesLeft ?? EMPTY_SHELVES };
+      : { of: shelvesOf, shelves: shelvesLeft ?? EMPTY_SHELVES, failed: !shelvesLeft && shelvesQuery.status === 'error' };
   const shelvesData = shelvesShown.shelves;
   const shelvesLoading = shelvesQuery.status === 'loading' && !shelvesLeft;
 
   const resumeId = resume?.titleId ?? null;
-  const lead = useAsync(async () => (resumeId ? api.getTitle(resumeId) : null), [api, resumeId]);
+  const lead = useTitle(resumeId);
   const leadTitle = lead.status === 'ready' && resume && lead.data?.id === resume.titleId ? lead.data : null;
-  useCanonicalTitle(resumeId ?? '', lead.status === 'ready' && !lead.refreshing ? (lead.data?.id ?? null) : null);
 
   // What else was left part-way. One the catalogue no longer knows cannot be gone on with.
   const library = useLibraryTitles(
@@ -179,7 +187,7 @@ export default function HomeScreen() {
     }
     return merged;
   }, [discovery, feedData, hidden, latestPages.titles, shownAbove]);
-  const latestCursor = api.getMoreLatest && (latestPages.titles ? latestPages.cursor : feedData?.nextCursor);
+  const latestCursor = api.getMoreLatest && (latestPages.titles ? latestPages.cursor : feedOfKind?.nextCursor);
 
   const moreTitles = (cursor: string, shown: readonly TitleSummary[]) =>
     nextBatch({
@@ -255,6 +263,35 @@ export default function HomeScreen() {
     recommendations.length === 0 &&
     fromFollows.length === 0 &&
     chart.length === 0;
+
+  const failed = shelvesShown.failed && gap === null;
+  const trying = feed.refreshing || shelvesQuery.refreshing;
+  const { reload: reloadFeed } = feed;
+  const { reload: reloadShelves } = shelvesQuery;
+  const retry = useCallback(() => {
+    reloadFeed();
+    reloadShelves();
+  }, [reloadFeed, reloadShelves]);
+  useEffect(() => (failed && !trying ? tryAgain(retry) : undefined), [failed, trying, retry]);
+  // Alone on the page, or in the place of the shelves.
+  const failure = failed && (
+    <EmptyState
+      icon="warning"
+      title={t('state.error')}
+      size={nothingToShow ? 'page' : 'section'}
+      className={nothingToShow ? undefined : styles.section}
+      action={
+        <Button
+          variant={nothingToShow ? 'primary' : 'quiet'}
+          busy={trying}
+          busyLabel={t('state.loading')}
+          onClick={retry}
+        >
+          {t('action.retry')}
+        </Button>
+      }
+    />
+  );
 
   return (
     <Page backdrop={spotlightTitle?.cover}>
@@ -447,6 +484,8 @@ export default function HomeScreen() {
 
           {shelvesLoading && <ShelvesSkeleton ratio={coverRatio} />}
 
+          {!nothingToShow && failure}
+
           {(categories.length > 0 || compactStudios) && (
             <div className={styles.shortcuts}>
               {categories.length > 0 && (
@@ -585,7 +624,7 @@ export default function HomeScreen() {
             </section>
           )}
 
-          {nothingToShow && sources.status !== 'loading' && <EmptyHome gap={gap} />}
+          {nothingToShow && (failure || (sources.status !== 'loading' && <EmptyHome gap={gap} />))}
         </>
       )}
     </Page>

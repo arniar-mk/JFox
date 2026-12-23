@@ -90,9 +90,9 @@ export function formatMoment(iso: string, now: number = Date.now()): string {
 }
 
 /**
- * How long ago, for something that happened recently: `刚刚`, `12 分钟前`,
- * `3 小时前`, `昨天`, `4 天前`; a week or more back, the date (`12 月 9 日`).
- * Takes an ISO timestamp.
+ * How long ago, inside a line about something that happened recently: `刚刚`,
+ * `12 分钟前`, `3 小时前`, `昨天`, `4 天前`; a week or more back, the date
+ * (`12 月 9 日`). Takes an ISO timestamp.
  */
 export function formatAgo(iso: string, now: number = Date.now()): string {
   const then = new Date(iso).getTime();

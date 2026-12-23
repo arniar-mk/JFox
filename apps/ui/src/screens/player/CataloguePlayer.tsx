@@ -19,8 +19,9 @@ import { Backdrop } from '../../shell/Backdrop';
 import { attachStream, loadHls } from '../../state/hlsEngine';
 import { SimulatedClock, type MediaClock } from '../../state/mediaClock';
 import { VideoElementClock } from '../../state/videoClock';
-import { useCanonicalTitle, usePreference, useUserState, useUserStore } from '../../state/UserStoreContext';
+import { usePreference, useUserState, useUserStore } from '../../state/UserStoreContext';
 import { getSubtitleOffset, rekeyState, type UserState } from '../../state/userStore';
+import { useTitle } from '../../state/useTitle';
 import { PlayerFrame } from './Frame';
 import { TitleNotFound } from '../title/TitleNotFound';
 import styles from './Frame.module.css';
@@ -69,16 +70,14 @@ const NO_LANGUAGES: readonly LanguageCode[] = [];
  * and subtitles.
  */
 export function CataloguePlayer({ titleId, episodeId, request, streamId, search, onSearch }: CataloguePlayerProps) {
-  const api = useApi();
   const store = useUserStore();
   // What the viewer had done when the player opened: decides the episode, the stream and where to resume.
   const [before] = useState<UserState>(() => store.getState());
 
-  const loaded = useAsync(() => api.getTitle(titleId), [api, titleId]);
+  const loaded = useTitle(titleId);
   const title = loaded.status === 'ready' ? loaded.data : null;
-  // Asked by a code as typed or an id since superseded: the profile follows the title's own id, and so does what it said.
+  // Asked by a code as typed or an id since superseded: the profile has followed the title's own id, and so does what it said.
   const answered = title?.id ?? null;
-  useCanonicalTitle(titleId, answered);
   const known = useMemo(
     () => (answered !== null && answered !== titleId ? rekeyState(before, titleId, answered) : before),
     [before, titleId, answered],

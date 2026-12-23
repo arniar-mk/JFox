@@ -20,6 +20,7 @@ import { nextBatch } from '../../lib/batch';
 import { useKept } from '../../lib/kept';
 import { Link, navigate, useRoute } from '../../lib/navigation';
 import { href } from '../../lib/routes';
+import { sourceGap } from '../../lib/sourceState';
 import { firstOfEach } from '../../lib/unique';
 import { useContentKind } from '../../shell/CatalogContext';
 import { Page } from '../../shell/Page';
@@ -124,7 +125,7 @@ export default function ActressesScreen() {
   }, [draft, sort, urlQuery]);
 
   const sources = useWatched('sources', (client) => client.getSources(), []);
-  const noEnabledSources = sources.status === 'ready' && !sources.data.some((source) => source.enabled);
+  const gap = sources.status === 'ready' ? sourceGap(sources.data) : null;
 
   const sourcesOn =
     sources.status === 'ready'
@@ -225,7 +226,7 @@ export default function ActressesScreen() {
           title={t('actresses.verify')}
           action={
             <Button variant="primary" href={href.sources()}>
-              {t('actresses.addSources')}
+              {t('actresses.viewSources')}
             </Button>
           }
         />
@@ -240,13 +241,13 @@ export default function ActressesScreen() {
           }
         />
       ) : pages.items.length === 0 ? (
-        noEnabledSources ? (
+        gap === 'none' || gap === 'off' ? (
           <EmptyState
             icon="sources"
-            title={t('actresses.noSources')}
+            title={t(gap === 'none' ? 'actresses.noSources' : 'actresses.sourcesOff')}
             action={
-              <Button variant="primary" onClick={() => navigate(href.sources())}>
-                {t('actresses.addSources')}
+              <Button variant="primary" icon="sources" href={href.sources()}>
+                {t(gap === 'none' ? 'actresses.addSources' : 'actresses.manageSources')}
               </Button>
             }
           />

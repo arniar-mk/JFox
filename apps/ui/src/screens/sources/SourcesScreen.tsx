@@ -20,7 +20,7 @@ import { AddSourceForm } from './AddSourceForm';
 import { describeCheckProblem } from './format';
 import { InstallDialog } from './InstallDialog';
 import { partition, uniqueRepositories, type Activity } from './logic';
-import { checkRepository, chosenAtFirst, confirmation } from './repository';
+import { checkRepository, chosenAtFirst, confirmation, findUpdates } from './repository';
 import { SourceRow } from './SourceRow';
 import styles from './SourcesScreen.module.css';
 import { useNow, useSourceList } from './useSources';
@@ -71,7 +71,7 @@ export default function SourcesScreen() {
     if (first) setFocusTarget({ source: first.id });
   });
   const { inputRef } = adding.form;
-  const { checkAddress, openPreview } = adding;
+  const { checkAddress, offer } = adding;
 
   useEffect(() => {
     const incoming = query.add;
@@ -84,20 +84,10 @@ export default function SourcesScreen() {
   const checkAllUpdates = async () => {
     if (checkingUpdates || repos.length === 0) return;
     setCheckingUpdates(true);
-    let anyFailed = false;
-    try {
-      for (const repoAddress of repos) {
-        const outcome = await checkRepository(api, repoAddress);
-        if (outcome.status === 'ok' && outcome.repository.plugins.some((plugin) => plugin.state === 'update')) {
-          openPreview(outcome.repository);
-          return;
-        }
-        if (outcome.status === 'problem' && outcome.problem !== 'installed') anyFailed = true;
-      }
-      toast(t(anyFailed ? 'sources.updates.failed' : 'sources.updates.none'));
-    } finally {
-      setCheckingUpdates(false);
-    }
+    const { updates, incomplete } = await findUpdates(api, repos);
+    setCheckingUpdates(false);
+    if (updates.length > 0) offer(updates, incomplete);
+    else toast(t(incomplete ? 'sources.updates.failed' : 'sources.updates.none'));
   };
 
   /*
@@ -105,7 +95,7 @@ export default function SourcesScreen() {
    * list that no longer has the row is on screen. (Closing the dialog gives
    * it back to the row's menu button, which is then unmounted.)
    */
-  const dialogOpen = removing !== null || adding.dialog.preview !== null;
+  const dialogOpen = removing !== null || adding.dialog.offers.length > 0;
   useEffect(() => {
     if (focusTarget === null || dialogOpen) return;
     setFocusTarget(null);
@@ -331,14 +321,16 @@ function useAddSource(
   const [address, setAddress] = useState('');
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<{ tone: 'error' | 'hint'; text: string } | null>(null);
-  const [found, setFound] = useState<RepositoryPreview | null>(null);
+  const [offers, setOffers] = useState<readonly RepositoryPreview[]>([]);
+  const [incomplete, setIncomplete] = useState(false);
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [installing, setInstalling] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const openPreview = (repository: RepositoryPreview) => {
-    setFound(repository);
-    setChosen(chosenAtFirst(repository, capabilities));
+  const offer = (found: readonly RepositoryPreview[], notAllAsked = false) => {
+    setOffers(found);
+    setIncomplete(notAllAsked);
+    setChosen(found.flatMap((repository) => chosenAtFirst(repository, capabilities)));
     setFailed(false);
   };
 
@@ -356,7 +348,7 @@ function useAddSource(
     const outcome = await checkRepository(api, trimmed);
     setChecking(false);
     if (outcome.status === 'ok') {
-      openPreview(outcome.repository);
+      offer([outcome.repository]);
     } else {
       setMessage(describeCheckProblem(outcome.problem, outcome.requires));
       input.current?.focus();
@@ -366,34 +358,39 @@ function useAddSource(
   const check = () => checkAddress(address);
 
   const install = async () => {
-    if (!found || installing) return;
+    if (installing) return;
     setInstalling(true);
     setFailed(false);
-    const { ids, update } = confirmation(found, capabilities, chosen);
-    if (ids.length === 0) return;
+    const { update } = confirmation({ plugins: offers.flatMap((one) => one.plugins) }, capabilities, chosen);
+    const added: Source[] = [];
+    let left = offers;
     try {
-      const added = await api.installPlugins(found.address, ids);
-      // The dialog gives way to a list that already shows what went in.
-      await refresh();
-      setFound(null);
-      setAddress('');
-      onInstalled(added);
-      const [first] = added;
-      toast(
-        added.length === 1 && first
-          ? t(update ? 'sources.install.updatedOne' : 'sources.install.doneOne', { name: first.name })
-          : t(update ? 'sources.install.updated' : 'sources.install.done', { n: added.length }),
-      );
+      for (const { address: from, plugins } of offers) {
+        const { ids } = confirmation({ plugins }, capabilities, chosen);
+        if (ids.length > 0) added.push(...(await api.installPlugins(from, ids)));
+        left = left.slice(1);
+      }
     } catch {
       setFailed(true);
-    } finally {
-      setInstalling(false);
     }
+    // The dialog gives way to a list that already shows what went in; it stays with what did not.
+    await refresh();
+    setOffers(left);
+    setInstalling(false);
+    const [first] = added;
+    if (!first) return;
+    setAddress('');
+    onInstalled(added);
+    toast(
+      added.length === 1
+        ? t(update ? 'sources.install.updatedOne' : 'sources.install.doneOne', { name: first.name })
+        : t(update ? 'sources.install.updated' : 'sources.install.done', { n: added.length }),
+    );
   };
 
   return {
     checkAddress,
-    openPreview,
+    offer,
     form: {
       address,
       onAddressChange: (next: string) => {
@@ -406,7 +403,8 @@ function useAddSource(
       inputRef: input,
     },
     dialog: {
-      preview: found,
+      offers,
+      incomplete,
       capabilities,
       chosen,
       onChoose: (id: string, on: boolean) =>
@@ -416,7 +414,7 @@ function useAddSource(
       installing,
       failed,
       onConfirm: () => void install(),
-      onClose: () => setFound(null),
+      onClose: () => setOffers([]),
     },
   };
 }

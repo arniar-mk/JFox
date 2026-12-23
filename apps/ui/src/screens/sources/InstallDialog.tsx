@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { MetaLine } from '../../components/MetaLine';
@@ -13,8 +14,10 @@ import { hostOf } from './logic';
 import { confirmation, heldBack, installable } from './repository';
 
 export interface InstallDialogProps {
-  /** What the check found; `null` keeps the dialog closed. */
-  preview: RepositoryPreview | null;
+  /** What is offered, by repository: what an address holds, or every update there is. None keeps the dialog closed. */
+  offers: readonly RepositoryPreview[];
+  /** Some repositories could not be asked: there may be more. */
+  incomplete: boolean;
   /** What this build can do: a plugin that needs a browser page waits for `browserSources`. */
   capabilities: Pick<Capabilities, 'browserSources'>;
   /** The plugins the user has chosen to install (`chosenAtFirst` when the dialog opens). */
@@ -28,7 +31,7 @@ export interface InstallDialogProps {
 }
 
 /**
- * What a repository holds, shown before anything is installed: each plugin
+ * What repositories offer, shown before anything is installed: each plugin
  * with its version, every host it may contact and what it asks permission
  * for; for a newer version of an installed one, the versions and, apart,
  * what it adds, so a new host is never lost among the old ones. Each one
@@ -37,7 +40,8 @@ export interface InstallDialogProps {
  * updated until the user confirms. A sheet on a phone.
  */
 export function InstallDialog({
-  preview,
+  offers,
+  incomplete,
   capabilities,
   chosen,
   onChoose,
@@ -47,13 +51,16 @@ export function InstallDialog({
   onClose,
 }: InstallDialogProps) {
   const compact = useCompact();
-  const offered = preview ? installable(preview, capabilities) : [];
-  const { ids, update } = preview ? confirmation(preview, capabilities, chosen) : { ids: [], update: false };
+  const all = { plugins: offers.flatMap((offer) => offer.plugins) };
+  const offered = installable(all, capabilities);
+  const { ids, update } = confirmation(all, capabilities, chosen);
   const count = ids.length;
+  const notDone = update ? 'sources.install.updateFailed' : 'sources.install.failed';
+  const trouble = failed ? notDone : incomplete ? 'sources.updates.failed' : null;
 
   return (
     <Dialog
-      open={preview !== null}
+      open={offers.length > 0}
       // Closing while the plugins are going in would leave the outcome unsaid.
       onClose={() => !installing && onClose()}
       title={describeConfirmation(count, update, offered.length)}
@@ -84,13 +91,11 @@ export function InstallDialog({
         )
       }
     >
-      {preview && (
-        <>
-          <p className={cx(styles.from, 'selectable')}>
-            {t('sources.install.from', { host: hostOf(preview.address) })}
-          </p>
+      {offers.map((offer) => (
+        <Fragment key={offer.address}>
+          <p className={cx(styles.from, 'selectable')}>{t('sources.install.from', { host: hostOf(offer.address) })}</p>
           <ul className={styles.plugins}>
-            {preview.plugins.map((plugin) => (
+            {offer.plugins.map((plugin) => (
               <Plugin
                 key={plugin.id}
                 plugin={plugin}
@@ -102,13 +107,13 @@ export function InstallDialog({
               />
             ))}
           </ul>
-          {failed && (
-            <p className={styles.failure} role="alert">
-              <StatusDot tone="error" />
-              {t(update ? 'sources.install.updateFailed' : 'sources.install.failed')}
-            </p>
-          )}
-        </>
+        </Fragment>
+      ))}
+      {trouble && (
+        <p className={styles.failure} role="alert">
+          <StatusDot tone="error" />
+          {t(trouble)}
+        </p>
       )}
     </Dialog>
   );

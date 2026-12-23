@@ -33,14 +33,15 @@ export const PREVIEW_SWITCHES = {
    * Sources at the start. Default: the demo's five, because the demo viewer
    * plays titles and streams come from sources. `none` (or `fresh`): a new
    * installation, as the app ships (with `?seed=empty`: a first run). `error`: one of
-   * the five fails its check. `verify`: the sites ask for their human check
-   * (playing and searching find `needs-verification`, a check finds it).
+   * the five fails its check. `down`: none that is on can be reached.
+   * `verify`: the sites ask for their human check (playing and searching
+   * find `needs-verification`, a check finds it).
    * `unsupported`: one of them needs a way of loading its site this build
    * does not have. `off`: the five, every one switched off. `removed`: no
    * source left, after sources had described the catalogue (the titles the
    * viewer keeps are still known; nothing plays).
    */
-  sources: ['demo', 'error', 'none', 'fresh', 'verify', 'unsupported', 'off', 'removed'],
+  sources: ['demo', 'error', 'down', 'none', 'fresh', 'verify', 'unsupported', 'off', 'removed'],
   /**
    * How much the sources hold. `large`: a hundred titles more, so that lists
    * have further pages. `broken`: as `large`, and the first request for each

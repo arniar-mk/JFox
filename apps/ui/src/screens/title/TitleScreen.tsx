@@ -15,15 +15,16 @@ import type { Recommendation, TitleDetail, TitleSummary } from '../../data/types
 import { t } from '../../i18n';
 import { describeReason } from '../../i18n/format';
 import { needsVerification } from '../../lib/apiErrors';
-import { useAsync, useStable } from '../../lib/hooks';
+import { useStable } from '../../lib/hooks';
 import { useKept } from '../../lib/kept';
 import { useRoute } from '../../lib/navigation';
 import { handedOverTitle, landCover } from '../../lib/openTitle';
 import { href } from '../../lib/routes';
 import { sourceGap } from '../../lib/sourceState';
 import { Page } from '../../shell/Page';
-import { useCanonicalTitle, useUserState } from '../../state/UserStoreContext';
+import { useUserState } from '../../state/UserStoreContext';
 import { getProgress } from '../../state/userStore';
+import { useTitle } from '../../state/useTitle';
 import { creditNames, pickStream, pickTarget, SHELF_FROM } from './model';
 import { Stills } from './Stills';
 import { StreamPicker } from './StreamPicker';
@@ -53,13 +54,11 @@ export default function TitleScreen() {
   const id = params.id ?? '';
   // Titles the user hid never show among the similar ones.
   const hidden = useStable(useUserState().hidden);
-  const title = useAsync(() => api.getTitle(id, { hidden }), [api, id, hidden]);
+  const title = useTitle(id, hidden);
   const { reload } = title;
   // What the sources lack, said where there is nothing to play.
   const sources = useWatched('sources', (api) => api.getSources(), []);
   const gap = sources.status === 'ready' ? sourceGap(sources.data) : null;
-  // Asked by a code as typed or by an id that was superseded: the profile follows the title's own id.
-  useCanonicalTitle(id, title.status === 'ready' ? (title.data?.id ?? null) : null);
   // An import or a sync changes what the library holds for this title.
   useEffect(() => api.watch('subtitle-library', reload), [api, reload]);
   // The similar titles are those for the names known when they were read: with more of them they are read again.
@@ -303,7 +302,7 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
 
           {title.stills.length > 0 && <Stills titleId={title.id} stills={title.stills} />}
 
-          {(allSimilar.length > 0 || (similar.hasMore && api.getMoreSimilar)) && (
+          {(allSimilar.length > 0 || (similar.hasMore && api.getMoreSimilar && gap !== 'none' && gap !== 'off')) && (
             <section aria-labelledby="title-similar">
               <SectionHeader id="title-similar" title={t('title.similar')} />
               {similar.expanded ? (

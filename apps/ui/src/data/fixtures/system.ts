@@ -17,10 +17,14 @@ const minutesAgo = (now: number, minutes: number) => new Date(now - minutes * 60
  * The demo's five built-in sources. 资料库 B only completes codes: its last
  * check had nothing it knows to ask its site for, so it is not known to
  * work (`unknown`, yet checked). `error`: the last check of one of them
- * failed. `unsupported`: one of them loads its site in a way this build has
- * not. `off`: every one of them switched off.
+ * failed. `down`: none that is on could be reached. `unsupported`: one of
+ * them loads its site in a way this build has not. `off`: every one of them
+ * switched off.
  */
-export function buildSources(now: number, scenario: 'demo' | 'error' | 'unsupported' | 'off' = 'demo'): Source[] {
+export function buildSources(
+  now: number,
+  scenario: 'demo' | 'error' | 'down' | 'unsupported' | 'off' = 'demo',
+): Source[] {
   const sources: Source[] = [
     {
       id: 'video-a',
@@ -83,12 +87,13 @@ export function buildSources(now: number, scenario: 'demo' | 'error' | 'unsuppor
       address: null,
     },
   ];
-  const failed = (id: string, problem: Source['problem']) =>
+  const failed = (which: (source: Source) => boolean, problem: Source['problem']) =>
     sources.map((source) =>
-      source.id === id ? { ...source, health: 'error' as const, problem, checkedAt: minutesAgo(now, 6) } : source,
+      which(source) ? { ...source, health: 'error' as const, problem, checkedAt: minutesAgo(now, 6) } : source,
     );
-  if (scenario === 'error') return failed('meta-b', 'unreachable');
-  if (scenario === 'unsupported') return failed('video-b', 'unsupported');
+  if (scenario === 'error') return failed(({ id }) => id === 'meta-b', 'unreachable');
+  if (scenario === 'down') return failed(({ enabled }) => enabled, 'unreachable');
+  if (scenario === 'unsupported') return failed(({ id }) => id === 'video-b', 'unsupported');
   if (scenario === 'off') return sources.map((source) => ({ ...source, enabled: false }));
   return sources;
 }

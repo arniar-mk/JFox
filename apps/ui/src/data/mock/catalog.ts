@@ -74,6 +74,9 @@ export function createCatalogMock(
   const videoSources = () =>
     ctx.state.sources.filter((s) => s.role === 'video' && s.enabled && s.problem !== 'unsupported');
 
+  /** While none of them can be reached. */
+  const down = () => videoSources().length > 0 && videoSources().every((source) => source.health === 'error');
+
   /**
    * The newest titles of a kind, as the sources' front pages would show them
    * once a video source is on. While the sites ask for their check, every
@@ -85,7 +88,7 @@ export function createCatalogMock(
     category?: string,
     limit = LATEST_LIMIT,
   ): TitleSummary[] => {
-    if (videoSources().length === 0 || ctx.state.challenge) return [];
+    if (videoSources().length === 0 || ctx.state.challenge || down()) return [];
     return ctx
       .pool(kind)
       .filter((record) => !hidden.includes(record.id) && (!category || hasName(ctx, record, 'genre', category)))
@@ -156,7 +159,7 @@ export function createCatalogMock(
       }
       const pool = ctx.pool(kind);
       const todayHot = latestOf(kind, []).slice(0, 6);
-      const shelves: HomeShelfSection[] = namesOfAll(ctx, pool, 'genre')
+      const shelves: HomeShelfSection[] = (down() ? [] : namesOfAll(ctx, pool, 'genre'))
         .slice(0, 4)
         .map(({ name: genre }) => ({
           id: `cat:${genre}`,

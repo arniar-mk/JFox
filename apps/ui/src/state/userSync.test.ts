@@ -248,7 +248,7 @@ describe('mergeUserState', () => {
   it('keeps an offset of 0, and lets a new viewing beat an old removal', () => {
     const ref = { titleId: 'A' };
     const base = state((s) => (s.setSubtitleOffset(ref, 's', 200), s.recordProgress(watch('A', 60_000))));
-    const mine = state((s) => (s.setSubtitleOffset(ref, 's', 0), s.clearHistory()), base);
+    const mine = state((s) => (s.setSubtitleOffset(ref, 's', 0), s.removeFromHistory(ref)), base);
     const theirs = state((s) => (s.setSubtitleOffset(ref, 's', 500), s.recordProgress(watch('A', 90_000))), base);
     const merged = mergeUserState(base, mine, theirs);
     expect(merged.subtitleOffsets['A@s']).toBe(0);

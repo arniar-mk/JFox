@@ -48,6 +48,28 @@ export async function checkRepository(api: Pick<Api, 'inspectRepository'>, text:
 }
 
 /**
+ * What the repositories have newer than what is installed, all of them asked:
+ * of each one that has some, its updates and nothing else. `incomplete`: some
+ * could not be asked.
+ */
+export async function findUpdates(
+  api: Pick<Api, 'inspectRepository'>,
+  addresses: readonly string[],
+): Promise<{ readonly updates: readonly RepositoryPreview[]; readonly incomplete: boolean }> {
+  const outcomes = await Promise.all(addresses.map((address) => checkRepository(api, address)));
+  return {
+    updates: outcomes
+      .flatMap((outcome) => (outcome.status === 'ok' ? [outcome.repository] : []))
+      .map(({ address, plugins }) => ({ address, plugins: plugins.filter((plugin) => plugin.state === 'update') }))
+      .filter(({ plugins }) => plugins.length > 0),
+    incomplete: outcomes.some((outcome) => outcome.status === 'problem' && outcome.problem !== 'installed'),
+  };
+}
+
+/** What is offered to install or update: the plugins of one repository, or of several. */
+type Offer = Pick<RepositoryPreview, 'plugins'>;
+
+/**
  * A plugin, new or a newer version of one installed, that would load its
  * site in a browser page while this build cannot (`browserSources`): it is
  * listed, and held back.
@@ -60,12 +82,9 @@ export function heldBack(plugin: PluginPreview, capabilities: Pick<Capabilities,
   );
 }
 
-/** The plugins of a checked repository that confirming would install or update. */
-export function installable(
-  repository: RepositoryPreview,
-  capabilities: Pick<Capabilities, 'browserSources'>,
-): string[] {
-  return repository.plugins
+/** The plugins of an offer that confirming would install or update. */
+export function installable(offer: Offer, capabilities: Pick<Capabilities, 'browserSources'>): string[] {
+  return offer.plugins
     .filter((plugin) => (plugin.state === 'new' || plugin.state === 'update') && !heldBack(plugin, capabilities))
     .map((plugin) => plugin.id);
 }
@@ -77,28 +96,25 @@ const playsNothing = (plugin: PluginPreview) => plugin.role === 'video' && !plug
  * The plugins chosen when the confirmation opens: every one that can go in,
  * but a video plugin that plays nothing, which the user may still choose.
  */
-export function chosenAtFirst(
-  repository: RepositoryPreview,
-  capabilities: Pick<Capabilities, 'browserSources'>,
-): string[] {
-  const offered = installable(repository, capabilities);
-  return repository.plugins
+export function chosenAtFirst(offer: Offer, capabilities: Pick<Capabilities, 'browserSources'>): string[] {
+  const offered = installable(offer, capabilities);
+  return offer.plugins
     .filter((plugin) => offered.includes(plugin.id) && !playsNothing(plugin))
     .map((plugin) => plugin.id);
 }
 
 /**
  * What confirming does: the plugins it installs or updates (those of
- * `chosen` that can go in, in the repository's order), and whether every
- * one of them is an update.
+ * `chosen` that can go in, in the offer's order), and whether every one of
+ * them is an update.
  */
 export function confirmation(
-  repository: RepositoryPreview,
+  offer: Offer,
   capabilities: Pick<Capabilities, 'browserSources'>,
   chosen: readonly string[],
 ): { readonly ids: readonly string[]; readonly update: boolean } {
-  const ids = installable(repository, capabilities).filter((id) => chosen.includes(id));
+  const ids = installable(offer, capabilities).filter((id) => chosen.includes(id));
   const update =
-    ids.length > 0 && repository.plugins.every((plugin) => !ids.includes(plugin.id) || plugin.state === 'update');
+    ids.length > 0 && offer.plugins.every((plugin) => !ids.includes(plugin.id) || plugin.state === 'update');
   return { ids, update };
 }
