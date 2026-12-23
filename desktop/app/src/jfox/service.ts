@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import type { Core } from '../../../packages/core/dist/index.js';
 import type { VerificationCoordinator } from '../verification.js';
 import { EntityStore } from './entities.js';
-import { jfoxError } from './errors.js';
+import { jfoxError, type Outcome } from './errors.js';
 import { EventBus, KEEP_ALIVE_MS } from './events.js';
 import { HealthStore } from './health.js';
 import { LockStore } from './lock.js';
@@ -86,6 +86,17 @@ export interface WordEntry {
   readonly words?: readonly string[];
   /** The request it was last read for (R7). The same again, under whichever names, reads no further. */
   readonly asked?: string;
+  /** The sources whose page had nothing on it. */
+  readonly bare?: readonly string[];
+}
+
+/** One page of a source for a list of Home: the titles on it, and where the source goes on. */
+export interface HomeCursorPage {
+  readonly ids: readonly string[];
+  readonly upstreamCursor?: string;
+  readonly done: boolean;
+  /** Why there is no page. */
+  readonly outcome?: Outcome;
 }
 
 export interface HomeCursorSource {
@@ -95,12 +106,15 @@ export interface HomeCursorSource {
   readonly noteLabel?: string;
   upstreamCursor?: string;
   done: boolean;
+  /** Its next page, asked for by an answer that did not wait for it. */
+  page?: Promise<HomeCursorPage>;
 }
 
 export interface HomeCursorEntry {
   readonly kind: string;
   readonly seen: Set<string>;
-  buffered?: TitleSummary[];
+  /** Titles its sources gave already, for which no answer had room yet. */
+  readonly buffered: string[];
   readonly sources: HomeCursorSource[];
   expiresAt: number;
 }
@@ -191,7 +205,7 @@ export type SimilarTask = (
       readonly pages: ReadonlyArray<{ readonly source: SourceInfo; readonly category: string }>;
       readonly words: readonly string[];
     }
-  | { readonly kind: 'sameGenres'; readonly genre: string; readonly target: LiveCategoryTarget }
+  | { readonly kind: 'sameGenres'; readonly genre: string; readonly pages: readonly LiveCategoryTarget[] }
 ) & {
   cursors?: ScopeCursors;
   /** Found, but the last answer had no room for them. */
@@ -215,6 +229,8 @@ export interface HomeShelvesCacheEntry {
 }
 /** How long a word searched live is not searched again (spec M8 3.7). */
 export const WORD_TTL_MS = 10 * 60 * 1000;
+/** The same when a source gave less than it probably has. */
+export const RETRY_MS = 30_000;
 /**
  * How long a page of Home or of the actresses can be continued: an evening,
  * for a list left open while a film plays. Upstream's own cursors under it
@@ -363,7 +379,7 @@ export class Jfox {
       this.titles.backfillLanguages();
       this.health = new HealthStore(this.store, this.now, {
         changed: () => this.events.emit('sources'),
-        turnedBad: (source) => this.invalidate(source),
+        turnedBad: (source) => this.failed(source),
         turnedGood: (source) => this.recovered(source),
       });
       this.phone = new PhoneAccess(this.store, this.now, () => this.events.emit('phone-access'), options.phone);
@@ -486,15 +502,21 @@ export class Jfox {
 
   /**
    * Internal invalidation of one source (spec M8 3.4): install, update, rollback, removal,
-   * enabling or disabling, or its health turning bad. Separate from the `sources` event.
+   * enabling or disabling. Separate from the `sources` event. A list that is being read goes
+   * on: without its cursor it would just end.
    */
   invalidate(source: string): void {
+    this.categoryCache = null;
+    this.failed(source);
+  }
+
+  /** The same for a source whose health turned bad: its pages of genres are where they were. */
+  private failed(source: string): void {
     const stamp = this.stamp(source);
     this.stamps.set(source, { ...stamp, invalidated: stamp.invalidated + 1 });
     this.sessions.dropSource(source, this.titlesOf(source));
     for (const [key] of this.personRows) if (key.startsWith(source + '\0')) this.personRows.delete(key);
     this.dropWords(source);
-    this.categoryCache = null;
     this.makerCache = null;
     this.actorFacetCache = null;
     this.homeShelvesCache.clear();

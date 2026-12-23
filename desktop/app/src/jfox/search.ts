@@ -9,11 +9,12 @@
 // items carry no cast, so the index alone cannot tell who is in them.
 //
 // People, series, directors, studios and genres are compared by who or what they are
-// (EntityStore.keyOf), whichever of its names a token or a title has. The rest is text.
+// (EntityStore.keyOf), whichever of its names a token or a title has. A label with other
+// names in brackets is of the one before them. The rest is text.
 //
 // Pure functions; this module does not import 'electron'.
 import { badRequest } from './errors.js';
-import { createNameIndex, dialogueShare, foldName, foldText, nameParts, type NameKind } from './libs.js';
+import { cleanName, createNameIndex, dialogueShare, foldName, foldText, nameParts, type NameKind } from './libs.js';
 import type { ContentKind, FilterToken, SubtitleSummary, TitleQuery, TitleSummary } from './types.js';
 
 export const MAX_TOKENS = 32;
@@ -59,13 +60,13 @@ export const nameKey = (kind: NameKind, key: string): string => kind + '\0' + ke
 export interface EntityMatchContext {
   /** EntityStore.keyOf. Without it a name is told by its spelling, a genre also by the table of @jfox/names. */
   readonly keyOf?: KeyOf;
-  /** EntityStore.aliasesOf: all names of a person, folded. */
-  readonly aliasesOf?: (kind: NameKind, value: string) => ReadonlySet<string>;
+  /** EntityStore.namesOf: every name of a person, as written. */
+  readonly namesOf?: (kind: NameKind, value: string) => readonly string[];
   /** Titles on the pages the sources keep of it. */
   readonly entityHits?: Hits;
-  /** Titles a search for its names found. Where it has none, the hits of the token's own words count. */
+  /** Titles a search for its names found, where there was no page or nothing on it. Without either, the hits of the token's own words count. */
   readonly nameHits?: Hits;
-  /** People no source has a page of. A title found by their names must have one of these in its own name. */
+  /** People who were searched for by their names. A title found so must have one of these in its own name. */
   readonly strictFallback?: ReadonlySet<string>;
 }
 
@@ -137,6 +138,33 @@ export const isName = (token: FilterToken): token is NameToken => NAME_TYPES.has
 /** Names nobody has said anything about: two are one when they are one name in another spelling. */
 const bySpelling: KeyOf = createNameIndex([]).key;
 
+/** What is written without spaces: Chinese characters, kana, hangul. */
+const CHARACTERS = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+const WORDS = /(?:(?![\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af])[\p{L}\p{N}\p{M}])+/gu;
+const wordsOf = (text: string): readonly string[] => foldText(text).match(WORDS) ?? [];
+/** With a space on either side, so that only whole words are found in it. */
+const spaced = (text: string) => ' ' + wordsOf(text).join(' ') + ' ';
+
+/**
+ * The names to look for somebody by, each without what stands in brackets. One Latin word
+ * (`Hana`) may be anybody, or a part of other words: a person who has a name in characters,
+ * or one of several words, is not looked for by it.
+ */
+export function tellingNames(kind: NameKind, names: readonly string[]): readonly string[] {
+  const all = names.map((name) => cleanName(nameParts(kind, name)[0] ?? name));
+  if (kind !== 'person' && kind !== 'director') return all;
+  const telling = all.filter((name) => CHARACTERS.test(name) || wordsOf(name).length > 1);
+  return telling.length ? telling : all;
+}
+
+/** Tells whether a text has one of these names of somebody in it: in characters anywhere, in Latin letters as whole words. */
+export function nameFinder(kind: NameKind, names: readonly string[]): (text: string) => boolean {
+  const telling = tellingNames(kind, names);
+  const anywhere = telling.filter((name) => CHARACTERS.test(name)).map((name) => foldName(kind, name)).filter(Boolean);
+  const asWords = telling.filter((name) => !CHARACTERS.test(name) && wordsOf(name).length).map(spaced);
+  return (text) => anywhere.some((name) => foldName(kind, text).includes(name)) || asWords.some((name) => spaced(text).includes(name));
+}
+
 /** Something a request names that the sources are asked for. */
 export interface LiveSubject {
   /** null: words, searched for as they are (a code, a keyword, what a similarTo names). */
@@ -200,12 +228,10 @@ export function matcher(all: readonly Indexed[], hits: Hits, canonical: (code: s
   const sameCode = (code: string | null, value: string) => code !== null && code === codeKey(value);
   const folded = once(foldText);
   const keyOf = once(entity.keyOf ?? bySpelling);
-  /** Everybody a title's label names: a cast may say `山田花子 (山田はな)`. */
-  const keysIn = once((kind: NameKind, label: string): ReadonlySet<string> => new Set([label, ...nameParts(kind, label)].map((name) => keyOf(kind, name))));
   /** Whether a title's own field names one of these; null when the title does not know the field. */
   const names = (title: Indexed, kind: NameKind, keys: ReadonlySet<string>): boolean | null => {
     const labels = labelsOf(title, kind);
-    return labels.length ? labels.some((label) => [...keysIn(kind, label)].some((key) => keys.has(key))) : null;
+    return labels.length ? labels.some((label) => keys.has(keyOf(kind, label))) : null;
   };
   const only = once((kind: NameKind, value: string): ReadonlySet<string> => new Set([keyOf(kind, value)]));
   /** The series and directors of the titles a similarTo value names. */
@@ -216,16 +242,12 @@ export function matcher(all: readonly Indexed[], hits: Hits, canonical: (code: s
     for (const other of all) {
       const named = other.id === value || sameCode(other.code, value) || other.names.includes(value) || kinds.some((kind) => names(other, kind, only(kind, value)));
       if (!named) continue;
-      if (other.series !== null) for (const key of keysIn('series', other.series)) series.add(key);
-      if (other.director !== null) for (const key of keysIn('director', other.director)) directors.add(key);
+      if (other.series !== null) series.add(keyOf('series', other.series));
+      if (other.director !== null) directors.add(keyOf('director', other.director));
     }
     return { series, directors };
   });
-  /** Whether a title's own name has one of the names of a person in it. */
-  const inTitleName = (title: Indexed, person: string) => {
-    const aliases = [...(entity.aliasesOf?.('person', person) ?? [foldName('person', person)])].filter(Boolean);
-    return title.names.some((name) => aliases.some((alias) => foldName('person', name).includes(alias)));
-  };
+  const finderOf = once((person: string) => nameFinder('person', entity.namesOf?.('person', person) ?? [person]));
   const matches = (title: Indexed, token: Exclude<FilterToken, NameToken>): boolean => {
     const year = title.releaseDate ? Number(title.releaseDate.slice(0, 4)) : null;
     switch (token.type) {
@@ -268,14 +290,15 @@ export function matcher(all: readonly Indexed[], hits: Hits, canonical: (code: s
       const at = nameKey(token.type, keyOf(token.type, token.value));
       const own = names(title, token.type, only(token.type, token.value));
       const pages = entity.entityHits?.get(at);
+      const searched = entity.nameHits?.get(at);
       const named = own === true || (pages?.has(title.id) ?? false);
-      const found = (entity.nameHits?.get(at) ?? hits.get(token.value))?.has(title.id) ?? false;
+      const found = (searched ?? hits.get(token.value))?.has(title.id) ?? false;
       // Unwanted: a title the sources found for the value is out, whatever its own field
       // says (a list item carries no cast, so a known field may still be incomplete).
       if (token.negated) return !named && !found;
-      // A search for a name also finds others: where the title or a page of the sources says who is in it, that counts.
-      if (named || own === false || pages || !found) return named;
-      return !entity.strictFallback?.has(at) || inTitleName(title, token.value);
+      // A search for a name also finds others: where the title says who is in it, that counts. With pages, it is asked for only when one of them has nothing.
+      if (named || own === false || (pages && !searched) || !found) return named;
+      return !entity.strictFallback?.has(at) || title.names.some(finderOf(token.value));
     },
   };
 }

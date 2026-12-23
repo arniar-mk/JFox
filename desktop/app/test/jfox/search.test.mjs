@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { createNameIndex, foldName, normalizeCode } from '../../dist/jfox/libs.js';
-import { liveSubjects, nameKey, readQuery, relevance, searchIndex } from '../../dist/jfox/search.js';
+import { liveSubjects, nameFinder, nameKey, readQuery, relevance, searchIndex, tellingNames } from '../../dist/jfox/search.js';
 
 const canonical = (code) => normalizeCode(code);
 const title = (id, fields = {}) => {
@@ -30,10 +30,7 @@ const NAMES = createNameIndex([
   { kind: 'director', names: ['监督甲', 'Director Ko'] },
   { kind: 'studio', names: ['片商一', 'Studio One'] },
 ]);
-const people = {
-  keyOf: NAMES.key,
-  aliasesOf: (kind, value) => new Set(NAMES.names(kind, value).map((name) => foldName(kind, name))),
-};
+const people = { keyOf: NAMES.key, namesOf: NAMES.names };
 
 describe('reading a SearchRequest', () => {
   test('a valid query passes; shapes, lengths, limits and kinds are checked', () => {
@@ -368,14 +365,41 @@ describe('people, series, directors, studios and genres are told by who or what 
     }
   });
 
-  test('of a person who has a page only the page counts, not what a search found; without any, a title found must have one of the names in its own', () => {
-    const nameHits = new Map([[at('person', '山田花子'), new Set(['JFX-204', 'JFX-205', 'JFX-206'])]]);
+  test('a title a search for a person found must have one of the names in its own, one on a page need not; with pages, what the words found does not count', () => {
+    const found = new Set(['JFX-204', 'JFX-205', 'JFX-206']);
+    const nameHits = new Map([[at('person', '山田花子'), found]]);
     const entityHits = new Map([[at('person', '山田花子'), new Set(['JFX-206'])]]);
     const strictFallback = new Set([at('person', '山田花子')]);
     for (const value of ['山田花子', 'Hanako Yamada']) {
-      assert.deepEqual(ids([{ type: 'person', value }], { ...people, nameHits, entityHits }), ['JFX-201', 'JFX-202', 'JFX-203', 'JFX-206'], value);
-      assert.deepEqual(ids([{ type: 'person', value }], { ...people, nameHits, strictFallback }), ['JFX-201', 'JFX-202', 'JFX-203', 'JFX-205'], value);
+      const hers = (entity) => ids([{ type: 'person', value }], { ...people, ...entity });
+      assert.deepEqual(hers({ nameHits, strictFallback }), ['JFX-201', 'JFX-202', 'JFX-203', 'JFX-205'], value);
+      assert.deepEqual(hers({ nameHits, strictFallback, entityHits }), ['JFX-201', 'JFX-202', 'JFX-203', 'JFX-205', 'JFX-206'], value);
+      assert.deepEqual(hers({ hits: new Map([[value, found]]), entityHits }), ['JFX-201', 'JFX-202', 'JFX-203', 'JFX-206'], value);
     }
+  });
+
+  test('a label is of the name before the brackets, whoever else goes by one inside them', () => {
+    const pool = [
+      title('JFX-221', { cast: ['はな'], series: '系列一', director: '监督乙' }),
+      title('JFX-222', { cast: ['佐藤桜 (はな)'], series: '系列一', director: '监督甲 (监督乙)' }),
+      title('JFX-223', { director: '监督甲' }),
+    ];
+    const ids = (...tokens) => searchIndex(pool, { tokens }, new Map(), canonical, { entity: people }).titles.map(({ id }) => id);
+    assert.deepEqual(ids({ type: 'person', value: 'はな' }), ['JFX-221']);
+    assert.deepEqual(ids({ type: 'person', value: '佐藤桜' }), ['JFX-222']);
+    assert.deepEqual(ids({ type: 'series', value: '系列一' }, { type: 'person', value: 'はな', negated: true }), ['JFX-222']);
+    assert.deepEqual(ids({ type: 'similarTo', value: 'JFX-223' }), ['JFX-222', 'JFX-223']);
+  });
+
+  test('a name in characters is found anywhere in a text, one in Latin letters as whole words, a single one of those only when there is no better name', () => {
+    const has = (names, text) => nameFinder('person', names)(text);
+    for (const text of ['Best of Hanako Yamada 2', '特集HANAKO YAMADA最新作', '最新作 山田 花子']) assert.ok(has(['Hana', '山田花子 (山田はな)', 'Hanako Yamada'], text), text);
+    for (const text of ['Hanabi in summer', 'Ohanami picnic', 'A day with Hana', 'Hanako and Yamada', 'Hanako Yamadas']) assert.ok(!has(['Hana', '山田花子', 'Hanako Yamada'], text), text);
+    assert.ok(has(['Hana'], 'A day with Hana'));
+    assert.ok(!has(['Hana'], 'Hanabi in summer'));
+    assert.ok(!has(['・'], 'Hanabi in summer'), 'nothing to look for');
+    assert.deepEqual(tellingNames('person', ['Hana', '山田花子 (山田はな)', 'Hanako Yamada']), ['山田花子', 'Hanako Yamada']);
+    assert.deepEqual(tellingNames('studio', ['片商一', 'MOCK']), ['片商一', 'MOCK'], 'one word is how many a brand is known');
   });
 
   test('without a store of names, one name is told in its spellings (瀬 and 濑 are one character), and a genre by the table', () => {

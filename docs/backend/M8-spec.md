@@ -71,7 +71,7 @@ Classes: **(a)** JFox route backed by upstream inner routes; **(b)** JFox route 
 | 3 | `getTitle(id, {hidden})` | (a)+(b), `similar` (c) | R6 `GET /titles/:id`, R2, R5 | Unknown code: live lookup on sources first. Stale detail refreshed (§3.7). `similar` = `similarTo` over the features pool. `null` for an unknown id. The answered `id` may differ from the asked one (a code as typed, a superseded id): the UI re-keys its profile (§10 item 10). |
 | 4 | `getTitles(ids)` | (b) | R5 `POST /titles/summaries` | Index only, no live lookup. `[]` answered locally without a request; more than 2000 ids are sent in ordered chunks of 2000 and concatenated. Codes as typed are resolved; returned ids are canonical. |
 | 5 | `getStreams(ref)` | (a) | R8 `GET /titles/:id/streams` | Upstream `media-choices` per enabled video work. Rejects `not-found` for an unknown title, `needs-verification` when every source that could play it asked for verification on this request. |
-| 6 | `interpretRequest(text)` | (c) fed by (b) | R3 `GET /catalog/vocabulary` | `data/interpret.ts` (`createRequestReader`) over the index's names, as the plan says; no search. |
+| 6 | `interpretRequest(text)` | (c) fed by (b) | R3 `GET /catalog/vocabulary`, R3e `GET /catalog/names` | `data/interpret.ts` (`createRequestReader`) over the index's names, as the plan says; no search. R3e says which of them are one person, studio, series, director or genre. |
 | 7 | `searchTitles(query)` | (a)+(b) | R7 `POST /titles/search` | One live search per word not searched in the last 10 min, then every token is matched on the index (§3.9). |
 | 8 | `searchSubtitles(query)` | (d) M9 | none | Rejects `unavailable` without a request. `capabilities.subtitles` false: Find hides its lines tab. |
 | 9 | `getSubtitlePackage(ref)` | (d) M9 | none | Resolves `null` without a request: the library holds nothing, which is true. The player keeps working (it awaits this with `getStreams`). |
@@ -97,7 +97,7 @@ Classes: **(a)** JFox route backed by upstream inner routes; **(b)** JFox route 
 | 29 | `setAppLock(passcode, current?)` | (b) | R21 `POST /lock/passcode` | Rejects `invalid` (wrong `current`, not 4-8 digits) or `throttled`. |
 | 30 | `unlockApp(passcode)` | (b) | R22 `POST /lock/unlock` | Resolves either way, as the contract says. |
 | 31 | `lockApp()` | (b) | R23 `POST /lock/lock` | |
-| 32 | `watch(topic, listener)` | (b) | R24 `GET /events` (server-sent events) | One stream per `HttpApi`, opened with the first listener, closed with the last. The backend emits `sources` and `app-lock`; `subtitle-library` and `phone-access` never fire in M8. After a reconnect every topic that has listeners fires once (state may have changed meanwhile). |
+| 32 | `watch(topic, listener)` | (b) | R24 `GET /events` (server-sent events) | One stream per `HttpApi`, opened with the first listener, closed with the last. The backend emits `sources`, `app-lock` and `names` (names turned out to belong together, or not to: R3e; one event for many); `subtitle-library` and `phone-access` never fire in M8. After a reconnect every topic that has listeners fires once (state may have changed meanwhile). |
 
 The user store (`apps/ui/src/state/userStore.ts`: favourites, follows, progress, history, offsets, preferences) is not part of `Api` and stays client side, on the origin `http://127.0.0.1:<persisted port>`, under `jfox.profile` in http mode (§6). It never starts from the demo seed. Sharing it between computer and phone is owner decision 6.
 
@@ -180,13 +180,27 @@ Bucket: the upstream rate-limit bucket the outer request is counted in (`index.t
 
 **R2 `GET /api/v1/jfox/catalog/features?kind=<ContentKind>&since=<revision>`** → 200 `FeaturesResponse`. Without `since`, or with a `since` older than the oldest revision the change log still covers (`meta.changes_from`): `mode: 'full'`, every title of the pool. `since` equal to the current revision: `mode: 'unchanged'`. Otherwise `mode: 'changes'`: `upserted` = features of every title changed after `since` that is in the pool now, `removed` = ids changed after `since` that are not. The pool: every title of the kind that is not superseded and has at least one work of an installed source (§3.4). Bucket r. Inner 0. 400 for an unknown kind or a `since` that is not a non-negative integer.
 
-**R3 `GET /api/v1/jfox/catalog/vocabulary?kind=&since=`** → 200 `VocabularyResponse` (`unchanged: true` when `since` equals the current revision): people, series, directors, studios, genres of the pool, sorted, unique; `codeLabels` = labels of the pool's codes (`parseCode(code).code.label`); `kinds`. Bucket r. Inner 0.
+**R3 `GET /api/v1/jfox/catalog/vocabulary?kind=&since=`** → 200 `VocabularyResponse` (`unchanged: true` when `since` equals the current revision, which counts the names learnt too): people, series, directors, studios, genres of the pool and of the name store (`entities.ts`), sorted, unique: every name of each, whatever the language; `codeLabels` = labels of the pool's codes (`parseCode(code).code.label`); `kinds`. Bucket r. Inner 0.
+
+**R3b `GET /api/v1/jfox/catalog/facets?kind=`** → 200 `FacetsResponse`: the values of Find's filters, from the sources' own lists, the pool and the name store, each thing once by its name for the language; the sources have 12 s. Bucket r. Inner 12 r.
+
+**R3c `GET /api/v1/jfox/catalog/facets/search?kind=&facet=studio|person&q=`** → 200 `FacetSearchResponse`: at most 60 studios or people with `q` in one of their names, found by the sources (8 s) or known here. Bucket r. Inner 6 r.
+
+**R3d `GET /api/v1/jfox/actresses?q=&sort=popular|count&cursor=&limit=`** → 200 `ActressesResponse`: the directory of performers from the sources' ranking boards, everybody once, page by page. Bucket r. Inner 10 r.
+
+**R3e `GET /api/v1/jfox/catalog/names?since=`** → 200 `NamesResponse` (`unchanged: true` when `since` equals the current revision): `groups`, the names that belong together, two or more in each, so that the UI compares names as the backend does and chooses the one to show. The same in every language. The topic `names` (R24) says when to ask again. Bucket r. Inner 0.
 
 **R4 `GET /api/v1/jfox/home?kind=`** → 200 `HomeResponse`. `latest`: items of `GET /api/v1/discovery?limit=24` absorbed into the index (§3.1, §3.5), as titles, in shelf order, each title once, at most 24; `chart: []`. When the inner call answers an error (upstream throws when every feed failed), R4 answers `{ latest: [], chart: [] }`. Never writes health: upstream caches discovery with its per-source statuses (10 min in memory, 30 min on disk). Bucket r. Inner 1 r. Plugin: one `feed` per enabled feed-capable source when upstream's cache is cold.
+
+With `category=` (a genre, by any of its names), `feed=` or `cursor=` (`nextCursor` of the answer before) R4 reads the sources' own pages of it, at most 24 r: all sources at once, in the order of the sources, and every title of every source exactly once. What an answer has no room for (48 titles in the first) comes in the next. Once a source has given titles the others have 1.5 s left; one that takes longer is not asked again, its titles are in a later answer. A source that fails is left out. A genre no source has a page of shows the titles of the pool known to be of it.
+
+**R4b `GET /api/v1/jfox/home/shelves?kind=&source=`** → 200 `HomeShelvesResponse`: today's most popular titles, shelves by feed and by genre, and studios; a shelf that goes on has a cursor for R4. Kept 10 min. Bucket r. Inner 24 r.
 
 **R5 `POST /api/v1/jfox/titles/summaries`** `SummariesRequest` (1 to 2000 ids, each 1-512 chars) → 200 `SummariesResponse`: in the order asked, unknown ids left out, superseded ids answered by their canonical title (§3.2). Bucket w. Inner 0.
 
 **R6 `GET /api/v1/jfox/titles/:id`** → 200 `TitleResponse` (`title: null` when unknown). Steps: resolve (§3.2); if not found and `normalizeCode(id)` is a code, live lookup for that code (§3.9 step 2 with `limit: 5`, at most 2 r); if found, refresh stale details (§3.7, at most 3 r, in parallel). The route answers by 25 s after it started: details not back by then are answered from stored values. Bucket r. Inner 5 r. Plugin: per searching source and scope at most `ceil(5 / page size)` searches (1 on the mock), plus 3 details.
+
+**R6b `POST /api/v1/jfox/titles/:id/similar/more`** `MoreSimilarRequest` → 200 `MoreSimilarResponse`: more titles like one, each with the reason: those the source relates to it, then those with the same people (two), of the same genres (three, each with the pages of all sources that have it, in the order of the sources) and of the same studio. Bucket w. Inner 16 r; 15 s.
 
 **R7 `POST /api/v1/jfox/titles/search`** `SearchRequest` (`TitleQuery`: at most 32 tokens, string values 1-256 chars, `limit` 0-2000 default 2000, `offset` ≥ 0) → 200 `SearchResponse`. Live search for uncached words (§3.9: one inner call per word and scope, two words at a time), then the index. The route stops waiting for live calls 30 s after it started; words not back by then stay uncached. 409 or 503 only when the live part failed for every word and the index has no match. Bucket w. Inner 16 r (8 words × 2 scopes). Plugin: per (searching source, word) at most `ceil(20 / page size)` searches, at most 20 (upstream pages until it holds `limit` items; 4 on the mock, whose pages hold 5).
 
@@ -224,7 +238,7 @@ Bucket: the upstream rate-limit bucket the outer request is counted in (`index.t
 
 Lock rules (R19-R23) are those of `MockApi`'s `createLockMock` and the `Api` comment: 4-8 digits; after 5 wrong passcodes in a row nothing is checked for 30 s, then 60 s, 5 min, 15 min after each further wrong one; a right one resets the count; the wait survives a restart; a set passcode locks the app at start; `app-lock` is emitted on lock, unlock, passcode change and when a wait starts. Storage: the asynchronous `crypto.scrypt` (`N=32768, r=8, p=1, maxmem: 64 * 1024 * 1024`, 16-byte salt, 32-byte key; it runs on libuv's thread pool, so the main process, which also serves media, never blocks on it; Node's default `maxmem` of 32 MiB refuses these parameters), compared with `timingSafeEqual`, stored as `scrypt$32768$8$1$<salt b64u>$<key b64u>` in `app_lock`. `retryAfterMs` is measured when the status is read. `biometrics: false`.
 
-**R24 `GET /api/v1/jfox/events`** → 200 `text/event-stream; charset=utf-8`, `cache-control: no-store`, the JFox CSP header set by the route (it hijacks the reply, so the J3 onSend hook does not run). First line `retry: 2000`. Each change: `event: change` / `data: {"topic":"sources"}`. A comment line `: keep-alive` every 25 s. Every open stream is ended when the backend stops (otherwise `app.close()` would wait). Allowed while locked. Bucket r (once per connection). Inner 0.
+**R24 `GET /api/v1/jfox/events`** → 200 `text/event-stream; charset=utf-8`, `cache-control: no-store`, the JFox CSP header set by the route (it hijacks the reply, so the J3 onSend hook does not run). First line `retry: 2000`. Each change: `event: change` / `data: {"topic":"sources"}`; `names` is sent once the names have been quiet for 300 ms. A comment line `: keep-alive` every 25 s. Every open stream is ended when the backend stops (otherwise `app.close()` would wait). Allowed while locked. Bucket r (once per connection). Inner 0.
 
 ### 2.4 Types
 
@@ -236,10 +250,13 @@ The M5 rule (plan "In-process calls", asserted by `app/test/in-app/shell.test.mj
 
 | Route | Outer bucket | Max inner (r / w / m) | Max plugin requests | Notes |
 | --- | --- | --- | --- | --- |
-| R1, R2, R3, R15, R19-R24 | r or w | 0 | 0 | |
+| R1, R2, R3, R3e, R15, R19-R24 | r or w | 0 | 0 | |
+| R3b facets, R3c, R3d | r | 12, 6, 10 / 0 / 0 | 1 list or page per call | 12 s, 8 s |
 | R4 home | r | 1 / 0 / 0 | 1 feed per feed source | upstream discovery cache; no health |
+| R4 by genre, feed or cursor; R4b shelves | r | 24 / 0 / 0 | 1 page per call | 1.5 s for the slower sources (R4) |
 | R5 summaries | w | 0 | 0 | |
 | R6 title | r | 5 / 0 / 0 | `ceil(5 / page)` per searching source and scope (lookup) + 3 details | lookup only for an unknown code; 25 s |
+| R6b similar | w | 16 / 0 / 0 | 1 page per call | 15 s |
 | R7 search | w | 16 / 0 / 0 | `ceil(20 / page)` ≤ 20 per (searching source, uncached word) | 2 words at a time; 10-min word cache; 30 s |
 | R8 streams | r | 8 / 0 / 0 | per work (≤ 4): 1 detail + 1 videos + HLS masters | 10-min per-session cache; 25 s |
 | R9 play | r | 1 / 0 / 4 | 2 videos + their HLS masters | usually 1 m (renew); single-flight |
@@ -376,6 +393,7 @@ CREATE TABLE app_lock (
 
 - **Orphans.** When a source is uninstalled (R16, or found missing at start or after any source write by comparing with the registry), its `works` rows go. A title left without works is kept (Library and history still name it) and leaves the pool, search, vocabulary and Home (R2 lists it in `removed`). A title whose works all belong to disabled sources stays in the pool and search (its metadata is still true); only its streams go.
 - **Session caches** (memory, never on disk): streams per (session, title), play state per (session, stream), cover authorisations per (session, title), `content` answers per (session, work), the 10-min word cache with its hits, the live install candidates per (address, key). Bounded: 64 sessions, LRU. Dropped for a source on install, update, rollback, removal, enabling or disabling of that source, and when its health turns from `ok` or `unknown` to `needs-verification` or `error` (its cached streams would no longer play). This internal invalidation is separate from the `sources` event, which also fires on every other health change and drops nothing.
+- **Cursors** (memory, 6 h) of Home (R4), the directory (R3d) and similar titles (R6b, 10 min) are never dropped with these caches: a list that is being read goes on after a change of language, when a source fails and when one is changed, disabled or removed, with what the others have. Titles of a removed source are left out.
 - **Not stored:** origin addresses of media or covers, tokens, authorisation ids (all upstream memory, as today).
 
 ### 3.5 Absorbing
@@ -390,7 +408,7 @@ CREATE TABLE app_lock (
 
 - Level-1 data is refreshed whenever a list or search shows the work again.
 - Details (level 2): R6 loads, in parallel, the detail of the title's first metadata work whose source declares `capabilities.metadataDetail` (upstream's detail route calls `metadataDetail` for a metadata-only plugin) and of its first two video works whose sources declare `capabilities.detail` (source order), when `detail_at` is null or older than 24 h. R11 asks for a detail under the same rule. A source that does not declare the capability is never asked. Failures leave the stored values and update health.
-- Live search per word: 10 min per (word, scope, fingerprint of enabled searching sources and their versions).
+- Live search per word: 10 min per (word, scope, fingerprint of enabled searching sources and their versions); 30 s for the page of a name that had nothing on it (§3.9 item 6).
 - Discovery: upstream's own cache (10 min memory, 30 min disk), statuses included; that is why R4 never writes health.
 - No background work in M8: nothing runs without a request (owner decision 5 on enrichment).
 
@@ -423,6 +441,10 @@ The signals never leave the client.
    - `similarTo`: as `MockApi`: anchors are titles whose series, id, code, name, cast, director or studio equals the value; a title matches when it shares a non-null series or director with an anchor.
 4. **Order:** `newest` (default; `releaseDate` descending, unknown last, then id); `relevance` exactly as `MockApi`'s `relevance()` (6 / 4 / 2 / 1 points, +0.5 with subtitles), ties newest; `dialogue` falls back to newest (no subtitles).
 5. **Total, offset, limit** after matching; `limit: 0` gives the total only.
+6. **People, series, directors, studios and genres** go by any of their names (`entities.ts`):
+   - A label of a title is of the name before its brackets: `佐藤桜 (はな)` is 佐藤桜, not another はな.
+   - A source is asked for the page it has of somebody; the names (at most three) are searched for when no source has one. A page answered `NOT_FOUND` is forgotten until a source shows it again; one with nothing on it stays known and is asked again after 30 s. In both cases its source is searched for the names in the same request.
+   - A title found by the names of a person whose cast is not known must have one of them in its own name: one in characters anywhere, one in Latin letters as whole words. A single Latin word (`Hana`) counts, and is searched for, only when there is no better name.
 
 `apps/ui/src/data/mock/search.ts` (`matches`, `relevance`) is the reference for these semantics; the conformance suite checks them on both implementations (§8).
 
@@ -1034,6 +1056,8 @@ export type SourcesScenario = 'demo' | 'none' | 'error' | 'unsupported';
 ```
 
 ## Appendix C: `apps/ui/src/data/http/wire.ts`
+
+As it was written for M8. The types of the routes added since (R3b to R3e, R4b, R6b, R25 and later), the parameters and cursors of R4 and the topic `names` are in the file itself.
 
 ```ts
 /*

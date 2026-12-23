@@ -1,31 +1,15 @@
 // A search for a person, series, director, studio or genre gives the same titles under any
 // of its names, and what was asked for one name is not asked again for another (R7). More
 // titles like one are looked for by its people and genres in the same way (R6b).
-//
-// The backend is the real one, with three sources of the test's own: a, b and c. What they
-// have is written down in `site`, and `upstream` answers for them.
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import { startMockSource } from '../../../tools/mock-source/src/index.mjs';
-import { sourceInfo } from '../../dist/jfox/permissions.js';
-import { WORD_TTL_MS } from '../../dist/jfox/service.js';
-import { installFromMock, jfoxClient } from './client.mjs';
+import { RETRY_MS, WORD_TTL_MS } from '../../dist/jfox/service.js';
+import { installFromMock, jfoxClient, sleep } from './client.mjs';
 import { startTestBackend } from './harness.mjs';
+import { codes, films, KEYS, same, startSite } from './site.mjs';
 
 const SEARCH = '/api/v1/jfox/titles/search';
-const KEYS = ['a', 'b', 'c'];
-const MANIFEST = {
-  type: 'video',
-  category: 'jav',
-  capabilities: { search: true, detail: true, feed: true },
-  searchFilters: [{ key: 'category' }, { key: 'sort', values: ['recent', 'saved'], default: 'recent' }],
-  feeds: [{ key: 'tags', options: [{ key: 'tag', dynamic: true }] }],
-};
-
-/** Films are known by their numbers: 101 is JFX-101. */
-const films = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
-const codes = (numbers) => numbers.map((n) => 'JFX-' + n);
-const same = (actual, expected, message) => assert.deepEqual([...actual].sort(), [...expected].sort(), message);
 
 const person = (value) => ({ type: 'person', value });
 const genre = (value) => ({ type: 'genre', value });
@@ -39,80 +23,15 @@ before(async () => {
 after(() => mock?.close());
 
 describe('people, series, directors, studios and genres are searched for under all their names', () => {
-  let t, api, jfox, now, site;
-  /** What the sources were asked for since the last request to the backend. */
-  let asked;
+  let started, api, jfox, now, site, asked, item, page;
 
   beforeEach(async () => {
     now = Date.UTC(2026, 0, 15);
-    asked = [];
-    site = {
-      finds: {}, // word → source → the films a search for it finds
-      pages: {}, // 'source address' → the films on a page about somebody or something
-      genres: {}, // source → its pages of genres: [address, label]
-      details: {}, // 'source work' → what the details of a film say beyond its place in a list
-      titles: {}, // film → its name
-      fails: {}, // 'source address' → the code of the error instead of the page
-      cursors: new Map(),
-    };
-    t = await startTestBackend({ mock, jfox: { now: () => now } });
-    api = jfoxClient(t.origin, t.gate);
-    jfox = t.backend.jfox;
-    const sources = new Map(KEYS.map((source, order) => [source, sourceInfo({ source, version: '1.0.0', enabled: true, manifest: MANIFEST }, order)]));
-    jfox.sources = () => sources;
-    const { app } = t.backend.core;
-    const inject = app.inject.bind(app);
-    app.inject = async (options) => (/^\/api\/v1\/(search|works|sources)\b/.test(options.url) ? upstream(options) : inject(options));
+    started = await startSite({ mock, now: () => now });
+    ({ api, jfox, site, asked, item, page } = started);
   });
-  afterEach(() => t?.stop());
+  afterEach(() => started?.stop());
 
-  const answer = (statusCode, json) => ({ statusCode, payload: JSON.stringify(json) });
-  const failure = (statusCode, code) => answer(statusCode, { error: { code, causeCategory: 'source', message: code } });
-  const item = (source, n) => ({ source, workId: 'w' + n, workCode: 'JFX-' + n, title: site.titles[n] ?? 'Film ' + n, mediaKind: 'video' });
-
-  /** A page of `items`. As upstream has it, a cursor goes on with the request it was given for and with no other. */
-  function paged({ cursor, limit, ...rest }, items) {
-    const request = JSON.stringify([rest, limit]);
-    const kept = cursor === undefined ? { request, items: items() } : site.cursors.get(cursor);
-    if (kept?.request !== request) return failure(400, 'BAD_REQUEST');
-    const later = kept.items.slice(Number(limit));
-    const nextCursor = later.length ? 'cursor-' + site.cursors.size : null;
-    if (nextCursor) site.cursors.set(nextCursor, { request, items: later });
-    return answer(200, { items: kept.items.slice(0, Number(limit)), page: { limit: Number(limit), nextCursor }, sources: [] });
-  }
-
-  /** Answers an inner call of the backend, and notes in `asked` whom it asks for what. */
-  function upstream({ method, url, payload }) {
-    const { pathname, searchParams } = new URL(url, 'http://upstream.test');
-    const note = (...parts) => asked.push(parts.filter(Boolean).join(' '));
-    const pageOf = (source, address, request) => {
-      const at = source + ' ' + address;
-      if (site.fails[at]) return failure(502, site.fails[at]);
-      return site.pages[at] ? paged(request, () => site.pages[at].map((n) => item(source, n))) : failure(404, 'NOT_FOUND');
-    };
-    if (pathname === '/api/v1/search') {
-      const request = JSON.parse(payload);
-      const { query, keywords = [query], source, sources = [source], filters = {}, cursor } = request;
-      note(sources.join(), filters.category ?? keywords.join(' | '), filters.sort, cursor && 'more');
-      if (filters.category) return pageOf(source, filters.category, request);
-      const found = (key) => [...new Set(keywords.flatMap((word) => site.finds[word]?.[key] ?? []))];
-      return paged(request, () => sources.flatMap((key) => found(key).map((n) => item(key, n))));
-    }
-    if (pathname === '/api/v1/works') {
-      const request = Object.fromEntries(searchParams);
-      const address = JSON.parse(request.filters).tag;
-      note(request.source, address, request.cursor && 'more');
-      return pageOf(request.source, address, request);
-    }
-    const [, source, work] = pathname.match(/^\/api\/v1\/(?:works|sources)\/([^/]+)\/([^/]+)$/) ?? [];
-    if (work === 'filter-options') return answer(200, { items: (site.genres[source] ?? []).map(([value, label]) => ({ value, label })) });
-    assert.ok(method === 'GET' && work, 'an unexpected call: ' + method + ' ' + url);
-    note(source, 'details of', work);
-    return answer(200, { ...item(source, Number(work.slice(1))), ...site.details[source + ' ' + work] });
-  }
-
-  /** The store learns that a source shows a page under these names. */
-  const page = (kind, source, category, ...labels) => jfox.entities.recordTaxonomyBatch(labels.map((label) => ({ kind, label, source, category })));
   /** 山田花子 with two pages at a, one for each of two names, and one at b that has both. */
   const twoPages = () => {
     page('person', 'a', '/actresses/hanako', '山田花子');
@@ -127,7 +46,7 @@ describe('people, series, directors, studios and genres are searched for under a
 
   /** R7: the titles, how many there are in all, and whether the sources have more. */
   const search = async (tokens, query = {}) => {
-    asked = [];
+    asked.length = 0;
     const { status, text, json } = await api.post(SEARCH, { tokens, kind: 'live-action', ...query });
     assert.equal(status, 200, text);
     return { ids: json.titles.map(({ id }) => id), total: json.total, hasMore: json.hasMore === true };
@@ -212,7 +131,9 @@ describe('people, series, directors, studios and genres are searched for under a
     site.finds = { film: { a: films(101, 110) }, 山田花子: { a: [104] }, 山田はな: { b: [105, 106] } };
     const expected = await search([keyword('film'), not(person('山田花子'))]);
     same(expected.ids, codes(films(107, 110)));
-    same(asked, ['a,b,c film', 'a,b,c 山田はな | 山田花子', 'a /actresses/hana', 'a /actresses/hanako', 'b /models/17']);
+    // Which of the names comes first is of no matter.
+    const requests = asked.map((line) => line.replace('山田花子 | 山田はな', '山田はな | 山田花子'));
+    same(requests, ['a,b,c film', 'a,b,c 山田はな | 山田花子', 'a /actresses/hana', 'a /actresses/hanako', 'b /models/17']);
     for (const value of ['山田はな', '山田花子（山田はな）']) assert.deepEqual([await search([keyword('film'), not(person(value))]), asked], [expected, []], value);
   });
 
@@ -279,7 +200,7 @@ describe('people, series, directors, studios and genres are searched for under a
   });
 
   test('three pages at each of three sources, and many words beside them, stay within the calls of one request', async () => {
-    // Pages named after the person, one for each stage name. Two titles tell that the names are one person's.
+    // Pages named after the person, one for each stage name. As each source has a page for each, two titles have to tell that two names are one person's.
     const names = ['山田はな', '山田花子', '花山はな'];
     const pages = KEYS.flatMap((source) => names.map((name) => source + ' /actresses/' + name));
     pages.forEach((at, index) => {
@@ -287,7 +208,7 @@ describe('people, series, directors, studios and genres are searched for under a
       page('person', source, address, names[index % 3]);
       site.pages[at] = films(1001 + (index % 3) * 200, 1200 + (index % 3) * 200);
     });
-    for (const [title, two] of [['JFX-901', names.slice(0, 2)], ['JFX-902', names.slice(1)]]) {
+    for (const [title, two] of [['JFX-901', names.slice(0, 2)], ['JFX-902', names.slice(1)], ['JFX-903', names.slice(0, 2)], ['JFX-904', names.slice(1)]]) {
       two.forEach((name, index) => jfox.entities.absorbWorkDetail(title, KEYS[index], { actors: [name] }));
     }
     const first = await search([person('山田花子')], { limit: 2000 });
@@ -371,21 +292,83 @@ describe('people, series, directors, studios and genres are searched for under a
     assert.deepEqual([await search([person('濑户花子')]), asked], [expected, []]);
   });
 
-  for (const [which, moved] of [['with nothing on it', []], ['that is not there', undefined]]) {
-    test('a page ' + which + ' is asked for once and forgotten; the next one seen is used', async () => {
-      page('person', 'a', '/actresses/moved', '山田花子', 'Hanako Yamada');
-      page('person', 'b', '/models/17', '山田花子', 'Hanako Yamada');
-      site.pages = { 'a /actresses/moved': moved, 'b /models/17': [102], 'a /actresses/hanako': [103] };
-      assert.deepEqual((await search([person('山田花子')])).ids, codes([102]));
-      assert.deepEqual(asked, ['a /actresses/moved', 'b /models/17']);
-      assert.deepEqual((await search([person('Hanako Yamada')])).ids, codes([102]));
-      assert.deepEqual(asked, ['b /models/17']);
+  test('two names are found to be one in either order: of the titles found, one that two sources have is read at both', async () => {
+    const shown = (label, category) => ({ actors: [label], tags: [{ namespace: 'actor', label, filters: { category } }] });
+    for (const n of [101, 102, 103]) {
+      site.details['a w' + n] = shown('山田花子', '/actresses/hanako');
+      site.details['b w' + n] = shown('Hanako Yamada', '/models/17');
+    }
+    site.finds = { 'Hanako Yamada': { b: [102, 103] }, 山田花子: { a: [101, 102] } };
+    site.pages = { 'a /actresses/hanako': [101, 102, 104], 'b /models/17': [102, 103] };
+    same((await search([person('Hanako Yamada')])).ids, codes([102, 103]));
+    same((await search([person('山田花子')])).ids, codes([101, 102, 103, 104]));
+    same(asked.filter((line) => line.includes('details')), ['a details of w102', 'b details of w102']);
+    same((await search([person('Hanako Yamada')])).ids, codes([101, 102, 103, 104]));
+  });
 
-      page('person', 'a', '/actresses/hanako', 'Hanako Yamada');
-      same((await search([person('山田花子')])).ids, codes([102, 103]));
-      assert.deepEqual(asked, ['a /actresses/hanako', 'b /models/17']);
-    });
-  }
+  test('the films of 佐藤桜 (はな) are not those of another はな', async () => {
+    page('person', 'a', '/actresses/hana', 'はな');
+    page('person', 'a', '/actresses/sakura', '佐藤桜');
+    page('series', 'a', '/series/one', '系列一');
+    site.pages = { 'a /actresses/hana': [101], 'a /actresses/sakura': [102], 'a /series/one': [101, 102] };
+    jfox.titles.absorb([{ ...item('a', 102), actors: ['佐藤桜 (はな)'] }], 2);
+    assert.deepEqual((await search([person('はな')])).ids, codes([101]));
+    assert.deepEqual((await search([{ type: 'series', value: '系列一' }, not(person('はな'))])).ids, codes([102]));
+    assert.deepEqual((await search([{ type: 'series', value: '系列一' }, not(person('佐藤桜'))])).ids, codes([101]));
+  });
+
+  test('somebody without a page whom one source calls by a single word is not looked for by that word', async () => {
+    // Of a name of one word, two titles have to tell whose it is.
+    for (const title of ['JFX-900', 'JFX-901']) {
+      jfox.entities.absorbWorkDetail(title, 'a', { actors: ['山田花子'] });
+      jfox.entities.absorbWorkDetail(title, 'b', { actors: ['Hana'] });
+    }
+    page('series', 'a', '/series/one', '系列一');
+    site.pages = { 'a /series/one': [101, 102, 103] };
+    site.finds = { 山田花子: { a: [101] }, Hana: { b: [102, 103] } };
+    site.titles = { 101: '山田花子 最新作', 102: 'Hanabi in summer', 103: 'Hana and the sea' };
+    for (const value of ['山田花子', 'Hana']) {
+      jfox.words.clear();
+      assert.deepEqual((await search([person(value)])).ids, codes([101]), value);
+      assert.ok(asked.includes('a,b,c 山田花子') && !asked.some((line) => line.includes('Hana')), asked.join('; '));
+      same((await search([{ type: 'series', value: '系列一' }, not(person(value))])).ids, codes([102, 103]), 'without ' + value);
+    }
+  });
+
+  test('a page with nothing on it is asked for again the next time; until then its source is searched for the names', async () => {
+    const names = ['山田花子', 'Hanako Yamada'];
+    page('person', 'a', '/actresses/hanako', ...names);
+    page('person', 'b', '/models/17', ...names);
+    page('series', 'a', '/series/one', '系列一', 'Series One');
+    site.pages = { 'a /actresses/hanako': [], 'b /models/17': [102], 'a /series/one': [] };
+    site.finds = { 山田花子: { a: [103, 104], b: [105] }, 'Series One': { a: [106] } };
+    // Only her name in it tells that she is in a title a search found.
+    site.titles = { 103: '山田花子 最新作', 105: '山田花子 旧作' };
+    same((await search([person('山田花子')])).ids, codes([102, 103]));
+    assert.deepEqual(asked, ['a /actresses/hanako', 'b /models/17', 'a Hanako Yamada | 山田花子']);
+    same((await search([person('Hanako Yamada')])).ids, codes([102, 103]));
+    assert.deepEqual(asked, []);
+    assert.deepEqual((await search([{ type: 'series', value: '系列一' }])).ids, codes([106]));
+
+    site.pages['a /actresses/hanako'] = [103, 104, 107];
+    now += RETRY_MS;
+    same((await search([person('Hanako Yamada')])).ids, codes([102, 103, 104, 107]));
+    assert.deepEqual(asked, ['a /actresses/hanako', 'b /models/17']);
+  });
+
+  test('a page that is not there is asked for once and forgotten; the next one seen is used', async () => {
+    page('person', 'a', '/actresses/moved', '山田花子', 'Hanako Yamada');
+    page('person', 'b', '/models/17', '山田花子', 'Hanako Yamada');
+    site.pages = { 'b /models/17': [102], 'a /actresses/hanako': [103] };
+    assert.deepEqual((await search([person('山田花子')])).ids, codes([102]));
+    assert.deepEqual(asked, ['a /actresses/moved', 'b /models/17', 'a Hanako Yamada | 山田花子']);
+    assert.deepEqual((await search([person('Hanako Yamada')])).ids, codes([102]));
+    assert.deepEqual(asked, ['b /models/17']);
+
+    page('person', 'a', '/actresses/hanako', 'Hanako Yamada');
+    same((await search([person('山田花子')])).ids, codes([102, 103]));
+    assert.deepEqual(asked, ['a /actresses/hanako', 'b /models/17']);
+  });
 
   test('a page is kept when its source could not answer, and the search fails alike for either name', async () => {
     page('person', 'a', '/actresses/hanako', '山田花子', 'Hanako Yamada');
@@ -394,7 +377,7 @@ describe('people, series, directors, studios and genres are searched for under a
       site.fails = { 'a /actresses/hanako': code };
       const answers = [];
       for (const value of ['山田花子', 'Hanako Yamada']) {
-        asked = [];
+        asked.length = 0;
         const { status, error } = await api.post(SEARCH, { tokens: [person(value)] });
         assert.ok(status >= 400, code);
         assert.deepEqual(asked, ['a /actresses/hanako'], code);
@@ -410,7 +393,7 @@ describe('people, series, directors, studios and genres are searched for under a
     /** The title they are like: JFX-100. */
     const title = (fields) => jfox.titles.absorb([{ ...item('a', 100), ...fields }], 2);
     const more = async (body = {}) => {
-      asked = [];
+      asked.length = 0;
       const { status, text, json } = await api.post('/api/v1/jfox/titles/JFX-100/similar/more', body);
       assert.equal(status, 200, text);
       return { ...json, found: json.items.map(({ title: { id }, match }) => [id, match]) };
@@ -433,6 +416,18 @@ describe('people, series, directors, studios and genres are searched for under a
       ]);
       assert.equal(hasMore, false);
       assert.deepEqual(items.at(-1).title.editions, ['中字']);
+    });
+
+    test('a genre brings the films of every source that has it, whichever of them told its genres first', async () => {
+      site.genres = { a: [['/genres/2', '恋爱']], b: [['/tags/romance', 'Romance']] };
+      site.pages = { 'a /genres/2': [101, 102], 'b /tags/romance': [102, 103] };
+      title({ tags: [{ namespace: 'genre', label: '恋爱' }] });
+      for (const slower of ['a genres', 'b genres']) {
+        jfox.categoryCache = null;
+        site.holds = { [slower]: sleep(40) };
+        const { found } = await more();
+        assert.deepEqual([found, asked], [codes([101, 102, 103]).map((id) => [id, { kind: 'sameGenres', genre: '恋爱' }]), ['a /genres/2', 'b /tags/romance']], slower);
+      }
     });
 
     test('what one answer has no room for comes first in the next, without asking again', async () => {
