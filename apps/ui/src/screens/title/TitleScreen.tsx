@@ -3,10 +3,10 @@ import { Button } from '../../components/Button';
 import { coverRatioFor } from '../../components/Cover';
 import { EmptyState } from '../../components/EmptyState';
 import { EpisodeList, EpisodeRow } from '../../components/EpisodeRow';
-import { MoreButton, MoreCard } from '../../components/More';
+import { MoreButton } from '../../components/More';
 import { Notice } from '../../components/Notice';
 import { SectionHeader } from '../../components/SectionHeader';
-import { Grid, Shelf } from '../../components/Shelf';
+import { Grid } from '../../components/Shelf';
 import { Skeleton } from '../../components/Skeleton';
 import { TitleCard } from '../../components/TitleCard';
 import { TitleList, TitleRow } from '../../components/TitleRow';
@@ -38,8 +38,6 @@ interface SimilarPages {
   readonly extra: readonly Recommendation[];
   readonly cursor: string | undefined;
   readonly hasMore: boolean;
-  /** Once there is more than a shelf, all of them stand on a grid. */
-  readonly expanded: boolean;
   readonly loading: boolean;
   readonly error: boolean;
 }
@@ -136,7 +134,6 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
     extra: [],
     cursor: undefined,
     hasMore: Boolean(title.hasMoreSimilar),
-    expanded: false,
     loading: false,
     error: false,
   }));
@@ -168,7 +165,6 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
             extra: [...now.extra, ...items],
             cursor: nextCursor,
             hasMore,
-            expanded: true,
             loading: false,
             error: false,
           })),
@@ -305,44 +301,23 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
           {(allSimilar.length > 0 || (similar.hasMore && api.getMoreSimilar && gap !== 'none' && gap !== 'off')) && (
             <section aria-labelledby="title-similar">
               <SectionHeader id="title-similar" title={t('title.similar')} />
-              {similar.expanded ? (
-                <>
-                  <Grid labelledBy="title-similar">
-                    {allSimilar.map(({ title: other, reason }) => (
-                      <TitleCard key={other.id} title={other} note={describeReason(reason)} coverRatio={coverRatio} />
-                    ))}
-                  </Grid>
-                  {similar.hasMore && api.getMoreSimilar && (
-                    <MoreButton loading={similar.loading} failed={similar.error} onMore={loadMoreSimilar} />
-                  )}
-                </>
-              ) : allSimilar.length < SHELF_FROM ? (
-                <>
-                  {allSimilar.length > 0 && (
-                    <TitleList labelledBy="title-similar">
-                      {allSimilar.map(({ title: other, reason }) => (
-                        <TitleRow key={other.id} title={other} detail={describeReason(reason)} />
-                      ))}
-                    </TitleList>
-                  )}
-                  {similar.hasMore && api.getMoreSimilar && (
-                    <MoreButton loading={similar.loading} failed={similar.error} onMore={loadMoreSimilar} />
-                  )}
-                </>
-              ) : (
-                <Shelf labelledBy="title-similar" coverRatio={coverRatio}>
+              {allSimilar.length >= SHELF_FROM ? (
+                <Grid labelledBy="title-similar">
                   {allSimilar.map(({ title: other, reason }) => (
                     <TitleCard key={other.id} title={other} note={describeReason(reason)} coverRatio={coverRatio} />
                   ))}
-                  {similar.hasMore && api.getMoreSimilar && (
-                    <MoreCard
-                      ratio={coverRatio}
-                      loading={similar.loading}
-                      failed={similar.error}
-                      onMore={loadMoreSimilar}
-                    />
-                  )}
-                </Shelf>
+                </Grid>
+              ) : (
+                allSimilar.length > 0 && (
+                  <TitleList labelledBy="title-similar">
+                    {allSimilar.map(({ title: other, reason }) => (
+                      <TitleRow key={other.id} title={other} detail={describeReason(reason)} />
+                    ))}
+                  </TitleList>
+                )
+              )}
+              {similar.hasMore && api.getMoreSimilar && (
+                <MoreButton loading={similar.loading} failed={similar.error} onMore={loadMoreSimilar} />
               )}
             </section>
           )}

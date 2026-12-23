@@ -88,4 +88,7 @@
   .shelf:not(.single) {
     grid-template-rows: repeat(2, auto);
   }
+  .shelf:not(.single) > .item {
+    grid-area: var(--row) / var(--column);
+  }
 }

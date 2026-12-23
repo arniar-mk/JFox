@@ -14,6 +14,16 @@
     "click": "section[aria-labelledby=home-recommended] button[aria-label=Next]",
     "wait": 600
   },
+  "home-recommended-all": {
+    "hash": "#/",
+    "click": "section[aria-labelledby=home-recommended] button[aria-expanded]",
+    "scrollAfter": "#home-recommended"
+  },
+  "home-new-all": {
+    "hash": "?catalogue=large&seed=empty#/",
+    "click": "section[aria-labelledby='shelf-feed:new'] button[aria-expanded]",
+    "scrollAfter": "[id='shelf-feed:new']"
+  },
   "home-recommended-hint": {
     "hash": "#/",
     "only": "desktop",

@@ -328,7 +328,7 @@
   text-overflow: ellipsis;
 }
 
-.viewAllLink {
+.viewAll {
   composes: target from '../../design/touch.module.css';
   display: inline-flex;
   align-items: center;
@@ -344,10 +344,13 @@
     color var(--dur-fast) var(--ease);
 }
 @media (hover: hover) {
-  .viewAllLink:hover {
+  .viewAll:hover {
     background: var(--fill-1);
     color: var(--fg);
   }
+}
+.viewAll[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 
 .studioGrid {

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Children, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Cover, coverRatioFor, type CoverRatio } from '../../components/Cover';
 import { EmptyState } from '../../components/EmptyState';
 import { IconButton } from '../../components/IconButton';
-import { MoreButton, MoreCard } from '../../components/More';
+import { MoreButton, MoreCard, type MoreProps } from '../../components/More';
 import { SectionHeader } from '../../components/SectionHeader';
 import { Grid, Shelf } from '../../components/Shelf';
 import { Skeleton } from '../../components/Skeleton';
@@ -374,6 +374,7 @@ export default function HomeScreen() {
               <HomeShelf
                 id="home-continue"
                 title={t('home.continue')}
+                ratio={coverRatio}
                 rows={
                   continuing.length < SHELF_FROM && (
                     <TitleList labelledBy="home-continue" endWidth={104}>
@@ -422,6 +423,7 @@ export default function HomeScreen() {
               <HomeShelf
                 id="home-recommended"
                 title={t('home.recommended')}
+                ratio={coverRatio}
                 rows={
                   recommendations.length < SHELF_FROM && (
                     <TitleList labelledBy="home-recommended">
@@ -449,6 +451,7 @@ export default function HomeScreen() {
               <HomeShelf
                 id="home-follows"
                 title={tKind('home.fromFollows', kind)}
+                ratio={coverRatio}
                 rows={
                   fromFollows.length < SHELF_FROM && (
                     <TitleList labelledBy="home-follows" endWidth={84}>
@@ -536,12 +539,18 @@ export default function HomeScreen() {
                   shelf.kind === 'category' ? (
                     <Link
                       to={href.find('', encodeTokens([{ type: 'genre', value: shelf.key }]))}
-                      className={styles.viewAllLink}
+                      className={styles.viewAll}
                     >
                       <span>{t('home.viewAll')}</span>
                       <Icon name="chevronRight" size={14} />
                     </Link>
                   ) : undefined
+                }
+                ratio={coverRatio}
+                more={
+                  page.cursor && api.getMoreLatest
+                    ? { loading: page.loading, failed: page.error, onMore: () => loadMoreShelf(shelf, items, page) }
+                    : undefined
                 }
                 rows={
                   items.length < SHELF_FROM && (
@@ -553,13 +562,6 @@ export default function HomeScreen() {
                           ))}
                         </TitleList>
                       )}
-                      {page.cursor && api.getMoreLatest && (
-                        <MoreButton
-                          loading={page.loading}
-                          failed={page.error}
-                          onMore={() => loadMoreShelf(shelf, items, page)}
-                        />
-                      )}
                     </>
                   )
                 }
@@ -567,14 +569,6 @@ export default function HomeScreen() {
                 {items.map((title) => (
                   <TitleCard key={title.id} title={title} coverRatio={coverRatio} />
                 ))}
-                {page.cursor && api.getMoreLatest && (
-                  <MoreCard
-                    ratio={coverRatio}
-                    loading={page.loading}
-                    failed={page.error}
-                    onMore={() => loadMoreShelf(shelf, items, page)}
-                  />
-                )}
               </HomeShelf>
             </section>
           ))}
@@ -647,63 +641,97 @@ function continueHref(unit: Progress, way: ReturnType<typeof wayToPlay>): string
   return way === null ? href.play(unit.titleId, { episode: unit.episodeId }) : href.title(unit.titleId);
 }
 
-/** Short lists keep their compact rows. Full shelves share four columns and controls above the covers. */
+/** The headings of the shelves that show everything, by id. */
+const NONE_OPEN: readonly string[] = [];
+
+/**
+ * A list of Home under its heading: compact rows while it is short, then a
+ * shelf with its controls above the covers. 查看全部 in the heading shows all
+ * of it without a way to the shelf's end: a genre has a place of its own for
+ * that (`action`), any other list opens where it is, also for Back.
+ */
 function HomeShelf({
   id,
   title,
+  ratio,
   action,
   rows,
+  more,
   children,
 }: {
   id: string;
   title: string;
+  ratio: CoverRatio;
   action?: ReactNode;
+  /** What a short list shows in the place of the shelf; an empty fragment when nothing of it is known yet. */
   rows?: ReactNode;
+  /** While there is more to read. */
+  more?: MoreProps;
   children: ReactNode;
 }) {
+  const [opened, setOpened] = useKept('home.opened', () => NONE_OPEN);
   if (rows) {
     return (
       <>
         <SectionHeader id={id} title={title} action={action} />
         {rows}
+        {more && <MoreButton {...more} />}
       </>
     );
   }
-  return (
-    <Shelf
-      labelledBy={id}
-      renderHeader={({ before, after, page }) => (
-        <SectionHeader
-          id={id}
-          title={title}
-          action={
-            <div className={styles.shelfActions}>
-              {action}
-              {(before || after) && (
-                <span className={styles.paging}>
-                  <IconButton
-                    size="sm"
-                    icon="chevronLeft"
-                    label={t('action.previous')}
-                    disabled={!before}
-                    onClick={() => page(-1)}
-                  />
-                  <IconButton
-                    size="sm"
-                    icon="chevronRight"
-                    label={t('action.next')}
-                    disabled={!after}
-                    onClick={() => page(1)}
-                  />
-                </span>
-              )}
-            </div>
-          }
-        />
-      )}
+  const open = opened.includes(id);
+  const toggle = (open || Children.count(children) + (more ? 1 : 0) > SHELF_FROM) && (
+    <button
+      type="button"
+      className={styles.viewAll}
+      aria-expanded={open}
+      aria-describedby={id}
+      onClick={() => setOpened((now) => (open ? now.filter((other) => other !== id) : [...now, id]))}
     >
-      {children}
-    </Shelf>
+      <span>{t(open ? 'home.collapse' : 'home.viewAll')}</span>
+      <Icon name="chevronDown" size={14} />
+    </button>
+  );
+  return (
+    <>
+      <Shelf
+        labelledBy={id}
+        open={open}
+        renderHeader={({ before, after, page }) => (
+          <SectionHeader
+            id={id}
+            title={title}
+            action={
+              <div className={styles.shelfActions}>
+                {action ?? toggle}
+                {!open && (before || after) && (
+                  <span className={styles.paging}>
+                    <IconButton
+                      size="sm"
+                      icon="chevronLeft"
+                      label={t('action.previous')}
+                      disabled={!before}
+                      onClick={() => page(-1)}
+                    />
+                    <IconButton
+                      size="sm"
+                      icon="chevronRight"
+                      label={t('action.next')}
+                      disabled={!after}
+                      onClick={() => page(1)}
+                    />
+                  </span>
+                )}
+              </div>
+            }
+          />
+        )}
+      >
+        {children}
+        {more && !open && <MoreCard ratio={ratio} {...more} />}
+      </Shelf>
+      {more && open && <MoreButton {...more} />}
+    </>
   );
 }
 

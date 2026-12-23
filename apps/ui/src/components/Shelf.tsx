@@ -13,10 +13,19 @@ export interface ShelfProps {
   coverRatio?: CoverRatio;
   /** One row on a phone too, where a shelf of titles folds into two: for pictures without words under them. */
   singleRow?: boolean;
+  /** Everything at once, on as many rows as it takes, in the place of a page at a time. */
+  open?: boolean;
   /** Supply a heading with its own controls instead of covering the pictures with arrows. */
   renderHeader?: (paging: { before: boolean; after: boolean; page: (direction: 1 | -1) => void }) => ReactNode;
   className?: string;
 }
+
+/** Where a card stands on a phone, in pages of two rows of two that are read line by line as `Grid` is. */
+const phonePlace = (index: number) =>
+  ({
+    '--row': 1 + (Math.floor(index / 2) % 2),
+    '--column': 1 + Math.floor(index / 4) * 2 + (index % 2),
+  }) as CSSProperties;
 
 /** Scroll a page of four cards at a time, with optional controls in the heading. */
 export function Shelf({
@@ -25,6 +34,7 @@ export function Shelf({
   labelledBy,
   coverRatio = coverRatioFor('live-action'),
   singleRow = false,
+  open = false,
   renderHeader,
   className,
 }: ShelfProps) {
@@ -76,15 +86,16 @@ export function Shelf({
       {/* data-scroll-memory: Back brings the row back to where it was scrolled (lib/scrollMemory.ts). */}
       <ul
         ref={list}
-        className={cx(styles.shelf, singleRow && styles.single)}
+        className={cx(open ? styles.grid : styles.shelf, singleRow && styles.single)}
         aria-label={label}
         aria-labelledby={labelledBy}
         data-scroll-memory=""
       >
-        {Children.map(
-          children,
-          (child) => child != null && child !== false && <li className={styles.item}>{child}</li>,
-        )}
+        {Children.map(Children.toArray(children), (child, index) => (
+          <li className={styles.item} style={phonePlace(index)}>
+            {child}
+          </li>
+        ))}
       </ul>
       {/* Pointer-only shortcuts: the keyboard reaches every card by itself. */}
       {!renderHeader && more.before && (

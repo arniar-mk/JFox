@@ -702,7 +702,7 @@ The suite's own helper `rejectsWith(check, promise, code)` awaits a rejection an
 | C13 | `setSourceEnabled(video, false)`: `enabled` false; `getStreams` has none of its streams; the earlier play address no longer plays (http); `true` again restores both; `watch('sources')` fired | all |
 | C14 | `setSourceEnabled('no-such-source', true)` and `removeSource('no-such-source')` reject `not-found` | all |
 | C15 | `getHomeFeed` with empty signals: arrays, no recommendation, `latest` non-empty and of the kind; with a favourite: no recommendation is a favourite, in progress or hidden, every reason kind is known; `fromFollows` titles match their follow | all |
-| C16 | `getTitle(id, { hidden: [x] })`: `similar` at most 6, never the title itself, never `x` | all |
+| C16 | `getTitle(id, { hidden: [x] })`: `similar` at most 8, never the title itself, never `x` | all |
 | C17 | subtitles: with `capabilities.subtitles` false, `searchSubtitles`, `getSubtitleLibrary`, `syncSubtitleLibrary`, `importSubtitles`, `removeImportedSubtitles`, `restoreImportedSubtitles` reject `unavailable` and `getSubtitlePackage` resolves `null`; true: they resolve, the interface's own search of lines is answered and one line more than `MAX_LINE_HITS` is `invalid`, one language can be removed by itself, and what was removed or replaced can be put back | all |
 | C18 | phone: with `capabilities.phoneAccess` false, `getPhoneAccess()` is the off state and the four writes reject `unavailable`; true: `getPhoneAccess` resolves | all |
 | C19 | `verifySource`: with `capabilities.verificationWindow` false rejects `unavailable`; true resolves a `Source` | all |

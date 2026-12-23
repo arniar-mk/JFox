@@ -487,9 +487,25 @@ describe('home the M8 way', () => {
     expect(cursor).toBeUndefined();
     expect(ids.length).toBeGreaterThan(120);
     expect(new Set(ids).size).toBe(ids.length);
-    const shelf = (await api.getHomeShelves!('live-action')).shelves[0]!;
-    const next = await api.getMoreLatest!({ kind: 'live-action', cursor: shelf.nextCursor! });
-    expect(next.latest).toHaveLength(12);
+    const [newest, genre] = (await api.getHomeShelves!('live-action')).shelves;
+    const more = async (cursor: string) => (await api.getMoreLatest!({ kind: 'live-action', cursor })).latest;
+    expect([newest!.kind, genre!.kind]).toEqual(['feed', 'category']);
+    const newer = [...newest!.titles, ...(await more(newest!.nextCursor!))];
+    expect(newer.map((t) => t.id)).toEqual(ids.slice(0, 24));
+    expect(await more(genre!.nextCursor!)).toHaveLength(12);
+  });
+
+  it('brings eight similar titles, and the others twelve at a time', async () => {
+    const api = make({ catalogue: 'large' });
+    const title = (await api.getTitle('JFX-204'))!;
+    const ids = title.similar.map((s) => s.title.id);
+    expect([ids.length, title.hasMoreSimilar]).toEqual([8, true]);
+    // The next one takes the place of one the viewer hid.
+    const hidden = (await api.getTitle('JFX-204', { hidden: [ids[0]!] }))!.similar.map((s) => s.title.id);
+    expect(hidden).toEqual([...ids.slice(1), expect.any(String)]);
+    const more = await api.getMoreSimilar!({ id: 'JFX-204', kind: 'live-action', exclude: ids });
+    expect([more.items.length, more.hasMore]).toEqual([12, true]);
+    expect(new Set([...ids, ...more.items.map((s) => s.title.id)]).size).toBe(20);
   });
 
   it('can name its titles as long as real sources do, and know little of some', async () => {

@@ -101,7 +101,7 @@ export interface TitleDetail extends TitleSummary {
   /** Empty for a film. In viewing order. */
   readonly episodes: readonly Episode[];
   readonly similar: readonly Recommendation[];
-  /** True when more similar titles can be loaded beyond the initial shelf. */
+  /** True when more similar titles can be loaded after the first ones. */
   readonly hasMoreSimilar?: boolean;
 }
 

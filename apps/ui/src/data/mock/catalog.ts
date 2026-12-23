@@ -159,7 +159,15 @@ export function createCatalogMock(
       }
       const pool = ctx.pool(kind);
       const todayHot = latestOf(kind, []).slice(0, 6);
-      const shelves: HomeShelfSection[] = (down() ? [] : namesOfAll(ctx, pool, 'genre'))
+      const newest: HomeShelfSection = {
+        id: 'feed:new',
+        title: '最近更新',
+        kind: 'feed',
+        key: 'new',
+        titles: latestOf(kind, [], undefined, PAGE_LIMIT),
+        nextCursor: `${PAGE_LIMIT}:`,
+      };
+      const genres: HomeShelfSection[] = (down() ? [] : namesOfAll(ctx, pool, 'genre'))
         .slice(0, 4)
         .map(({ name: genre }) => ({
           id: `cat:${genre}`,
@@ -173,6 +181,7 @@ export function createCatalogMock(
           ...(paged ? { nextCursor: `0:${genre}` } : {}),
         }))
         .filter((shelf) => shelf.titles.length > 0);
+      const shelves = paged && newest.titles.length > 0 ? [newest, ...genres] : genres;
       const studios = namesOfAll(ctx, pool, 'studio')
         .sort((a, b) => b.titles - a.titles)
         .slice(0, 10)

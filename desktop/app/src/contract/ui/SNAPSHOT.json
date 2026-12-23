@@ -1,7 +1,7 @@
 {
   "typescript": "5.9.3",
   "sources": {
-    "apps/ui/src/data/api.ts": "7212a7318542ef72bddcc311de710645d24612d014072543e8008cded9093bcb",
+    "apps/ui/src/data/api.ts": "06e5d40e65cb9b0c1446c9dac43a57d0da30edc9b46ef0c11eba2fde97dbca3c",
     "apps/ui/src/data/http/wire.ts": "63a89e862e20f97c6571a402b2d87a070ffd64a2f3b3e83410ba75f13b98f149",
     "apps/ui/src/data/types/feed.ts": "f90232211effa0a3b452d6629bcfbfd32e0e44c1a17946905611387ca6dd52e5",
     "apps/ui/src/data/types/index.ts": "6a1a9c55f790212f04c24d60f10d6033352925890a7e2517d1af71b7a97ea982",
@@ -10,7 +10,7 @@
     "apps/ui/src/data/types/streams.ts": "9b76b860e448e5561b2313e578d74769f570815cd6b9bb3fb20b3bbc6e470bda",
     "apps/ui/src/data/types/subtitles.ts": "47bfb016eb591ab6b0e7cfcb82180b52cdbc0dd3b08da5e04f3aa7b2973c28d6",
     "apps/ui/src/data/types/system.ts": "6b7f8802924246a095cbe408715864ab1897da5c8c15898ae3375c0e464e96e0",
-    "apps/ui/src/data/types/titles.ts": "70f3027ab1c459072a0f0ffc0a140e15820f4c158c90bd7b8c231a5ac0bc965b",
+    "apps/ui/src/data/types/titles.ts": "628f21fd409805b02662e31d4ad95a07d5924d84eee42d56034f873ba1346678",
     "packages/subtitle-core/src/band.ts": "62506c7d259286190a8f4e59ac8d7fa7d1d0f5d3eda4ff01450cbce3ab28e0d2",
     "packages/subtitle-core/src/cueIndex.ts": "b684fe33860e3b3f48cc5ed66f9c11ed5af33af5c6656d9ade64e08e3cdbb745",
     "packages/subtitle-core/src/index.ts": "bbda2aa741989a597bd8741cf012460136f01ae563aa76b9650f258b59f1a44a",

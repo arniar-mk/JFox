@@ -92,7 +92,7 @@ export interface Api {
    * `unavailable` when none answers.
    */
   getTitle(id: string, options?: TitleRequest): Promise<TitleDetail | null>;
-  /** Loads additional similar titles beyond the initial shelf. */
+  /** Loads more similar titles after the first ones. */
   getMoreSimilar?(request: {
     readonly id: string;
     readonly kind: ContentKind;

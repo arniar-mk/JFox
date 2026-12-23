@@ -16,8 +16,8 @@ import type { FollowKind, RecommendationReason, TitleRef, UserSignals } from './
  * `describeReason`). The mapping follows the table in the library's README.
  */
 
-/** Similar titles fetched for the initial shelf, including those beyond the first four. */
-export const SIMILAR_LIMIT = 6;
+/** How many similar titles a title comes with: two rows of four, or four of two on a phone. */
+export const SIMILAR_LIMIT = 8;
 
 /** The device's signals as the library takes them. Follows of another content kind name nobody here and do nothing. */
 export function toSignals(signals: UserSignals): Signals {

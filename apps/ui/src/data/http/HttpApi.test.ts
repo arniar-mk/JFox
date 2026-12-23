@@ -665,7 +665,7 @@ describe('a title (R6) and its similar titles', () => {
     expect((await api.getTitle('ORPHAN'))?.similar).toEqual([]);
   });
 
-  it('merges relatedIds with local rank priority, caps similar at 6, and expands via getMoreSimilar', async () => {
+  it('merges relatedIds with local rank priority, caps similar at 8, and expands via getMoreSimilar', async () => {
     const richPool = [
       features('MOCK-101', { cast: ['花子'], studio: '片商A', genres: ['剧情'] }),
       features('MOCK-102', { cast: ['花子'] }),
@@ -704,7 +704,7 @@ describe('a title (R6) and its similar titles', () => {
     });
     const title = await api.getTitle('MOCK-101');
     expect(title?.hasMoreSimilar).toBe(true);
-    // Priority 1: sameCast (MOCK-102); Priority 2: relatedIds MOCK-106..110 (5 items); capped at 6.
+    // Priority 1: sameCast (MOCK-102); Priority 2: relatedIds MOCK-106..110 (5 items); then the local rest, capped at 8.
     expect(title?.similar.map((s) => [s.title.id, s.reason.kind])).toEqual([
       ['MOCK-102', 'sameCast'],
       ['MOCK-106', 'related'],
@@ -712,6 +712,8 @@ describe('a title (R6) and its similar titles', () => {
       ['MOCK-108', 'related'],
       ['MOCK-109', 'sameGenres'],
       ['MOCK-110', 'related'],
+      ['MOCK-105', 'sameGenres'],
+      ['MOCK-103', 'sameStudio'],
     ]);
 
     const more = await api.getMoreSimilar!({
@@ -720,10 +722,8 @@ describe('a title (R6) and its similar titles', () => {
       exclude: title!.similar.map((s) => s.title.id),
       limit: 6,
     });
-    // Local overflow (MOCK-105 sameGenres, MOCK-103 sameStudio, MOCK-104 sameStudio) + live remote hits.
+    // Local overflow (MOCK-104 sameStudio) + live remote hits.
     expect(more.items.map((i) => [i.title.id, i.reason.kind])).toEqual([
-      ['MOCK-105', 'sameGenres'],
-      ['MOCK-103', 'sameStudio'],
       ['MOCK-104', 'sameStudio'],
       ['MOCK-111', 'sameCast'],
       ['MOCK-112', 'related'],

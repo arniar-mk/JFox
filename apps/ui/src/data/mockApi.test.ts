@@ -286,10 +286,11 @@ describe('catalogue and feed', () => {
       ['JFX-162', '同样是夜晚题材'],
       ['JFX-240', '同样是导演乙的作品'],
       ['JFX-251', '同样是导演乙的作品'],
+      ['JFX-117', '同样是剧情题材'],
+      ['JFX-175', '同样是剧情题材'],
     ]);
     const hidden = (await api().getTitle('JFX-204', { hidden: ['JFX-209'] }))!.similar;
-    expect(hidden.map((s) => s.title.id)).not.toContain('JFX-209');
-    expect(hidden).toHaveLength(6);
+    expect(hidden.map((s) => s.title.id)).toEqual(similar.slice(1).map((s) => s.title.id));
     // A title that shares nothing with any other has none.
     expect((await both().getTitle('ani-hoshikuzu'))!.similar).toEqual([]);
   });

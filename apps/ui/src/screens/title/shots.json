@@ -26,11 +26,11 @@
     "hash": "#/title/JFX-204",
     "scrollTo": "#title-similar"
   },
-  "title-similar-expanded": {
-    "hash": "#/title/JFX-204",
+  "title-similar-more": {
+    "hash": "?catalogue=large#/title/JFX-204",
     "scrollTo": "#title-similar",
-    "click": "section[aria-labelledby=title-similar] li:last-child > button",
-    "scrollAfter": "#title-similar"
+    "click": "section[aria-labelledby=title-similar] > div:last-child > button",
+    "scrollAfter": "section[aria-labelledby=title-similar] > div:last-child > button"
   },
   "title-two-cast": "#/title/JFX-231",
   "title-similar-four": {

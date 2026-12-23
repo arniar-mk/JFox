@@ -573,7 +573,7 @@ export function conformanceCases(): readonly ConformanceCase[] {
     },
     {
       id: 'C16',
-      name: 'similar titles: at most six, never the title itself or a hidden one',
+      name: 'similar titles: at most eight, never the title itself or a hidden one',
       async run({ api }, check: Check) {
         const title = need(check, shared.title, 'the playable title');
         const plain = await api.getTitle(title.id);
@@ -582,7 +582,7 @@ export function conformanceCases(): readonly ConformanceCase[] {
         const detail = await api.getTitle(title.id, { hidden: [hidden] });
         check.ok(detail, 'the title again');
         for (const similar of [plain.similar, detail.similar]) {
-          check.ok(similar.length <= 6, `${similar.length} similar titles`);
+          check.ok(similar.length <= 8, `${similar.length} similar titles`);
           check.ok(!similar.some((s) => s.title.id === title.id), 'never the title itself');
         }
         check.ok(!detail.similar.some((s) => s.title.id === hidden), 'never a hidden title');
