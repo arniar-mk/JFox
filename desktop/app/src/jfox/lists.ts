@@ -24,7 +24,7 @@ export const WORD_TTL_MS = 10 * 60 * 1000;
 /** The same when a source gave less than it probably has. */
 export const RETRY_MS = 30_000;
 /** Titles of one call for a list, at most. It never changes: a cursor goes on with the request it was given for. */
-const PAGE_SIZE = 36;
+export const PAGE_SIZE = 36;
 const GENRE_PAGE_SIZE = 48;
 /** Calls for one new page, at most: a list that has to begin again comes past what it has given already. */
 const REREAD_PAGES = 16;
@@ -73,18 +73,12 @@ export interface LiveList extends Asked {
   failed?: Outcome | 'full';
   /** JFox asked wrongly. */
   defect?: unknown;
-  /** The searches it was read for. */
-  readonly searches: Set<string>;
+  /** The requests that were answered with titles after it was read for them. */
+  readonly answered: Set<string>;
   /** Whether an answer has shown titles of it. */
   shown: boolean;
   /** Until when it is remembered. */
   until: number;
-}
-
-/** What the answers to a search have shown. */
-interface Order {
-  readonly ids: readonly string[];
-  readonly until: number;
 }
 
 /** Read to its end, and there was nothing. */
@@ -92,7 +86,6 @@ export const isEmpty = (list: LiveList): boolean => list.next === null && !list.
 
 export class LiveLists {
   private readonly lists = new Map<string, LiveList>();
-  private readonly orders = new Map<string, Order>();
   constructor(private readonly now: () => number) {}
 
   /** What is remembered under an id. */
@@ -108,7 +101,7 @@ export class LiveLists {
     if (known && (!isEmpty(known) || word === undefined || known.tried.has(word))) return known;
     const tried = new Set([...(known?.tried ?? []), ...(word === undefined ? [] : [word])]);
     for (const [other, { until, reading }] of this.lists) if (!reading && until <= this.now()) this.lists.delete(other);
-    const list: LiveList = { ...asked, tried, titles: new Set(), next: '', pages: 0, searches: new Set(), shown: false, until: this.now() + WORD_TTL_MS };
+    const list: LiveList = { ...asked, tried, titles: new Set(), next: '', pages: 0, answered: new Set(), shown: false, until: this.now() + WORD_TTL_MS };
     this.lists.set(id, list);
     return list;
   }
@@ -118,25 +111,6 @@ export class LiveLists {
     list.until = this.now() + (!list.pages || (list.word === undefined && isEmpty(list)) ? RETRY_MS : WORD_TTL_MS);
   }
 
-  /** The titles the answers to a search have shown in the last ten minutes, in their order. A search may go by several names. */
-  orderOf(searches: readonly string[]): readonly string[] {
-    return this.shown(searches)?.ids ?? [];
-  }
-
-  /** An answer has shown these. */
-  show(searches: readonly string[], ids: readonly string[]): void {
-    const before = this.shown(searches);
-    const all = [...new Set([...(before?.ids ?? []), ...ids])];
-    // With nothing new it is not remembered longer, or a search made again and again would stay as it is forever.
-    const order = before && all.length === before.ids.length ? before : { ids: all, until: this.now() + WORD_TTL_MS };
-    for (const [other, { until }] of this.orders) if (until <= this.now()) this.orders.delete(other);
-    for (const search of searches) this.orders.set(search, order);
-  }
-
-  private shown(searches: readonly string[]): Order | undefined {
-    return searches.map((search) => this.orders.get(search)).find((order) => order && this.now() < order.until);
-  }
-
   /** The source is installed, changed, switched or removed. */
   drop(source: string): void {
     for (const [id, list] of this.lists) if (list.source === source) this.lists.delete(id);
@@ -144,7 +118,6 @@ export class LiveLists {
 
   clear(): void {
     this.lists.clear();
-    this.orders.clear();
   }
 
   get size(): number {

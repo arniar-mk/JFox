@@ -3,22 +3,24 @@ import { pickLead, shelvesWithout } from './lead';
 
 export const SHELF_FROM = 4;
 
-/** What 显示更多 added to a shelf. */
+/** A shelf as far as 显示更多 took it. */
 export interface ShelfPage {
-  readonly extra: readonly TitleSummary[];
+  /** Everything it shows. */
+  readonly titles: readonly TitleSummary[];
   readonly cursor: string | undefined;
   readonly loading: boolean;
   readonly error: boolean;
 }
 
 export function firstPage(shelf: HomeShelfSection): ShelfPage {
-  return { extra: [], cursor: shelf.nextCursor, loading: false, error: false };
+  return { titles: shelf.titles, cursor: shelf.nextCursor, loading: false, error: false };
 }
 
 /**
  * Rankings keep their places even when a ranked title is also the viewer's
  * pick. The titles listed to go on with (`continuing`) come right under the
- * lead, so nothing below repeats them.
+ * lead, so nothing below repeats them, except the shelves that 显示更多 was
+ * pressed on (`paging`): they stay as they are, whatever is read again.
  */
 export function homeLayout(
   feed: HomeFeed,
@@ -48,13 +50,18 @@ export function homeLayout(
     return true;
   };
 
-  // Reserve initial items first so paging one shelf never empties another.
-  const initial = shelves.shelves.map((shelf) => ({ shelf, titles: shelf.titles.filter(take) }));
+  const paged = new Map<string, readonly TitleSummary[]>();
+  for (const { id } of shelves.shelves) {
+    const titles = paging[id]?.titles.filter((title) => !hidden.includes(title.id));
+    if (!titles) continue;
+    titles.forEach(take);
+    paged.set(id, titles);
+  }
   const categories: HomeShelfSection[] = [];
   const discovery: TitleSummary[] = [];
-  const curated = initial.flatMap(({ shelf, titles }) => {
+  const curated = shelves.shelves.flatMap((shelf) => {
     const page = paging[shelf.id] ?? firstPage(shelf);
-    const items = [...titles, ...page.extra.filter(take)];
+    const items = paged.get(shelf.id) ?? shelf.titles.filter(take);
     // Keep a paged section in place, including when the first page consists entirely of repeats.
     if (shelf.kind === 'category' && items.length < SHELF_FROM && !shelf.nextCursor) {
       categories.push(shelf);

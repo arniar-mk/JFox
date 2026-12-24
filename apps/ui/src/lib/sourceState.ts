@@ -6,6 +6,19 @@ import type { Source } from '../data/types';
  * every screen, which way on it shows when nothing plays or nothing is found.
  */
 
+/** Which sources are on, as one value: with others a list is another one. */
+export function sourceSet(sources: readonly Source[]): string {
+  return sources
+    .filter((source) => source.enabled)
+    .map((source) => source.id)
+    .join(' ');
+}
+
+/** Whether a list made with the sources of `then` still stands. Until both are known, it does. */
+export function sameSources(then: string | null, now: string | null): boolean {
+  return then === null || now === null || then === now;
+}
+
 /** A source that can play: a video source that is on and that this build can load. */
 export function plays(source: Source): boolean {
   return source.enabled && source.role === 'video' && source.problem !== 'unsupported';

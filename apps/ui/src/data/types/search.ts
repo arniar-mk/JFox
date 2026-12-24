@@ -69,6 +69,12 @@ export interface TitleQuery {
   readonly sort?: 'relevance' | 'popular' | 'newest' | 'longest' | 'shortest' | 'dialogue';
   readonly limit?: number;
   readonly offset?: number;
+  /**
+   * The ids a list shows already, in its order: those that still match come
+   * first and stay at their places, whatever `sort` says by now. What is new
+   * comes after them. A list that grows sends it; at most 2000.
+   */
+  readonly shown?: readonly string[];
 }
 
 export interface TitleSearchResult {

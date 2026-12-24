@@ -21,7 +21,7 @@ import { connection } from '../../lib/connection';
 import { useKept } from '../../lib/kept';
 import { Link, navigate, useRoute } from '../../lib/navigation';
 import { href } from '../../lib/routes';
-import { sourceGap } from '../../lib/sourceState';
+import { sourceGap, sourceSet } from '../../lib/sourceState';
 import { firstOfEach } from '../../lib/unique';
 import { useContentKind } from '../../shell/CatalogContext';
 import { Page } from '../../shell/Page';
@@ -128,13 +128,7 @@ export default function ActressesScreen() {
   const sources = useWatched('sources', (client) => client.getSources(), []);
   const gap = sources.status === 'ready' ? sourceGap(sources.data) : null;
 
-  const sourcesOn =
-    sources.status === 'ready'
-      ? sources.data
-          .filter((source) => source.enabled)
-          .map((source) => source.id)
-          .join(' ')
-      : null;
+  const sourcesOn = sources.status === 'ready' ? sourceSet(sources.data) : null;
 
   // One list for each search and order. Back finds it as long as it was.
   const [pages, setPages] = useKept(`actresses.${sort}.${urlQuery}`, () => NO_PAGES);

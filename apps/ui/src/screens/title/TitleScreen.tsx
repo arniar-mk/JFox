@@ -11,16 +11,15 @@ import { Skeleton } from '../../components/Skeleton';
 import { TitleCard } from '../../components/TitleCard';
 import { TitleList, TitleRow } from '../../components/TitleRow';
 import { useApi, useWatched } from '../../data/ApiContext';
-import type { Recommendation, TitleDetail, TitleSummary } from '../../data/types';
+import type { Source, TitleDetail, TitleSummary } from '../../data/types';
 import { t } from '../../i18n';
 import { describeReason } from '../../i18n/format';
 import { needsVerification } from '../../lib/apiErrors';
 import { useStable } from '../../lib/hooks';
-import { useKept } from '../../lib/kept';
 import { useRoute } from '../../lib/navigation';
 import { handedOverTitle, landCover } from '../../lib/openTitle';
 import { href } from '../../lib/routes';
-import { sourceGap } from '../../lib/sourceState';
+import { sourceGap, sourceSet } from '../../lib/sourceState';
 import { Page } from '../../shell/Page';
 import { useUserState } from '../../state/UserStoreContext';
 import { getProgress } from '../../state/userStore';
@@ -32,15 +31,7 @@ import { SubtitleInfo } from './SubtitleInfo';
 import { TitleNotFound } from './TitleNotFound';
 import { BackButton, TitleHeader, TitleHeaderSkeleton } from './TitleHeader';
 import styles from './TitleScreen.module.css';
-
-/** What 显示更多 added to the similar titles. */
-interface SimilarPages {
-  readonly extra: readonly Recommendation[];
-  readonly cursor: string | undefined;
-  readonly hasMore: boolean;
-  readonly loading: boolean;
-  readonly error: boolean;
-}
+import { useSimilar } from './useSimilar';
 
 /**
  * Title (#/title/:id): what a work is, what there is to play it with, and what
@@ -54,9 +45,7 @@ export default function TitleScreen() {
   const hidden = useStable(useUserState().hidden);
   const title = useTitle(id, hidden);
   const { reload } = title;
-  // What the sources lack, said where there is nothing to play.
   const sources = useWatched('sources', (api) => api.getSources(), []);
-  const gap = sources.status === 'ready' ? sourceGap(sources.data) : null;
   // An import or a sync changes what the library holds for this title.
   useEffect(() => api.watch('subtitle-library', reload), [api, reload]);
   // The similar titles are those for the names known when they were read: with more of them they are read again.
@@ -119,58 +108,18 @@ export default function TitleScreen() {
       </Page>
     );
   }
-  return <TitleView title={title.data} gap={gap} />;
+  return <TitleView title={title.data} sources={sources.status === 'ready' ? sources.data : null} />;
 }
 
-function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof sourceGap> }) {
-  const api = useApi();
+function TitleView({ title, sources }: { title: TitleDetail; sources: readonly Source[] | null }) {
   const state = useUserState();
+  // What the sources lack, said where there is nothing to play.
+  const gap = sources && sourceGap(sources);
   const target = pickTarget(title, state);
   const episodeId = target.ref.episodeId ?? null;
   const coverRatio = coverRatioFor(title.kind);
 
-  // 相似作品 as far as 显示更多 took them; Back finds them all again.
-  const [similar, setSimilar] = useKept<SimilarPages>(`title.similar.${title.id}`, () => ({
-    extra: [],
-    cursor: undefined,
-    hasMore: Boolean(title.hasMoreSimilar),
-    loading: false,
-    error: false,
-  }));
-
-  const hiddenSet = new Set(state.hidden);
-  const simSeen = new Set<string>();
-  const allSimilar: Recommendation[] = [];
-  for (const entry of [...title.similar, ...similar.extra]) {
-    if (hiddenSet.has(entry.title.id) || simSeen.has(entry.title.id)) continue;
-    simSeen.add(entry.title.id);
-    allSimilar.push(entry);
-  }
-
-  const loadMoreSimilar = () => {
-    if (!api.getMoreSimilar || similar.loading) return;
-    setSimilar((now) => ({ ...now, loading: true, error: false }));
-    api
-      .getMoreSimilar({
-        id: title.id,
-        kind: title.kind,
-        exclude: allSimilar.map((item) => item.title.id),
-        hidden: state.hidden,
-        limit: 12,
-        cursor: similar.cursor,
-      })
-      .then(
-        ({ items, nextCursor, hasMore }) =>
-          setSimilar((now) => ({
-            extra: [...now.extra, ...items],
-            cursor: nextCursor,
-            hasMore,
-            loading: false,
-            error: false,
-          })),
-        () => setSimilar((now) => ({ ...now, loading: false, error: true })),
-      );
-  };
+  const { similar, more } = useSimilar(title, state.hidden, sources && sourceSet(sources));
 
   // Which streams there are follows the sources: one switched off takes its streams with it.
   // And their alignment follows the subtitles: a new revision or an imported file is another thing to align with.
@@ -298,27 +247,25 @@ function TitleView({ title, gap }: { title: TitleDetail; gap: ReturnType<typeof 
 
           {title.stills.length > 0 && <Stills titleId={title.id} stills={title.stills} />}
 
-          {(allSimilar.length > 0 || (similar.hasMore && api.getMoreSimilar && gap !== 'none' && gap !== 'off')) && (
+          {(similar.length > 0 || (more && gap !== 'none' && gap !== 'off')) && (
             <section aria-labelledby="title-similar">
               <SectionHeader id="title-similar" title={t('title.similar')} />
-              {allSimilar.length >= SHELF_FROM ? (
+              {similar.length >= SHELF_FROM ? (
                 <Grid labelledBy="title-similar">
-                  {allSimilar.map(({ title: other, reason }) => (
+                  {similar.map(({ title: other, reason }) => (
                     <TitleCard key={other.id} title={other} note={describeReason(reason)} coverRatio={coverRatio} />
                   ))}
                 </Grid>
               ) : (
-                allSimilar.length > 0 && (
+                similar.length > 0 && (
                   <TitleList labelledBy="title-similar">
-                    {allSimilar.map(({ title: other, reason }) => (
+                    {similar.map(({ title: other, reason }) => (
                       <TitleRow key={other.id} title={other} detail={describeReason(reason)} />
                     ))}
                   </TitleList>
                 )
               )}
-              {similar.hasMore && api.getMoreSimilar && (
-                <MoreButton loading={similar.loading} failed={similar.error} onMore={loadMoreSimilar} />
-              )}
+              {more && <MoreButton {...more} />}
             </section>
           )}
         </div>

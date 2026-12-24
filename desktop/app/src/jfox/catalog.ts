@@ -27,7 +27,7 @@ import { body, isHealthy, list, nothingSucceeded, params, patience, query, recor
 import { pageOf, type EntityKind, type EntityStore } from './entities.js';
 import { badRequest, outcomeOf, upstreamFailure, type Outcome } from './errors.js';
 import { cleanName, foldName, foldTyped, genreConcept, genreLabel, nameParts, parseCode, shownName, type NameKind } from './libs.js';
-import { fuse, genreLists, isEmpty, pageLists, readOn, resolveSearchSort, RETRY_MS, searchers, searchScopes, shownLists, sourceSupportsLanguage, titlesOf, WORD_TTL_MS, wordLists, type Fusion, type Live, type LiveList } from './lists.js';
+import { fuse, genreLists, isEmpty, PAGE_SIZE, pageLists, readOn, resolveSearchSort, RETRY_MS, searchers, searchScopes, shownLists, sourceSupportsLanguage, titlesOf, WORD_TTL_MS, wordLists, type Fusion, type Live, type LiveList } from './lists.js';
 import { isName, liveSubjects, MAX_LIVE_WORDS, nameFinder, nameKey, readQuery, searchIndex, tellingNames, type Indexed, type KeyOf, type LiveSubject, type SearchRanking } from './search.js';
 import { contentKey } from './sessions.js';
 import { CURSOR_TTL_MS, type ActressCursorSource, type CachedHomeShelf, type Directory, type HomeCursorEntry, type HomeCursorPage, type HomeCursorSource, type HomeShelvesCacheEntry, type Jfox, type ListedPerson, type LiveCategoryTarget, type PersonRow, type PersonRows, type SimilarCursorEntry, type SimilarTask } from './service.js';
@@ -812,12 +812,14 @@ interface Lookup extends LiveSubject {
   readonly lists: LiveList[];
   /** Of these, what answers have shown before the page of its source was known. It still counts, but nothing more is read. */
   readonly past: ReadonlySet<LiveList>;
+  /** What the list of the request shows already: found for it before, though the sources may have been read less far since. */
+  readonly shown: readonly string[];
 }
 
 /** How many titles there are for it. Of a genre each page counts by itself: it is mostly there beside another condition, which few of its titles meet. */
-function found({ kind, lists }: Lookup, list?: LiveList): number {
+function found({ kind, lists, shown }: Lookup, list?: LiveList): number {
   if (kind === 'genre' && list && list.word === undefined) return list.titles.size;
-  return new Set(lists.flatMap(({ titles }) => [...titles])).size;
+  return new Set([...shown, ...lists.flatMap(({ titles }) => [...titles])]).size;
 }
 
 /**
@@ -1834,8 +1836,8 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
       );
     /** The same request again, after an answer with titles, is answered from what is known. */
     const requests = () => searches().map((of) => of + upTo);
-    const before = jfox.lists.orderOf(searches()).length > 0 ? requests() : [];
-    const isAgain = (entry: LiveList) => before.some((of) => entry.searches.has(of));
+    const before = requests();
+    const isAgain = (entry: LiveList) => before.some((of) => entry.answered.has(of));
 
     /** Whom or what a value names, if the sources have told of it. */
     const kindOf = (value: string): EntityKind | null =>
@@ -1856,17 +1858,18 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
       let words = 0;
       return subjects().map((subject): Lookup => {
         const { kind, value, wanted } = subject;
+        const shown = (wanted && search.shown) || [];
         const pages = kind === null ? [] : kind === 'genre' ? genreLists(live, genrePages(jfox, value, live.language)) : pageLists(live, kind, pagesOf(kind, value), search.sort);
         if (kind !== null && wanted && pages.length) {
           // Whoever is wanted is on the pages. What answers have shown before those were known stays, and goes on where there is no page.
-          const shown = shownLists(live, kind, [...searchWords(jfox, kind, value), ...jfox.entities.namesOf(kind, value)], among);
+          const before = shownLists(live, kind, [...searchWords(jfox, kind, value), ...jfox.entities.namesOf(kind, value)], among);
           const paged = new Set(pages.filter((page) => !isEmpty(page)).map(({ source }) => source));
-          const lists = new Set([...pages, ...pages.flatMap((page) => instead(subject, page)), ...shown]);
-          return { ...subject, lists: [...lists], past: new Set(shown.filter(({ source }) => paged.has(source))) };
+          const lists = new Set([...pages, ...pages.flatMap((page) => instead(subject, page)), ...before]);
+          return { ...subject, lists: [...lists], past: new Set(before.filter(({ source }) => paged.has(source))), shown };
         }
         // To leave somebody out, what a search finds counts too.
         const found = ++words > MAX_LIVE_WORDS ? [] : wordLists(live, kind, kind === null ? [value] : searchWords(jfox, kind, value), among);
-        return { ...subject, lists: [...pages, ...found], past: new Set() };
+        return { ...subject, lists: [...pages, ...found], past: new Set(), shown };
       });
     };
 
@@ -1890,10 +1893,13 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
         .flatMap((lookup) => lookup.lists.filter((entry) => isDue(lookup, entry)).map((entry, place) => ({ source: entry.source, entry, lookup, place })))
         .sort((a, b) => Number(b.lookup.wanted) - Number(a.lookup.wanted) || a.entry.pages - b.entry.pages || a.place - b.place);
     const read = async ({ entry, lookup }: Reading, isOver: () => boolean): Promise<void> => {
-      const most = lookup.wanted ? Math.max(entry.pages ? MORE_PAGES : 1, Math.floor(upTo / SEARCH_LIVE_LIMIT)) : UNWANTED_PAGES;
+      const { wanted, shown } = lookup;
+      // What the list shows may have to be read again before anything new comes. When it is all that is asked for, there is no room for that.
+      const asFar = !shown.length ? Math.floor(upTo / SEARCH_LIVE_LIMIT) : shown.length < upTo ? Math.ceil(upTo / PAGE_SIZE) : 1;
+      const most = wanted ? Math.max(entry.pages ? MORE_PAGES : 1, asFar) : UNWANTED_PAGES;
       for (let pages = 0; pages < most; pages++) {
         // All of what is unwanted is left out, however much that is.
-        const goesOn = () => !isOver() && !entry.failed && entry.next !== null && (lookup.wanted ? found(lookup, entry) < targetCount : live.left() > SPARE_CALLS);
+        const goesOn = () => !isOver() && !entry.failed && entry.next !== null && (wanted ? found(lookup, entry) < targetCount : live.left() > SPARE_CALLS);
         if (pages > 0 && !goesOn()) break;
         await readOn(live, entry);
       }
@@ -1963,21 +1969,22 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     const nameHits = new Map<string, Set<string>>();
     const entityHits = new Map<string, Set<string>>();
     const strictFallback = new Set<string>();
-    for (const { kind, value, wanted, lists } of lookups) {
+    for (const { kind, value, wanted, lists, shown } of lookups) {
       const at = kind === null ? value : nameKey(kind, keyOf(kind, value));
+      const add = (into: Map<string, Set<string>>, ids: readonly string[]) => into.set(at, new Set([...(into.get(at) ?? []), ...ids]));
       for (const entry of lists) {
-        const into = kind === null ? hits : entry.word === undefined ? entityHits : nameHits;
-        into.set(at, new Set([...(into.get(at) ?? []), ...today(entry.titles)]));
+        add(kind === null ? hits : entry.word === undefined ? entityHits : nameHits, today(entry.titles));
         if (taxonomyCapable && kind === 'person' && wanted && entry.word !== undefined) strictFallback.add(at);
       }
+      if (shown.length) add(kind === null ? hits : entityHits, today(shown));
     }
     const mode: Fusion = search.sort === 'popular' ? 'consensus' : 'interleave';
     const wantedLookups = lookups.filter(({ wanted }) => wanted);
     // Everything wanted has one say in the order, however many lists it has.
     const order = fuse(wantedLookups.map(({ lists }) => today(titlesOf(lists, mode))), mode);
-    const places = (ids: readonly string[]) => new Map(ids.map((id, place) => [id, place]));
+    const places = (ids: readonly string[]) => new Map([...new Set(ids)].map((id, place) => [id, place]));
     const ranking: SearchRanking = {
-      shown: places(today(jfox.lists.orderOf(searches()))),
+      shown: places(today(search.shown ?? [])),
       liveRank: places(order),
       liveSortedNewest:
         search.sort === 'newest' &&
@@ -1989,10 +1996,9 @@ export function registerCatalogRoutes(app: FastifyInstance, hooks: ShellHooks, j
     const lists = lookups.flatMap((lookup) => lookup.lists);
     if (lists.some(({ defect }) => defect) || (lists.length && !result.total && !lists.some(({ pages }) => pages))) throw noAnswer(lists);
     if (limit > 0) {
-      jfox.lists.show(searches(), result.titles.map(({ id }) => id));
       for (const entry of lists) {
         entry.shown = true;
-        for (const of of requests()) entry.searches.add(of);
+        if (result.titles.length) for (const of of requests()) entry.answered.add(of);
       }
     }
     const open = wantedLookups.flatMap((lookup) => (found(lookup) < MAX_LIVE_TARGET ? lookup.lists.filter((entry) => entry.next !== null && !lookup.past.has(entry)) : []));

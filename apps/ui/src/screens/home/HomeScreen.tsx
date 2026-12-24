@@ -25,7 +25,7 @@ import { useStable } from '../../lib/hooks';
 import { useKept } from '../../lib/kept';
 import { Link } from '../../lib/navigation';
 import { href } from '../../lib/routes';
-import { sourceGap, wayToPlay } from '../../lib/sourceState';
+import { sameSources, sourceGap, sourceSet, wayToPlay } from '../../lib/sourceState';
 import { useContentKind } from '../../shell/CatalogContext';
 import { Page } from '../../shell/Page';
 import { useUserState, useUserStore } from '../../state/UserStoreContext';
@@ -153,12 +153,11 @@ export default function HomeScreen() {
    * feed is read again whenever a source is checked, and must not take the
    * list the viewer is looking at back to its first page.
    */
-  const sourcesOn = sources.status === 'ready' ? enabledVideoSources.map((source) => source.id).join(' ') : null;
-  const sameSources = (then: string | null) => then === null || sourcesOn === null || then === sourcesOn;
+  const sourcesOn = sources.status === 'ready' ? sourceSet(enabledVideoSources) : null;
   const [keptLatest, setLatestPages] = useKept(`home.latest.${kind}`, () => FIRST_PAGE);
-  const latestPages = sameSources(keptLatest.sources) ? keptLatest : FIRST_PAGE;
+  const latestPages = sameSources(keptLatest.sources, sourcesOn) ? keptLatest : FIRST_PAGE;
   const [keptShelfPages, setShelfPages] = useKept(`home.pages.${shelvesShown.of}`, () => NO_SHELF_PAGES);
-  const shelfPages = sameSources(keptShelfPages.sources) ? keptShelfPages.pages : NO_SHELF_PAGES.pages;
+  const shelfPages = sameSources(keptShelfPages.sources, sourcesOn) ? keptShelfPages.pages : NO_SHELF_PAGES.pages;
   const { hidden } = state;
 
   const {
@@ -224,13 +223,14 @@ export default function HomeScreen() {
       setShelfPages((kept) =>
         kept.sources === from ? { sources: from, pages: { ...kept.pages, [shelf.id]: next } } : kept,
       );
-    setShelfPages({ sources: from, pages: { ...shelfPages, [shelf.id]: { ...page, loading: true, error: false } } });
+    const reading: ShelfPage = { titles: items, cursor: page.cursor, loading: true, error: false };
+    setShelfPages({ sources: from, pages: { ...shelfPages, [shelf.id]: reading } });
     moreTitles(page.cursor, items).then(
       ({ items: added, cursor }) => {
         grown.current = added.length > 0 ? { shelf: shelf.id, from: items.length } : null;
-        update({ extra: [...page.extra, ...added], cursor, loading: false, error: false });
+        update({ titles: [...items, ...added], cursor, loading: false, error: false });
       },
-      () => update({ ...page, loading: false, error: true }),
+      () => update({ ...reading, loading: false, error: true }),
     );
   };
   // The first new card takes the place at the start of the shelf.

@@ -21,6 +21,7 @@ export const MAX_TOKENS = 32;
 /** Words and names one request searches the sources for. */
 export const MAX_LIVE_WORDS = 8;
 export const MAX_RESULTS = 2000;
+const MAX_ID = 512;
 const KINDS: readonly ContentKind[] = ['live-action', 'animation'];
 
 const HIGH_DIALOGUE = 0.2;
@@ -72,7 +73,7 @@ export interface EntityMatchContext {
 
 /** Per-query upstream ordering hints derived from live source answers. */
 export interface SearchRanking {
-  /** Where earlier answers to the same search have shown a title. An order that comes from the sources goes on from there: what is on the screen stays where it is. */
+  /** What the list shows already: title id → its place, which it keeps in every order. What is new comes after it. */
   readonly shown?: ReadonlyMap<string, number>;
   /** Combined upstream rank (0 = best) from live word/category calls for this query. */
   readonly liveRank?: ReadonlyMap<string, number>;
@@ -123,12 +124,15 @@ export function readQuery(input: unknown): TitleQuery {
   if (given.sort !== undefined && !['relevance', 'popular', 'newest', 'longest', 'shortest', 'dialogue'].includes(String(given.sort))) throw badRequest('unknown sort');
   if (given.limit !== undefined && (!Number.isInteger(given.limit) || Number(given.limit) < 0 || Number(given.limit) > MAX_RESULTS)) throw badRequest('limit must be 0 to ' + MAX_RESULTS);
   if (given.offset !== undefined && (!Number.isInteger(given.offset) || Number(given.offset) < 0)) throw badRequest('offset must be a non-negative integer');
+  const isId = (id: unknown) => typeof id === 'string' && id.length >= 1 && id.length <= MAX_ID;
+  if (given.shown !== undefined && (!Array.isArray(given.shown) || given.shown.length > MAX_RESULTS || !given.shown.every(isId))) throw badRequest('shown must hold at most ' + MAX_RESULTS + ' ids');
   return {
     tokens,
     ...(given.kind !== undefined ? { kind: given.kind as ContentKind } : {}),
     ...(given.sort !== undefined ? { sort: given.sort as TitleQuery['sort'] } : {}),
     ...(given.limit !== undefined ? { limit: Number(given.limit) } : {}),
     ...(given.offset !== undefined ? { offset: Number(given.offset) } : {}),
+    ...(given.shown !== undefined ? { shown: given.shown as string[] } : {}),
   };
 }
 
@@ -346,10 +350,6 @@ export function searchIndex(
   const check = matcher(all, hits, canonical, ranking?.entity);
   let found = pool.filter((title) => query.tokens.every((token) => check.holds(title, token)));
   const liveRank = ranking?.liveRank;
-  const byShown = (a: Indexed, b: Indexed) => {
-    const [first, second] = [ranking?.shown?.get(a.id) ?? Infinity, ranking?.shown?.get(b.id) ?? Infinity];
-    return first === second ? 0 : first - second;
-  };
   const byLiveRank = (a: Indexed, b: Indexed) => {
     const aLive = liveRank?.get(a.id);
     const bLive = liveRank?.get(b.id);
@@ -376,7 +376,6 @@ export function searchIndex(
   } else if (query.sort === 'popular') {
     found = [...found].sort(
       (a, b) =>
-        byShown(a, b) ||
         byLiveRank(a, b) ||
         (a.hotRank ?? Infinity) - (b.hotRank ?? Infinity) ||
         sourceCountOf(b) - sourceCountOf(a) ||
@@ -391,11 +390,16 @@ export function searchIndex(
         return [title.id, relevance(title, query.tokens) + liveBonus];
       }),
     );
-    found = [...found].sort((a, b) => byShown(a, b) || (score.get(b.id) ?? 0) - (score.get(a.id) ?? 0) || sourceCountOf(b) - sourceCountOf(a) || newest(a, b));
+    found = [...found].sort((a, b) => (score.get(b.id) ?? 0) - (score.get(a.id) ?? 0) || sourceCountOf(b) - sourceCountOf(a) || newest(a, b));
   } else if (ranking?.liveSortedNewest && liveRank && liveRank.size > 0) {
-    found = [...found].sort((a, b) => byShown(a, b) || byLiveRank(a, b) || newest(a, b));
+    found = [...found].sort((a, b) => byLiveRank(a, b) || newest(a, b));
   } else {
     found = [...found].sort(newest);
+  }
+  const { shown } = ranking ?? {};
+  if (shown?.size) {
+    const placeOf = ({ id }: Indexed) => shown.get(id) ?? shown.size;
+    found = [...found].sort((a, b) => placeOf(a) - placeOf(b));
   }
   const offset = query.offset ?? 0;
   const limit = query.limit ?? MAX_RESULTS;

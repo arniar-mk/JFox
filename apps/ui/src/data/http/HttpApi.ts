@@ -105,7 +105,7 @@ const NAMES_WAIT_MS = 2000;
 const SUMMARIES_PER_REQUEST = 2000;
 /** A title id, in a path or in R5: 1 to 512 characters. Any other is unknown by definition. */
 const MAX_ID = 512;
-/** R7: at most 32 tokens, string values of at most 256 characters, at most 2000 results. */
+/** R7: at most 32 tokens, string values of at most 256 characters, at most 2000 results, and as many shown already. */
 const MAX_TOKENS = 32;
 const MAX_VALUE = 256;
 const MAX_RESULTS = 2000;
@@ -231,8 +231,8 @@ function clip(value: string): string {
 
 /**
  * A query R7 takes: the first 32 tokens, their words cut to 256 characters
- * (a long pasted text read as one keyword), at most 2000 results. Within
- * the limits it is sent as it is.
+ * (a long pasted text read as one keyword), at most 2000 results and the
+ * first 2000 of those shown already. Within the limits it is sent as it is.
  */
 function fitQuery(query: TitleQuery): TitleQuery {
   const tokens = query.tokens.slice(0, MAX_TOKENS).map((token): FilterToken => {
@@ -240,7 +240,12 @@ function fitQuery(query: TitleQuery): TitleQuery {
     if (fitted.type === 'code' && fitted.variant !== undefined) fitted = { ...fitted, variant: clip(fitted.variant) };
     return fitted;
   });
-  return { ...query, tokens, ...(query.limit !== undefined ? { limit: Math.min(query.limit, MAX_RESULTS) } : {}) };
+  return {
+    ...query,
+    tokens,
+    ...(query.limit !== undefined ? { limit: Math.min(query.limit, MAX_RESULTS) } : {}),
+    ...(query.shown !== undefined ? { shown: query.shown.filter(askable).slice(0, MAX_RESULTS) } : {}),
+  };
 }
 
 function asPhoneAccess(value: unknown): PhoneAccess {

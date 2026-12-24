@@ -90,17 +90,33 @@ describe('home layout', () => {
     expect(layout.curated.map((s) => s.items.length)).toEqual([5, 0]);
     expect(layout.curated[1]?.page.cursor).toBe('next');
     const next = homeLayout(feed, shelves, null, {
-      paged: { ...firstPage(paged), cursor: undefined, extra: [title('JFX-231'), title('JFX-117')] },
+      paged: { ...firstPage(paged), cursor: undefined, titles: [title('JFX-117')] },
     });
     expect(next.curated[1]?.items.map((t) => t.id)).toEqual(['JFX-117']);
   });
 
-  it('keeps what was added to a shelf when the shelves are read again', () => {
-    const shelf = { ...category('paged', latest.slice(0, 4)), nextCursor: 'first' };
-    const paging = { paged: { ...firstPage(shelf), cursor: 'second', extra: [title('JFX-117')] } };
-    const again = { ...empty, shelves: [{ ...shelf, nextCursor: 'another' }] };
-    const [curated] = homeLayout({ ...feed, latest: [] }, again, null, paging).curated;
-    expect(curated?.items.map((t) => t.id)).toContain('JFX-117');
-    expect(curated?.page.cursor).toBe('second');
+  it('leaves a shelf as it is once more of it was loaded, whatever comes first when the shelves are read again', () => {
+    const [a, b, c, d, e, f] = latest as [TitleSummary, ...TitleSummary[]];
+    const above = category('above', [a!]);
+    const shelf = { ...category('paged', [b!, c!, d!, e!]), nextCursor: 'first' };
+    const titles = [b!, c!, d!, e!, title('JFX-117')];
+    const paging = { paged: { ...firstPage(shelf), cursor: 'second', titles } };
+    // New at the front of both: one the shelf shows further down, and one that is nowhere yet.
+    const again = {
+      ...empty,
+      todayHot: [d!],
+      shelves: [
+        { ...above, titles: [title('JFX-117'), a!, b!] },
+        { ...shelf, titles: [f!, b!, c!], nextCursor: 'another' },
+      ],
+    };
+    const layout = homeLayout({ ...feed, latest: [] }, again, null, paging);
+    expect(layout.curated.map(({ items }) => items.map((t) => t.id))).toEqual([titles.map((t) => t.id)]);
+    expect(layout.curated[0]?.page.cursor).toBe('second');
+    // The others have what it does not show.
+    expect(layout.discovery).toEqual([a]);
+    // What the user hides leaves it all the same.
+    const [hidden] = homeLayout({ ...feed, latest: [] }, again, null, paging, [c!.id]).curated;
+    expect(hidden?.items).toEqual([b, d, e, title('JFX-117')]);
   });
 });

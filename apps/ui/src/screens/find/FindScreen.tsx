@@ -7,13 +7,12 @@ import { Tabs } from '../../components/Tabs';
 import { Token } from '../../components/Token';
 import { useSetFollowing } from '../../components/useSetFollowing';
 import { useApi, useWatched } from '../../data/ApiContext';
-import type { ContentKind, FilterToken, SearchFacets, TitleSearchResult } from '../../data/types';
+import type { ContentKind, FilterToken, SearchFacets } from '../../data/types';
 import { Icon } from '../../design/icons';
 import { t, tKind } from '../../i18n';
 import { countText, describeToken, followText } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { useAsync, useStable, type AsyncState } from '../../lib/hooks';
-import { useKept } from '../../lib/kept';
 import { navigate, useRoute } from '../../lib/navigation';
 import { useCapabilities, useContentKind } from '../../shell/CatalogContext';
 import { Page } from '../../shell/Page';
@@ -54,10 +53,8 @@ import {
 } from './request';
 import { TitleResults } from './TitleResults';
 import { useAnySubtitles } from './useAnySubtitles';
+import { useTitleSearch } from './useTitleSearch';
 import { valueChoices } from './values';
-
-/** Titles asked for at a time. */
-const PAGE_SIZE = 48;
 
 const EMPTY_FACETS: SearchFacets = { categories: [], studios: [], people: [], series: [], directors: [], years: [] };
 const NEGATABLE_TYPES: ReadonlySet<FilterToken['type']> = new Set([
@@ -166,32 +163,8 @@ export default function FindScreen() {
   // While the sentence is being read, the order most requests end up with (no words to rank by).
   const sort = tokens === null ? (chosenSort ?? 'popular') : sortInEffect(chosenSort, tokens, library);
 
-  /* Titles that match every token. */
-  const searchKey = JSON.stringify([tokens, kind, sort]);
-  // Back finds as many of them as were shown, at once: the sources take a while to answer again.
-  const [pages, setPages] = useKept(`find.pages.${searchKey}`, () => 1);
-  const [titlesLeft, keepTitles] = useKept<TitleSearchResult | null>(`find.titles.${searchKey}`, () => null);
-  const titleSearch = useAsync(async () => {
-    const { tokens } = asked;
-    if (tokens === null) return null;
-    return { of: searchKey, result: await api.searchTitles({ tokens, kind, sort, limit: pages * PAGE_SIZE }) };
-  }, [api, asked, kind, sort, pages, searchKey]);
-  const found = titleSearch.data;
-  useEffect(() => {
-    if (found?.of === searchKey && found.result.titles.length > 0) keepTitles(found.result);
-  }, [found, keepTitles, searchKey]);
-  const titles = useMemo((): AsyncState<TitleSearchResult> => {
-    const shown = found?.of === searchKey ? found.result : titlesLeft;
-    if (shown) {
-      const refreshing = titleSearch.status === 'loading' || titleSearch.refreshing;
-      return { status: 'ready', data: shown, error: undefined, refreshing };
-    }
-    if (titleSearch.status === 'error') return titleSearch;
-    // The last search's, until this one is answered.
-    return found ? { status: 'ready', data: found.result, error: undefined, refreshing: true } : LOADING;
-  }, [found, searchKey, titleSearch, titlesLeft]);
-  const moreFailed = titleSearch.status === 'error' || (titles.status === 'ready' && titles.data.unanswered === true);
-  const loadingMore = titles.refreshing && titles.data.titles.length < pages * PAGE_SIZE;
+  const titleSearch = useTitleSearch(asked, kind, sort);
+  const { titles } = titleSearch;
 
   /* Lines of dialogue that contain its words, in the titles the rest of it allows. */
   const lineSearch = useAsync<Lines | null | undefined>(async () => {
@@ -219,7 +192,7 @@ export default function FindScreen() {
       : null;
 
   /* Nothing matches all of them: how many titles match all but one, for each one. */
-  const stuck = known.length > 1 && found?.of === searchKey && found.result.total === 0;
+  const stuck = known.length > 1 && titleSearch.answered && titleTotal === 0;
   const without = useAsync(async () => {
     const { tokens } = asked;
     if (!stuck || tokens === null) return undefined;
@@ -293,12 +266,6 @@ export default function FindScreen() {
       </Page>
     );
   }
-
-  const handleMore = () => {
-    if (titleSearch.status === 'error') titleSearch.reload();
-    // While nothing is found, twice as far each time: what is looked for is rare.
-    else if (!loadingMore) setPages((shown) => (titleTotal === 0 ? shown * 2 : shown + 1));
-  };
 
   const orders = sortsFor(known, library);
   const chips = filterChips(known);
@@ -471,9 +438,9 @@ export default function FindScreen() {
             onRetry={titleSearch.reload}
             tokens={known}
             fact={resultFact(sort, known)}
-            onMore={handleMore}
-            loadingMore={loadingMore}
-            moreFailed={moreFailed}
+            onMore={titleSearch.loadMore}
+            loadingMore={titleSearch.loadingMore}
+            moreFailed={titleSearch.moreFailed}
             drop={drop && { label: clipLabel(describeToken(known[drop.index]!, wording)), ...drop }}
             lineCount={lineTotal ?? 0}
             onRemove={dropToken}

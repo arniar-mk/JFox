@@ -78,18 +78,16 @@ describe('per-session state', () => {
 });
 
 describe('lists of the sources, candidates and inspections', () => {
-  test('a list that is opened drops those older than their 10 minutes, and an order what was shown before', () => {
+  test('a list that is opened drops those older than their 10 minutes', () => {
     let now = 1_000_000;
     const lists = new LiveLists(() => now);
     const open = (id) => lists.open(id, { source: 's', word: id, page: async () => ({ items: [], next: null }) });
     const old = open('old');
-    lists.show(['old'], ['JFX-101']);
     now += WORD_TTL_MS / 2;
     open('younger');
     assert.equal(open('old'), old);
     now += WORD_TTL_MS / 2;
     assert.equal(lists.known('old'), undefined);
-    assert.deepEqual(lists.orderOf(['old']), []);
     open('new');
     assert.equal(lists.size, 2);
   });

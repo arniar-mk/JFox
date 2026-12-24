@@ -14,6 +14,7 @@ import type {
   SourcePermission,
   Stream,
   TitleDetail,
+  TitleQuery,
   TitleSummary,
   UserSignals,
 } from '../types';
@@ -422,6 +423,35 @@ export function conformanceCases(): readonly ConformanceCase[] {
           [title.id],
           'ids no title can have are unknown',
         );
+      },
+    },
+    {
+      id: 'C26',
+      name: 'a list that grows: what it shows stays at its place, in every order',
+      async run({ api, playable }, check: Check) {
+        const title = need(check, shared.title, 'the playable title');
+        for (const sort of ['popular', 'relevance', 'newest', 'longest', 'shortest', 'dialogue'] as const) {
+          const ids = async (more: Partial<TitleQuery> = {}) =>
+            (await api.searchTitles({ tokens: [], kind: kind(check), sort, ...more })).titles.map((t) => t.id);
+          // A first look may bring in titles that were not known.
+          await ids();
+          const all = await ids();
+          // The last three, the last one first: nothing the order would give.
+          const shown = [...all].reverse().slice(0, 3);
+          const grown = [...shown, ...all.filter((id) => !shown.includes(id))];
+          check.equal(
+            await ids({ shown: [...shown, 'no-such-title'] }),
+            grown,
+            `${sort}: the new ones come after them`,
+          );
+          check.equal(await ids({ shown, limit: 4 }), grown.slice(0, 4), `${sort}: the limit counts them`);
+        }
+        const without = await api.searchTitles({
+          tokens: [{ type: 'code', value: playable.typed, negated: true }],
+          kind: kind(check),
+          shown: [title.id],
+        });
+        check.ok(!without.titles.some((t) => t.id === title.id), 'what does not match goes, shown or not');
       },
     },
     {

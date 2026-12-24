@@ -257,13 +257,19 @@ describe('requests', () => {
     // Values of at most 256 characters (a pair of surrogates is never cut in two), 32 tokens, 2000 results.
     const pasted = `${'あ'.repeat(255)}😀${'い'.repeat(44)}`;
     const many = Array.from({ length: 40 }, (_, i) => ({ type: 'keyword', value: `w${i}` }) as const);
-    await api.searchTitles({ tokens: [{ type: 'keyword', value: pasted }, ...many], limit: 2016, offset: 48 });
+    const shown = Array.from({ length: 2016 }, (_, i) => `MOCK-${i}`);
+    await api.searchTitles({
+      tokens: [{ type: 'keyword', value: pasted }, ...many],
+      limit: 2016,
+      offset: 48,
+      shown: [long, ...shown],
+    });
     const sent = asked.shift()!;
     expect(sent.tokens).toHaveLength(32);
     expect(sent.tokens?.[0]?.value).toBe('あ'.repeat(255));
     expect(sent.tokens?.[1]?.value).toBe('w0');
     expect(sent.limit).toBe(2000);
-    expect(sent).toMatchObject({ offset: 48 });
+    expect(sent).toMatchObject({ offset: 48, shown: shown.slice(0, 2000) });
     await api.searchTitles({ tokens: [{ type: 'code', value: 'MOCK-101', variant: 'x'.repeat(300) }] });
     expect(asked.shift()?.tokens).toEqual([{ type: 'code', value: 'MOCK-101', variant: 'x'.repeat(256) }]);
     // Within the limits a query goes as it is.
@@ -271,6 +277,7 @@ describe('requests', () => {
       tokens: [{ type: 'person', value: '試験 花子', negated: true }],
       limit: 48,
       sort: 'newest',
+      shown: ['MOCK-101'],
     } as const;
     await api.searchTitles(query);
     expect(asked.shift()).toEqual(query);

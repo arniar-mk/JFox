@@ -67,6 +67,7 @@ export interface TitleQuery {
     readonly sort?: 'relevance' | 'popular' | 'newest' | 'longest' | 'shortest' | 'dialogue';
     readonly limit?: number;
     readonly offset?: number;
+    readonly shown?: readonly string[];
 }
 export interface TitleSearchResult {
     readonly titles: readonly TitleSummary[];

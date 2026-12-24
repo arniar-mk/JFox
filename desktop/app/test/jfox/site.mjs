@@ -33,6 +33,7 @@ export async function startSite({ mock, now, translated = [] }) {
     genres: {}, // source, or 'source language' → its pages of genres: [address, label]
     details: {}, // 'source work' → what the details of a film say beyond its place in a list
     titles: {}, // film → its name
+    facts: {}, // film → what a list says of it beyond its name
     fails: {}, // 'source address' or 'source word' → the code of the error instead of an answer
     cuts: {}, // the same → the code of the error after half of a page
     holds: {}, // the same, or 'source genres' → a promise the answer waits for
@@ -58,7 +59,7 @@ export async function startSite({ mock, now, translated = [] }) {
 
   const answer = (statusCode, json) => ({ statusCode, payload: JSON.stringify(json) });
   const failure = (statusCode, code) => answer(statusCode, { error: { code, causeCategory: 'source', message: code } });
-  const item = (source, n) => ({ source, workId: 'w' + n, workCode: 'JFX-' + n, title: site.titles[n] ?? 'Film ' + n, mediaKind: 'video' });
+  const item = (source, n) => ({ source, workId: 'w' + n, workCode: 'JFX-' + n, title: site.titles[n] ?? 'Film ' + n, mediaKind: 'video', ...site.facts[n] });
 
   /** A page of `items`. As upstream has it, a cursor goes on with the request it was given for and with no other. */
   function paged({ cursor, limit, ...rest }, items) {

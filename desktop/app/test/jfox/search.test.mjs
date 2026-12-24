@@ -34,13 +34,10 @@ const people = { keyOf: NAMES.key, namesOf: NAMES.names };
 
 describe('reading a SearchRequest', () => {
   test('a valid query passes; shapes, lengths, limits and kinds are checked', () => {
-    assert.deepEqual(readQuery({ tokens: [{ type: 'code', value: 'mock101', negated: true }], kind: 'live-action', sort: 'relevance', limit: 0, offset: 3 }), {
-      tokens: [{ type: 'code', value: 'mock101', negated: true }],
-      kind: 'live-action',
-      sort: 'relevance',
-      limit: 0,
-      offset: 3,
-    });
+    const valid = { tokens: [{ type: 'code', value: 'mock101', negated: true }], kind: 'live-action', sort: 'relevance', limit: 0, offset: 3, shown: ['MOCK-101', '~vid~eA'] };
+    assert.deepEqual(readQuery({ ...valid, unknown: 1 }), valid);
+    const ids = (count) => Array.from({ length: count }, (_, n) => 'MOCK-' + n);
+    assert.equal(readQuery({ tokens: [], shown: ids(2000) }).shown.length, 2000);
     const bad = [
       null,
       { tokens: 'x' },
@@ -56,6 +53,11 @@ describe('reading a SearchRequest', () => {
       { tokens: [], offset: -1 },
       { tokens: [], sort: 'random' },
       { tokens: [], kind: 'comic' },
+      { tokens: [], shown: 'MOCK-101' },
+      { tokens: [], shown: [101] },
+      { tokens: [], shown: [''] },
+      { tokens: [], shown: ['x'.repeat(513)] },
+      { tokens: [], shown: ids(2001) },
     ];
     for (const query of bad) assert.throws(() => readQuery(query), { code: 'BAD_REQUEST', statusCode: 400 }, JSON.stringify(query));
   });
@@ -237,6 +239,20 @@ describe('order and paging (steps 4 and 5)', () => {
     const pages = [0, 2, 4].map((offset) => found({ offset, limit: 2 }));
     assert.deepEqual(pages.flat(), found({}));
     assert.equal(run({ offset: 2, limit: 2 }).total, 5);
+  });
+
+  test('what a list shows already stays at its place in every order, as far as it matches; what is new comes after it, in the order asked for', () => {
+    const shown = ['~vid~eA', 'MOCK-101'];
+    const grown = (query) => {
+      const places = new Map([...shown, 'MOCK-999'].map((id, place) => [id, place]));
+      const { titles, total } = searchIndex(INDEX, { tokens: [], ...query }, new Map(), canonical, { shown: places });
+      return [titles.map(({ id }) => id), total];
+    };
+    for (const sort of [undefined, 'relevance', 'popular', 'newest', 'longest', 'shortest', 'dialogue']) {
+      assert.deepEqual(grown({ sort }), [[...shown, ...found({ sort }).filter((id) => !shown.includes(id))], INDEX.length], sort);
+    }
+    assert.deepEqual(grown({ limit: 3 }), [[...shown, 'MOCK-102'], INDEX.length], 'the limit counts them');
+    assert.deepEqual(grown({ tokens: [{ type: 'releasedFrom', year: 2026 }] }), [['MOCK-101', 'MOCK-102'], 2]);
   });
 
   test('readQuery accepts popular, longest and shortest sorts', () => {

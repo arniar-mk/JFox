@@ -211,32 +211,84 @@ test('a genre with two pages at one source has the films of both in every langua
   for (const [language, name] of [['zh-CN', '泳装'], ['en', 'Swimsuit']]) same((await search([genre(name)], 48, { language })).ids, codes(films(101, 135)), language);
 });
 
-describe('what a list has shown stays in it, at its place', () => {
+describe('what a list has shown stays in it, at its place, and what is new comes after it', () => {
+  const ORDERS = ['popular', 'relevance', 'newest', 'longest', 'shortest'];
+  const MINUTE = 60_000;
+  /** A list as 显示更多 takes it on: it says what it shows, and has as many as were asked for. `between`: what happens before each further request. */
+  const grow = async (tokens, sort, limits, between = () => {}) => {
+    let shown = [];
+    for (const limit of limits) {
+      if (shown.length) between();
+      const { ids } = await search(tokens, limit, { sort, shown });
+      const which = [tokens[0].type, sort, limit].join(' ');
+      assert.deepEqual(ids.slice(0, shown.length), shown, which);
+      if (shown.length) assert.equal(ids.length, limit, which);
+      shown = ids;
+    }
+    return shown;
+  };
+
   test('when the page of somebody becomes known after the names were searched for', async () => {
     site.finds = { 系列三: { a: films(101, 160), b: films(151, 200) } };
     for (const n of films(101, 200)) site.titles[n] = '系列三 第' + n + '集';
-    let before = await search([series('系列三')]);
-    before = await search([series('系列三')], 144);
+    const { ids: shown } = await search([series('系列三')]);
+    const before = await search([series('系列三')], 144, { shown });
     assert.deepEqual([before.total, before.hasMore], [100, false]);
     // One of them is opened.
     page('series', 'a', '/series/3', '系列三', 'Series Three');
     site.pages = { 'a /series/3': films(140, 210) };
-    const after = await search([series('系列三')], 144);
+    const after = await search([series('系列三')], 144, { shown: before.ids });
     assert.deepEqual(after.ids.slice(0, 100), before.ids);
-    same((await search([series('Series Three')], 192)).ids, codes(films(101, 210)));
+    same((await search([series('Series Three')], 192, { shown: after.ids })).ids, codes(films(101, 210)));
   });
 
-  test('when more is loaded, in the orders that follow the sources', async () => {
+  test('when more is loaded: in every order, at once or after what was read is forgotten, with new films at the top of the sources by then', async () => {
+    const [a, b] = [films(501, 660), films(1501, 1660)];
+    // Neither their dates nor their lengths are in the order the sources have them in.
+    for (const n of [...films(101, 660), ...films(1101, 1660)]) {
+      site.facts[n] = { releaseDate: new Date(Date.UTC(2025, 11, 28 - ((n * 7919) % 1500))).toISOString().slice(0, 10), durationSeconds: 60 * (60 + ((n * 37) % 120)) };
+    }
     herPages();
-    site.pages['b /models/17'] = films(150, 199);
-    for (const sort of ['popular', 'relevance', 'newest']) {
-      let shown = [];
-      for (const limit of [48, 96, 144]) {
-        const { ids } = await search([person('山田花子')], limit, { sort });
-        assert.deepEqual(ids.slice(0, shown.length), shown, sort + ' ' + limit);
-        shown = ids;
+    site.genres = { a: [['/genres/1', '剧情']], b: [['/tags/drama', '剧情']] };
+    site.pages = { 'a /actresses/hanako': a, 'b /models/17': b, 'a /genres/1': a, 'b /tags/drama': b };
+    site.finds = { 海边: { a, b } };
+    const later = () => {
+      now += 11 * MINUTE;
+      for (const list of [a, b]) list.unshift(...films(list[0] - 6, list[0] - 1));
+    };
+    for (const token of [person('山田花子'), genre('剧情'), keyword('海边')]) {
+      for (const sort of ORDERS) {
+        later();
+        await grow([token], sort, [48, 96, 144]);
+        later();
+        await grow([token], sort, [48, 96, 144], later);
       }
-      same(shown, codes(films(101, 200)));
+    }
+    // Opened anew it says nothing of that, and has the order of the sources.
+    later();
+    const [first, second] = (await search([keyword('海边')], 48, { sort: 'popular' })).ids;
+    same([first, second], codes([a[0], b[0]]));
+  });
+
+  test('when what was read of one source is forgotten before what was read of the other', async () => {
+    herPages();
+    site.pages = { 'a /actresses/hanako': films(101, 170), 'b /models/17': films(301, 500) };
+    // The one at a is read to its end by the second request, the one at b goes on.
+    const shown = await grow([person('山田花子')], 'popular', [48, 96, 144, 192, 240, 270], () => (now += 6 * MINUTE));
+    same(shown, codes([...films(101, 170), ...films(301, 500)]));
+  });
+
+  test('when all of it has to be read again first', async () => {
+    page('person', 'a', '/actresses/hanako', '山田花子');
+    site.genres = { a: [['/genres/1', '剧情']] };
+    site.pages = { 'a /actresses/hanako': films(101, 700), 'a /genres/1': films(101, 700) };
+    site.finds = { 海边: { a: films(101, 700) } };
+    for (const token of [person('山田花子'), genre('剧情'), keyword('海边')]) {
+      const shown = await grow([token], 'popular', [48, 96, 144, 192, 240, 288], () => (now += 11 * MINUTE));
+      // Back to it, after another while: it is as it was left, and each source is asked for one page.
+      now += 11 * MINUTE;
+      assert.deepEqual((await search([token], 288, { sort: 'popular', shown })).ids, shown);
+      assert.ok(asked.length <= 3, asked.join(', '));
     }
   });
 });

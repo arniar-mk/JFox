@@ -197,6 +197,12 @@ export function createSearchMock(
         const score = new Map(found.map((record) => [record.id, relevance(record, query.tokens)]));
         found = [...found].sort((a, b) => score.get(b.id)! - score.get(a.id)! || newest(a, b));
       }
+      // What the list shows already stays at its place.
+      if (query.shown) {
+        const places = new Map(unique(query.shown).map((id, place) => [id, place]));
+        const placeOf = ({ id }: TitleRecord) => places.get(id) ?? places.size;
+        found = [...found].sort((a, b) => placeOf(a) - placeOf(b));
+      }
       const offset = Math.max(0, query.offset ?? 0);
       const limit = query.limit ?? found.length;
       // A source that fails at a further page leaves what was there.

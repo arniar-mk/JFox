@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Source } from '../data/types';
-import { plays, sourceGap, wayToPlay } from './sourceState';
+import { plays, sameSources, sourceGap, sourceSet, wayToPlay } from './sourceState';
 
 const source = (id: string, more: Partial<Source> = {}): Source => ({
   id,
@@ -21,6 +21,16 @@ const off = source('off', { enabled: false });
 const meta = source('meta', { role: 'metadata', provides: ['cast'] });
 const unsupported = source('browser', { health: 'error', problem: 'unsupported' });
 const waiting = source('waiting', { health: 'needs-verification' });
+
+describe('which sources are on', () => {
+  it('tells a list of other sources, and not of one that was checked or is not known yet', () => {
+    const now = sourceSet([video, off, meta]);
+    expect(sameSources(now, sourceSet([{ ...video, health: 'error' }, meta]))).toBe(true);
+    expect(sameSources(now, sourceSet([video, { ...off, enabled: true }, meta]))).toBe(false);
+    expect(sameSources(now, sourceSet([]))).toBe(false);
+    expect([sameSources(null, now), sameSources(now, null)]).toEqual([true, true]);
+  });
+});
 
 describe('which sources play', () => {
   it('is a video source that is on and that this build can load', () => {
