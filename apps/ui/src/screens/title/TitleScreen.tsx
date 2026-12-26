@@ -29,7 +29,7 @@ import { Stills } from './Stills';
 import { StreamPicker } from './StreamPicker';
 import { SubtitleInfo } from './SubtitleInfo';
 import { TitleNotFound } from './TitleNotFound';
-import { BackButton, TitleHeader, TitleHeaderSkeleton } from './TitleHeader';
+import { TitleHeader, TitleHeaderSkeleton } from './TitleHeader';
 import styles from './TitleScreen.module.css';
 import { useSimilar } from './useSimilar';
 
@@ -71,7 +71,6 @@ export default function TitleScreen() {
     // Not known yet, and the sources that could tell want their human check: that is seen to on Sources.
     return (
       <Page>
-        <BackButton />
         <EmptyState
           icon="sources"
           title={t('title.streams.verify')}
@@ -87,7 +86,6 @@ export default function TitleScreen() {
   if (title.status === 'error') {
     return (
       <Page>
-        <BackButton />
         <EmptyState
           icon="warning"
           title={t('state.error')}
@@ -103,7 +101,6 @@ export default function TitleScreen() {
   if (title.data === null) {
     return (
       <Page>
-        <BackButton />
         <TitleNotFound id={id} />
       </Page>
     );

@@ -71,3 +71,43 @@ it('never draws a screen for the route of the next one', async () => {
   await hashChanged();
   expect(seen).toEqual(['play']);
 });
+
+it('has a way back from every page but the one the app opened on, if that is Home', async () => {
+  let back: boolean | null = null;
+  const openOn = async (hash: string) => {
+    vi.resetModules();
+    listeners.clear();
+    location.hash = hash;
+    history.state = null;
+    const { useCanGoBack } = await import('./navigation');
+    const Bar = () => {
+      back = useCanGoBack();
+      return null;
+    };
+    await act(async () => root().render(createElement(Bar)));
+    // What opening the app leaves for a moment later.
+    await new Promise((done) => setTimeout(done));
+  };
+  /** The browser shows another entry; a link's is a new one, which knows nothing yet. */
+  const show = async (hash: string, state: unknown = null) => {
+    location.hash = hash;
+    history.state = state;
+    await hashChanged();
+  };
+
+  await openOn('#/');
+  expect(back).toBe(false);
+  const first = history.state;
+  await show('#/title/JFX-204');
+  expect(back).toBe(true);
+  const title = history.state;
+  // Home again, by its name in the sidebar: one step further, not the first one.
+  await show('#/');
+  expect(back).toBe(true);
+  await show('#/title/JFX-204', title);
+  await show('#/', first);
+  expect(back).toBe(false);
+  // Opened on a title, from a link: Home is behind it.
+  await openOn('#/title/JFX-204');
+  expect(back).toBe(true);
+});

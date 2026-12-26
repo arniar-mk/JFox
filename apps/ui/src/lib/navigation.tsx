@@ -74,6 +74,7 @@ function readState(): { depth?: number; key?: string; layer: number } {
 
 const layers = new Layers({
   above: () => readState().layer,
+  earlier: () => (readState().depth ?? depth) > 0,
   push() {
     const layer = readState().layer + 1;
     try {
@@ -149,16 +150,20 @@ if (typeof window !== 'undefined') {
   // The app puts pages back itself, once their content is there; the browser would do it too early.
   if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
   arrive();
-  window.addEventListener('hashchange', () => {
+  const move = () => {
     // The page being left is still on screen here.
     rememberPlace();
     arrive();
     for (const listener of [...listeners]) listener();
-  });
+  };
+  window.addEventListener('hashchange', move);
   window.addEventListener('popstate', () => {
+    const { key } = readState();
+    const sameAddress = window.location.hash === entryHash;
     // The page got another address while a layer lay on it: its own entry takes that over.
-    if (readState().key === entryKey && window.location.hash !== entryHash)
-      showInEntry(entryHash, window.history.state);
+    if (key === entryKey && !sameAddress) showInEntry(entryHash, window.history.state);
+    // Another visit to the same address (a search cleared again, before it an empty one): no `hashchange` follows.
+    else if (key !== entryKey && sameAddress) move();
     layers.landed();
   });
   // A reload with a layer open comes back to the layer's entry, without the layer.
@@ -188,7 +193,13 @@ export function historyDepth(): number {
   return Math.max(0, depth);
 }
 
-/** Goes back when the previous history entry is inside the app, otherwise to `fallback`. Never leaves the app. */
+/** Whether there is a page to go back to: the one before, or Home when the app opened on another. */
+export function useCanGoBack(): boolean {
+  return useSyncExternalStore(subscribe, canGoBack);
+}
+const canGoBack = () => historyDepth() > 0 || entryRoute.name !== 'home';
+
+/** Goes back one page when the previous history entry is inside the app, otherwise to `fallback`. Never leaves the app. */
 export function goBack(fallback: string): void {
   if (historyDepth() > 0) layers.leave();
   else navigate(fallback, { replace: true });

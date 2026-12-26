@@ -5,8 +5,11 @@ import { Layers } from './layers';
 class Browser {
   entries = [{ place: 'home', layer: 0 }];
   at = 0;
+  /** Somebody went back from the app's first page: the browser shows what was before the app. */
+  gone = false;
   readonly layers = new Layers({
     above: () => this.entry.layer,
+    earlier: () => this.at > this.entry.layer,
     push: () => this.add({ place: this.entry.place, layer: this.entry.layer + 1 }),
     back: (steps) => this.travel(-steps),
   });
@@ -22,6 +25,7 @@ class Browser {
 
   private travel(delta: number) {
     setTimeout(() => {
+      if (this.at + delta < 0) this.gone = true;
       if (!this.entries[this.at + delta]) return;
       this.at += delta;
       this.layers.landed();
@@ -225,6 +229,15 @@ describe('leaving the page from a layer', () => {
     settle();
     expect(shown).toEqual([]);
     expect(browser.trail).toEqual(['home', 'find']);
+  });
+
+  it('takes one page for each press, and stays on the first however fast they come', () => {
+    browser.layers.leave();
+    vi.advanceTimersByTime(5);
+    browser.layers.leave();
+    settle();
+    expect(browser.trail).toEqual(['home']);
+    expect(browser.gone).toBe(false);
   });
 
   it('goes back one page when the layer closed just before', () => {

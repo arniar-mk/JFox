@@ -14,7 +14,7 @@ import { followLabel } from '../../i18n/content';
 import { followText, formatDate, formatEpisode, formatRuntime, titleDisplayLang, titleName } from '../../i18n/format';
 import { cx } from '../../lib/cx';
 import { useCompact } from '../../lib/hooks';
-import { Link, goBack } from '../../lib/navigation';
+import { Link } from '../../lib/navigation';
 import { TITLE_HEAD_ATTRIBUTE } from '../../lib/openTitle';
 import { href } from '../../lib/routes';
 import { useUserState, useUserStore } from '../../state/UserStoreContext';
@@ -57,8 +57,6 @@ export function TitleHeader({ title, target, streamId, playable }: TitleHeaderPr
 
   return (
     <div className={styles.top}>
-      <BackButton />
-
       <div className={cx(styles.head, isPortrait(title) && styles.portrait)} {...HEAD}>
         <Identity title={title} />
 
@@ -226,22 +224,11 @@ function Identity({ title }: { title: TitleSummary }) {
   );
 }
 
-/** Back to where the viewer came from; Home when the app opened on this page. The compact layout has it in the top bar. */
-export function BackButton() {
-  if (useCompact()) return null;
-  return (
-    <div className={styles.back}>
-      <IconButton icon="chevronLeft" label={t('action.back')} tooltip="right" onClick={() => goBack(href.home())} />
-    </div>
-  );
-}
-
 /** The head while the title loads: the same grid, with what is `known` of it and placeholders for the rest. */
 export function TitleHeaderSkeleton({ known }: { known: TitleSummary | null }) {
   const compact = useCompact();
   return (
     <div className={styles.top}>
-      <BackButton />
       <div className={cx(styles.head, known && isPortrait(known) && styles.portrait)} {...HEAD}>
         {known ? (
           <Identity title={known} />

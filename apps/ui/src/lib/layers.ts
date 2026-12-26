@@ -10,6 +10,8 @@
 export interface LayerHistory {
   /** How many layers' entries the current entry stands above its page's own. */
   above(): number;
+  /** Whether the app has shown a page before this one. */
+  earlier(): boolean;
   /** Adds the entry of one more layer. */
   push(): void;
   /** Goes back. That takes a moment; `Layers.landed` is called when it is done. */
@@ -57,11 +59,12 @@ export class Layers {
     });
   }
 
-  /** Goes back from the page itself, past what lies on it. */
+  /** Goes back from the page itself, past what lies on it: one page, and never out of the app. */
   leave(): void {
     this.whenStill(() => {
       this.closeTo(0);
-      this.step(this.history.above() + 1);
+      // Pressed again before the last step had arrived, this may be the first page by now.
+      if (this.history.earlier()) this.step(this.history.above() + 1);
     });
   }
 

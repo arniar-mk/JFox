@@ -8,7 +8,7 @@ import { keepNames } from './data/names';
 import { useNames } from './data/useNames';
 import type { ApiMode } from './lib/apiMode';
 import { getLocale, getNameOrder, setLocale, setNameOrder, subscribeLocale, t } from './i18n';
-import { currentArrival, useRoute } from './lib/navigation';
+import { currentArrival, useEntry, useRoute } from './lib/navigation';
 import { restoreScroll } from './lib/scrollMemory';
 import { SCREENS } from './screens';
 import { AppFrame } from './shell/AppFrame';
@@ -101,6 +101,7 @@ function useLocale() {
 
 function Routes() {
   const route = useRoute();
+  const visit = useEntry();
   const locale = useLocale();
   const { ready } = useContentKind();
   // Everything below shows names: it renders again, where it is, when more is known about them.
@@ -109,13 +110,14 @@ function Routes() {
   /*
    * A new place starts at the top; Back (and Forward, and a reload) puts the
    * page where the viewer left it, shelves included, as its content arrives.
-   * A changed query on the same screen does not move.
+   * That goes for a search after a search too, which is another visit to the
+   * same screen; an address changed in place (a filter, a tab) does not move.
    */
   useLayoutEffect(() => {
     const arrival = currentArrival();
     if (arrival.kind === 'return') return restoreScroll(arrival.place);
     window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [route.path]);
+  }, [route.path, visit]);
 
   const entry = route.name ? SCREENS[route.name] : null;
   return (

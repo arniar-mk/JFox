@@ -5,7 +5,7 @@ import { t, tKind } from '../i18n';
 import { cx } from '../lib/cx';
 import { tabbablesIn } from '../lib/floating';
 import { useCompact, useDismiss } from '../lib/hooks';
-import { goBack, navigate } from '../lib/navigation';
+import { goBack, navigate, useCanGoBack } from '../lib/navigation';
 import { isApplePlatform } from '../lib/platform';
 import { href, type RouteMatch } from '../lib/routes';
 import { SearchSuggestions } from '../screens/find/SearchSuggestions';
@@ -21,14 +21,15 @@ export interface TopBarProps {
 }
 
 /**
- * The top bar: the search field (Enter goes to Find; until something new is
- * typed it offers the last searches), the reserved place for
+ * The top bar: Back, which takes one step at a time and stands in the same
+ * place on every page, the search field (Enter goes to Find; until something
+ * new is typed it offers the last searches), the reserved place for
  * the content-kind switch, the slot for a screen's own actions, and the
- * incognito toggle. In the compact layout it starts with the way back from a
- * title. It floats over the content and stays in view.
+ * incognito toggle. It floats over the content and stays in view.
  */
 export function TopBar({ route, onActionsSlot }: TopBarProps) {
   const compact = useCompact();
+  const back = useCanGoBack();
   const search = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
@@ -93,8 +94,15 @@ export function TopBar({ route, onActionsSlot }: TopBarProps) {
       <div ref={sentinel} className={styles.sentinel} aria-hidden="true" />
       {/* Desktop shell: the bar is the window's title bar; it is dragged by whatever is not a control. */}
       <header className={cx(styles.bar, 'window-drag')} data-scrolled={scrolled ? '' : undefined}>
-        {compact && route.name === 'title' && (
-          <IconButton icon="chevronLeft" label={t('action.back')} tooltip={false} onClick={() => goBack(href.home())} />
+        {/* With nowhere to go back to it is dim, so that the field keeps its place; a phone gives the field the room. */}
+        {(back || !compact) && (
+          <IconButton
+            icon="chevronLeft"
+            label={t('action.back')}
+            tooltip={compact ? false : 'bottom'}
+            disabled={!back}
+            onClick={() => goBack(href.home())}
+          />
         )}
         <div
           ref={search}

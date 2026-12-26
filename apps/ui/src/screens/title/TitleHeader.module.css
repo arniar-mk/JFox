@@ -1,11 +1,7 @@
 /* Size the main poster independently of the catalog cards below. */
 .top {
   container-type: inline-size;
-}
-
-.back {
-  display: flex;
-  padding: var(--s-2) 0 var(--s-4);
+  padding-top: var(--s-3);
 }
 
 .head {
@@ -239,10 +235,7 @@
     grid-template-columns: clamp(200px, 34cqw, 320px) minmax(0, 1fr);
   }
 }
-/*
- * The compact layout has no back button above the poster: that is in the top
- * bar. What to do comes before who made it, so that it stands on the screen.
- */
+/* What to do comes before who made it, so that it stands on the screen. */
 @media (max-width: 859.98px), (max-width: 1023.98px) and (max-height: 480px) {
   .top {
     padding-top: var(--s-2);
